@@ -372,6 +372,14 @@ it through `console.error`, which CaptureConsole sends. `isOpaqueScriptError`
 stays in the in-app log and never reaches Sentry. Anything with a file or line
 stays an error. `opaqueScriptError.test.js` guards it.
 
+**A worker script that couldn't be downloaded is a warning (Sentry, 2026-11-22).**
+Chrome's "An unknown error occurred when fetching the script" on registration means
+the download itself failed (dropped connection, wifi sign-in page, antivirus, ad
+blocker) while the live file served fine; the browser retries next visit.
+`isWorkerFetchFailure` (`registerServiceWorker.js`) logs it with `console.warn` and
+`ErrorLogService.warn`; any other registration failure stays an error.
+`registerServiceWorker.test.js` guards it.
+
 ## A "Large HTTP payload" on a friend's whole feed (Sentry, 2026-11-14)
 
 A Mac launch fetched three Movie Log friends' full `clubFeed/<owner>/<secret>.json`

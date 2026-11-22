@@ -4,6 +4,19 @@ import { register } from 'register-service-worker';
 import ErrorLogService from './services/ErrorLogService';
 import store from './store/index';
 
+/**
+ * The browser couldn't download the worker script at all (Sentry,
+ * 2026-11-22: Chrome on Windows, "An unknown error occurred when fetching
+ * the script", while the live file served fine). That's the network - a
+ * dropped connection, a wifi sign-in page, antivirus or an ad blocker - and
+ * the browser retries on the next visit, so it's a warning: kept in the
+ * in-app log, never a Sentry event. Anything else stays an error.
+ */
+export function isWorkerFetchFailure (error) {
+  const message = String(error?.message ?? error ?? '');
+  return /error occurred when fetching the script|failed to fetch|load failed|networkerror/i.test(message);
+}
+
 if (process.env.NODE_ENV === 'production') {
   register(`${process.env.BASE_URL}service-worker.js`, {
     ready () {
@@ -47,6 +60,11 @@ if (process.env.NODE_ENV === 'production') {
       console.log('No internet connection found. App is running in offline mode.');
     },
     error (error) {
+      if (isWorkerFetchFailure(error)) {
+        console.warn('Service worker script could not be downloaded:', error);
+        ErrorLogService.warn('Service worker script could not be downloaded:', error);
+        return;
+      }
       console.error('Error during service worker registration:', error);
       ErrorLogService.error('Error during service worker registration:', error);
     }

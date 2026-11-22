@@ -11,7 +11,9 @@ vi.mock('register-service-worker', () => ({
   register: (...args) => registerMock(...args)
 }))
 
-vi.mock('@/services/ErrorLogService.js', () => ({ default: { error: vi.fn() } }))
+const logError = vi.fn()
+const logWarn = vi.fn()
+vi.mock('@/services/ErrorLogService.js', () => ({ default: { error: (...a) => logError(...a), warn: (...a) => logWarn(...a) } }))
 
 const commitMock = vi.fn()
 vi.mock('@/store/index', () => ({
@@ -25,6 +27,8 @@ describe('registerServiceWorker - updated hook', () => {
     vi.resetModules()
     registerMock.mockClear()
     commitMock.mockClear()
+    logError.mockClear()
+    logWarn.mockClear()
     capturedConfig = undefined
     originalNodeEnv = process.env.NODE_ENV
     process.env.NODE_ENV = 'production'
@@ -69,5 +73,44 @@ describe('registerServiceWorker - updated hook', () => {
   it('survives being called without a registration', () => {
     expect(() => capturedConfig.updated()).not.toThrow()
     expect(commitMock).toHaveBeenCalledWith('requestUpdateCheck')
+  })
+})
+
+// Sentry (2026-11-22): Chrome on Windows couldn't download the worker script
+// while the live file served fine - a network failure, not a bug. It is a
+// warning (in-app log only); console.error would reach Sentry via captureConsole.
+describe('registerServiceWorker - error hook', () => {
+  let originalNodeEnv
+  let consoleError
+  let consoleWarn
+
+  beforeEach(async () => {
+    vi.resetModules()
+    logError.mockClear()
+    logWarn.mockClear()
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    originalNodeEnv = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    await import('@/registerServiceWorker.js')
+  })
+
+  afterEach(() => {
+    process.env.NODE_ENV = originalNodeEnv
+    consoleError.mockRestore()
+    consoleWarn.mockRestore()
+  })
+
+  it('a failed script download is a warning, not an error', () => {
+    capturedConfig.error(new TypeError("Failed to register a ServiceWorker for scope ('https://cinemaroll.org/') with script ('https://cinemaroll.org/service-worker.js'): An unknown error occurred when fetching the script."))
+    expect(consoleError).not.toHaveBeenCalled()
+    expect(logError).not.toHaveBeenCalled()
+    expect(logWarn).toHaveBeenCalledTimes(1)
+  })
+
+  it('any other registration failure still reports as an error', () => {
+    capturedConfig.error(new TypeError("Failed to register a ServiceWorker: The script has an unsupported MIME type ('text/html')."))
+    expect(consoleError).toHaveBeenCalledTimes(1)
+    expect(logError).toHaveBeenCalledTimes(1)
   })
 })
