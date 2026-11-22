@@ -579,6 +579,9 @@ export default createStore({
     // it): "Next imported film" moves from one film to the next without
     // leaving the screen (importedQueue.js).
     rateSession: 0,
+    // A rating in progress put back after a reload (rateDraft.js); the Rate
+    // screen applies it once as it opens and clears it.
+    rateDraftToApply: null,
     DBSearchValue: null,
     DBSortValue: null,
     DBSortOrder: null,
@@ -1221,6 +1224,9 @@ export default createStore({
     // maps 1:1 over it, so what the accordion shows at row N is ratings[N].
     setRatingToEdit (state, target) {
       state.ratingToEdit = target;
+    },
+    setRateDraftToApply (state, draft) {
+      state.rateDraftToApply = draft || null;
     },
     bumpRateSession (state) {
       state.rateSession += 1;

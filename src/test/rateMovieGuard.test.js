@@ -23,6 +23,6 @@ describe('Rate screen route guard', () => {
 
   it('is the guard the /rate-movie route actually uses', () => {
     const router = readFileSync(resolve(process.cwd(), 'src/router/index.js'), 'utf8')
-    expect(router).toMatch(/path: '\/rate-movie',[\s\S]*?rateMovieRedirect\(\{ loggedIn: loggedIn\(\), movieToRate: store\.state\.movieToRate \}\)/)
+    expect(router).toMatch(/path: '\/rate-movie',[\s\S]*?enterRateMovie\(\{\s*loggedIn: loggedIn\(\),\s*store,/)
   })
 })

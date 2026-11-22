@@ -123,7 +123,11 @@ describe('the actions Cinema Roll counts', () => {
     ['components/MovieDetail.vue', "trackEvent('letterboxd-open')"],
     ['components/WhereToWatch.vue', "trackEvent('where-to-watch')"],
     ['components/UpdateAvailableBanner.vue', "trackEvent('update-tapped')"],
-    ['components/LetterboxdImport.vue', "trackEvent('letterboxd-import')"]
+    ['components/LetterboxdImport.vue', "trackEvent('letterboxd-import')"],
+    // A rating put back after a reload, or resumed from Home's card
+    // (rateDraft.js): how often iOS really drops the app mid-rating.
+    ['router/index.js', "trackWhenOnline('rate-draft-restored')"],
+    ['components/Home.vue', "trackWhenOnline('rate-draft-resumed')"]
   ];
   it.each(hooks)('%s counts %s', (file, call) => {
     expect(source(file)).toContain(call);

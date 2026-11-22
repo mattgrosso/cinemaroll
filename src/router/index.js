@@ -4,8 +4,8 @@ import { appScrollBehavior, rememberNavigationSource } from "./scrollBehavior.js
 import { handleRouterChunkError, lazyScreen } from "../utils/staleChunkReload.js";
 import { nextFrame } from "../utils/nextFrame.js";
 import { setAppRouter } from "./appRouter.js";
-import { rateMovieRedirect } from "./rateMovieGuard.js";
-import { trackScreen } from "../assets/javascript/usageEvents.js";
+import { enterRateMovie } from "./rateMovieGuard.js";
+import { trackScreen, trackWhenOnline } from "../assets/javascript/usageEvents.js";
 
 const Home = lazyScreen(() => import(/* webpackChunkName: "home" */ "../components/Home.vue"));
 const Login = lazyScreen(() => import(/* webpackChunkName: "login" */ "../components/Login.vue"));
@@ -105,7 +105,11 @@ const routes = [
       requiresLogin: true
     },
     beforeEnter: (to, from, next) => {
-      const redirect = rateMovieRedirect({ loggedIn: loggedIn(), movieToRate: store.state.movieToRate });
+      const redirect = enterRateMovie({
+        loggedIn: loggedIn(),
+        store,
+        onRestore: () => trackWhenOnline('rate-draft-restored')
+      });
       if (redirect) {
         next(redirect);
       } else {

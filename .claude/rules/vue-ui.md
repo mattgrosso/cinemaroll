@@ -111,6 +111,15 @@ first attempt at the games scroll-to-top do nothing at all.
   (`ratingToEdit.fromQueue`) shows "Next imported film / Done for now" on the Rate page;
   Next reloads it in place by bumping `rateSession`, which App.vue keys `/rate-movie` on.
 
+  **Unfinished rating (2026-11-22)** is a notice too, right after `reconcile`. The Rate
+  screen keeps a draft on the device (`rateDraft.js`, one slot, a day, per account) once the
+  form moves from where it opened; saving or any in-app navigation away clears it, a reload
+  never does. `enterRateMovie` (rateMovieGuard.js) restores it on a reload onto
+  `/rate-movie`; Home's card resumes it after iOS relaunches at the start page. A restored
+  screen holds Submit until `dbLoaded`, or an edit would save without the film's other
+  viewings. Counted as `rate-draft-restored` / `rate-draft-resumed`. Never a chore, never on
+  the badge. `rateDraft.test.js`.
+
 - **Don't build a feature on a permission the OS can revoke behind your back.**
   Banner tilt parallax was built 2026-08-21 and **removed 2026-08-24**. Read this before
   proposing anything that needs `requestPermission()`.

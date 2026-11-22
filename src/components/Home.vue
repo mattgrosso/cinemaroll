@@ -612,6 +612,24 @@
         <button type="button" class="notice-dismiss" aria-label="Hide this for today" title="Hide for today" @click="dismissCurrentNotice"><i class="bi bi-x-lg"></i></button>
       </div>
 
+      <!-- A rating left part way (rateDraft.js, 2026-11-22): the page
+           reloaded, or iOS relaunched the app at its start page, before it
+           was saved. Never on the badge or in a push. -->
+      <div v-if="currentNotice === 'rateDraft'" class="notice-slot">
+        <div class="prompt-card rate-draft-prompt" @click="resumeRateDraft">
+          <span class="prompt-badge prompt-badge-app"><i class="bi bi-pencil-square"></i></span>
+          <span class="prompt-body">
+            <span class="prompt-label">Unfinished rating</span>
+            <p class="prompt-text">{{ rateDraftText }}</p>
+            <span class="imported-ratings-actions">
+              <a class="prompt-action prompt-action-app" @click.stop="resumeRateDraft">Finish rating</a>
+              <button type="button" class="imported-ratings-stop" @click.stop="discardRateDraft">Throw it away</button>
+            </span>
+          </span>
+        </div>
+        <button type="button" class="notice-dismiss" aria-label="Hide this for today" title="Hide for today" @click="dismissCurrentNotice"><i class="bi bi-x-lg"></i></button>
+      </div>
+
       <!-- A Letterboxd import (2026-11-14): its progress while it runs (the
            welcome panel that started it goes once films land), then the
            films waiting for a match. The panel is the same one Settings has. -->
@@ -1846,6 +1864,7 @@ import TweakInline from "./TweakInline.vue";
 import StickinessInline from "./StickinessInline.vue";
 import PersonalAwardsModal from "./PersonalAwardsModal.vue";
 import BugResolutionNotice from "./BugResolutionNotice.vue";
+import { readDraft as readRateDraft, restoreDraft as restoreRateDraft, clearDraft as clearRateDraft, draftNoticeSignature, draftNoticeText } from "../assets/javascript/rateDraft.js";
 import { importedViewings, importRemindersOn, importedNoticeSignature, importedNoticeText, IMPORTED_REMINDERS_PATH } from "../assets/javascript/importedQueue.js";
 import { queueImportedRating } from "../utils/rateImported.js";
 import {
@@ -2033,6 +2052,9 @@ export default {
   },
   data () {
     return {
+      // A rating left part way on this device (rateDraft.js), read once per
+      // mount: the Rate screen clears its own draft on the way back here.
+      rateDraftOnDevice: null,
       // True when the app was opened from a chore notification (`?open=`,
       // set by the push Lambda). The prompt cards read it and expand
       // themselves instead of waiting for a tap — bug report, 2026-09-13:
@@ -2465,6 +2487,7 @@ export default {
   },
   mounted () {
     this.armLoadingSpinner();
+    this.rateDraftOnDevice = readRateDraft(this.$store.getters.databaseTopKey, Date.now());
     // The crowd's ratings and my synced diary, for the sort, the chips and
     // review search. One read per session; nothing here waits on it.
     this.$store.dispatch('ensureLetterboxdData');
@@ -4277,6 +4300,7 @@ export default {
         reconcile: (this.pendingReconciliations.length && this.$store.state.isOnline) ? this.pendingReconciliations.length : null,
         letterboxdImport: importNoticeSignature(this.letterboxdImport),
         setup: setupNoticeSignature(this.onboarding, this.setupList),
+        rateDraft: draftNoticeSignature(this.rateDraftOnDevice),
         importedRatings: importedNoticeSignature(this.importedViewingCount, this.$store.state.settings),
         showtimes: this.showtimesBadgeCount || null,
         ...this.noticeReports
@@ -4719,6 +4743,9 @@ export default {
     importRemindersOn () {
       return importRemindersOn(this.$store.state.settings);
     },
+    rateDraftText () {
+      return draftNoticeText(this.rateDraftOnDevice);
+    },
     importedRatingsText () {
       return importedNoticeText(this.importedViewingCount);
     },
@@ -4781,6 +4808,18 @@ export default {
       if (this.onboarding?.startedAt && !this.onboarding.tourSeenAt) {
         this.$store.dispatch('writeDurably', { path: `${ONBOARDING_PATH}/tourSeenAt`, value: Date.now() });
       }
+    },
+    resumeRateDraft () {
+      const draft = readRateDraft(this.$store.getters.databaseTopKey, Date.now());
+      this.rateDraftOnDevice = draft;
+      if (!draft) return;
+      restoreRateDraft(this.$store, draft);
+      trackWhenOnline('rate-draft-resumed');
+      this.$router.push('/rate-movie');
+    },
+    discardRateDraft () {
+      clearRateDraft();
+      this.rateDraftOnDevice = null;
     },
     rateNextImported () {
       if (queueImportedRating(this.$store, this.importedViewingList[0])) this.$router.push('/rate-movie');

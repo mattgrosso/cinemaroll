@@ -240,10 +240,11 @@
         @click.prevent="addRating"
         type="submit"
         value="Submit"
-        :disabled="loading"
+        :disabled="loading || waitingForLibrary"
         v-show="!importedSaved"
       >
-        <span v-if="!loading">{{ isEditing ? 'Save Changes' : 'Submit' }}</span>
+        <span v-if="!loading && waitingForLibrary">Loading your library…</span>
+        <span v-else-if="!loading">{{ isEditing ? 'Save Changes' : 'Submit' }}</span>
         <span v-if="loading" class="disabled-show spinner-border spinner-border-sm mx-2" role="status" aria-hidden="true"></span>
         <span v-if="loading" class="disabled-show ">{{ isEditing ? 'Saving…' : 'Submitting…' }}</span>
       </button>
@@ -373,6 +374,7 @@ import { ratingBreakdown } from "../assets/javascript/ratingMath.js";
 import ErrorLogService from "../services/ErrorLogService.js";
 import { postToAi, describeAiFailure } from '../utils/aiRequest.js';
 import { hasMovieToRate } from '../router/rateMovieGuard.js';
+import { buildDraft, writeDraft, readDraft, clearDraft, draftIsFor } from '../assets/javascript/rateDraft.js';
 import { announceLoggedMovie } from '../utils/push.js';
 import { isPlaceholderId } from '../utils/placeholderId.js';
 import { countViewingTagUsage, sortVocabularyByUsage } from "../utils/tags.js";
@@ -491,7 +493,14 @@ export default {
       submitError: null,
       // Saved a film from Home's "Rate properly" card: { left } imported
       // films still waiting, and the sheet offering the next (importedQueue.js).
-      importedSaved: null
+      importedSaved: null,
+      // The form as the screen opened (rateDraft.js): a draft is kept only
+      // once the form has moved away from it.
+      draftBaseline: null,
+      // Opened from a kept draft after a reload: the library may still be
+      // arriving, and saving before it lands would write this viewing
+      // without the film's others.
+      restoredFromDraft: false
     }
   },
   mounted () {
@@ -512,19 +521,44 @@ export default {
     // to. It would be nice if you could both delete the rating and edit the
     // rating." Delete-then-retype is the only path today, and the gap between
     // the two steps is where the rating goes missing.
+    // Back after a reload part way through (rateDraft.js): the picks as
+    // they were, measured against the form as it first opened.
+    const draft = this.$store.state.rateDraftToApply;
+    if (draft) {
+      this.$store.commit('setRateDraftToApply', null);
+      if (draftIsFor(draft, this.movieToRate, this.$store.state.ratingToEdit)) {
+        this.applyDraft(draft);
+        if (!this.chatGPTKeywords.length) this.getChatGPTKeywords();
+        return;
+      }
+    }
+
     if (this.editingRating) {
       this.loadRatingForEdit(this.editingRating);
+      this.draftBaseline = this.draftForm;
       // Keywords already belong to this viewing; refetching would spend a
       // call to overwrite them with a fresh guess.
       if (!this.chatGPTKeywords.length) this.getChatGPTKeywords();
       return;
     }
 
+    this.draftBaseline = this.draftForm;
     this.getChatGPTKeywords();
   },
   beforeRouteLeave () {
     this.$store.commit("setShowHeader", true);
     document.body.style.overflow = '';
+    // Leaving on purpose (back, a link, after saving) ends the draft. A
+    // reload never gets here, which is the point.
+    this.clearOwnDraft();
+  },
+  watch: {
+    draftForm: {
+      deep: true,
+      handler () {
+        this.keepDraft();
+      }
+    }
   },
   computed: {
     database () {
@@ -559,6 +593,23 @@ export default {
     // page's raw values instead made the table disagree with the score: an
     // unset Stickiness counts as 1 in the score, and the ÷ 10 was never
     // shown (bug report 2026-10-01: "45.25, which doesn't make any sense").
+    // Everything a draft keeps (rateDraft.js).
+    draftForm () {
+      const form = {};
+      RATING_FIELDS.forEach(({ key }) => { form[key] = this[key]; });
+      return {
+        ...form,
+        date: this.date,
+        medium: this.medium,
+        tags: this.selectedViewingTags.map((tag) => ({ ...tag })),
+        title: this.title,
+        year: this.year,
+        chatGPTKeywords: [...this.chatGPTKeywords]
+      };
+    },
+    waitingForLibrary () {
+      return this.restoredFromDraft && !this.$store.state.dbLoaded;
+    },
     breakdown () {
       return ratingBreakdown(this.rating, (name) => this.weights[name]);
     },
@@ -953,7 +1004,48 @@ export default {
       }
     },
 
+    applyDraft (draft) {
+      const form = draft.form || {};
+      RATING_FIELDS.forEach(({ key }) => {
+        if (form[key] !== undefined) this[key] = form[key];
+      });
+      if (form.date) this.date = form.date;
+      this.medium = form.medium || '';
+      this.selectedViewingTags = Array.isArray(form.tags) ? form.tags.map((tag) => ({ ...tag })) : [];
+      if (typeof form.title === 'string' && form.title.trim()) this.title = form.title;
+      if (form.year !== undefined) this.year = form.year;
+      this.chatGPTKeywords = Array.isArray(form.chatGPTKeywords) ? [...form.chatGPTKeywords] : [];
+      this.draftBaseline = draft.baseline || null;
+      this.restoredFromDraft = true;
+    },
+    draftAccount () {
+      return this.$store.getters?.databaseTopKey || this.$store.state.databaseTopKey;
+    },
+    keepDraft () {
+      // Not until the screen has opened, and not once the save is under way.
+      if (!this.draftBaseline || this.loading || this.importedSaved) return;
+      const editing = this.$store.state.ratingToEdit;
+      const draft = buildDraft({
+        account: this.draftAccount(),
+        movie: this.movieToRate,
+        editing,
+        form: this.draftForm,
+        baseline: this.draftBaseline,
+        now: Date.now()
+      });
+      if (draft) {
+        writeDraft(draft);
+      } else {
+        this.clearOwnDraft();
+      }
+    },
+    // Only this screen's: a draft for another film waits for its own card.
+    clearOwnDraft () {
+      const stored = readDraft(this.draftAccount(), Date.now());
+      if (stored && draftIsFor(stored, this.movieToRate, this.$store.state.ratingToEdit)) clearDraft();
+    },
     async addRating () {
+      if (this.waitingForLibrary) return;
       this.loading = true;
       this.submitError = null;
 
@@ -1021,6 +1113,7 @@ export default {
         return;
       }
       this.dbEntry = dbEntry;
+      this.clearOwnDraft();
 
       // A genuinely NEW viewing (never an edit — those replace in place
       // above, and stickiness/tiebreak updates don't come through here at
