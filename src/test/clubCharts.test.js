@@ -11,7 +11,9 @@ import {
   blindSpots,
   syncMoments,
   clubActivity,
-  criterionRadar
+  criterionRadar,
+  criterionMax,
+  radarBar
 } from '@/assets/javascript/clubCharts.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -328,5 +330,61 @@ describe('criterionRadar', () => {
 
   it('is null when there are no axes to plot', () => {
     expect(criterionRadar([], [])).toBe(null);
+  });
+
+  // Natalie, 2026-11-23: the bars came in criteria order with no numbers, so
+  // nobody could tell where the real gap was. Biggest gap first, judged on
+  // each criterion's own scale: Love is out of 5, so 1 point there beats
+  // 1.5 points of Story.
+  it('sorts criteria by the gap on their own scale, biggest first', () => {
+    const axes = ['love', 'overall', 'stickiness', 'story'];
+    const myEntries = [mine(1, 8, { criteria: { love: 4, overall: 8, stickiness: 2, story: 8 } })];
+    const { overlaps } = buildOverlaps(myEntries, getRating, {
+      brian: profile('Brian', { 1: { r: 8, c: [3, 8, 4, 6.5] } })
+    });
+
+    const [row] = criterionRadar(overlaps, axes);
+    expect(row.axes.map((axis) => axis.label)).toEqual(['stickiness', 'love', 'story', 'overall']);
+    expect(row.axes[0]).toMatchObject({ max: 5, gap: 2, share: 0.4 });
+    expect(row.axes[1]).toMatchObject({ max: 5, gap: -1, share: 0.2 });
+    expect(row.axes[2]).toMatchObject({ max: 10, gap: -1.5 });
+    expect(row.widest).toBe(0.4);
+  });
+
+  // A friend's unscored criterion arrives as -1; averaging it in dragged
+  // their Love down as if they'd scored it below zero.
+  it('treats -1 as not scored, and sinks it to the bottom', () => {
+    const myEntries = [mine(1, 8, { criteria: { love: 4, overall: 8 } })];
+    const { overlaps } = buildOverlaps(myEntries, getRating, {
+      brian: profile('Brian', { 1: { r: 8, c: [-1, 6] } })
+    });
+
+    const [row] = criterionRadar(overlaps, AXES);
+    expect(row.axes.map((axis) => axis.label)).toEqual(['overall', 'love']);
+    expect(row.axes[1]).toMatchObject({ mine: null, theirs: null, gap: null });
+  });
+});
+
+describe('criterionMax', () => {
+  it('scores Love and Stickiness out of 5, the rest out of 10', () => {
+    expect(criterionMax('love')).toBe(5);
+    expect(criterionMax('stickiness')).toBe(5);
+    expect(criterionMax('story')).toBe(10);
+  });
+});
+
+describe('radarBar', () => {
+  it('points at whoever rates it higher', () => {
+    expect(radarBar({ gap: 2, share: 0.2 }, 0.4)).toEqual({ side: 'theirs', percent: 50 });
+    expect(radarBar({ gap: -1, share: 0.2 }, 0.2)).toEqual({ side: 'mine', percent: 100 });
+  });
+
+  it('never lets a tiny widest gap blow a near-tie up to a full bar', () => {
+    expect(radarBar({ gap: 0.2, share: 0.02 }, 0.02)).toEqual({ side: 'theirs', percent: 10 });
+  });
+
+  it('calls a near-zero gap even, and no data none', () => {
+    expect(radarBar({ gap: 0.01, share: 0.001 }, 0.3).side).toBe('even');
+    expect(radarBar({ gap: null }, 0.3).side).toBe('none');
   });
 });

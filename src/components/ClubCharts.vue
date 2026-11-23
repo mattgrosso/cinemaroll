@@ -294,20 +294,45 @@
       <section v-if="radar" class="cc-section">
         <h2 class="cc-section-title">Where the Disagreement Lives</h2>
         <p class="cc-caption">
-          For friends who share their breakdown: which of the eight criteria you actually differ on.
+          For friends who share their breakdown: the criteria you differ on most, biggest gap first.
+          Averages over the films you've both rated (Love and Stickiness are out of 5, the rest out of 10).
         </p>
         <div v-for="row in radar" :key="`rad-${row.key}`" class="cc-radar">
           <div class="cc-curve-head">
             <span><span class="cc-swatch" :style="{ background: colorFor(row.key) }"></span>{{ row.name }}</span>
             <span class="cc-curve-figure">{{ row.films }} films</span>
           </div>
-          <div v-for="axis in row.axes" :key="`${row.key}-${axis.label}`" class="cc-axis-row">
-            <span class="cc-axis-label">{{ axis.label }}</span>
-            <div class="cc-axis-track">
-              <div class="cc-axis-mine" :style="{ width: axisWidth(axis.mine) }"></div>
-              <div class="cc-axis-theirs" :style="{ width: axisWidth(axis.theirs), background: colorFor(row.key) }"></div>
+          <div class="cc-radar-key" aria-hidden="true">
+            <span><i class="bi bi-caret-left-fill" :style="{ color: YOU_COLOR }"></i> You rate it higher</span>
+            <span>{{ row.name }} rates it higher <i class="bi bi-caret-right-fill" :style="{ color: colorFor(row.key) }"></i></span>
+          </div>
+          <div v-for="axis in radarAxes(row)" :key="`${row.key}-${axis.label}`" class="cc-gap-row">
+            <div class="cc-gap-head">
+              <span class="cc-gap-label">{{ axis.label }}</span>
+              <span class="cc-gap-figures">{{ radarFigures(axis, row) }}</span>
+            </div>
+            <div class="cc-gap-track" :aria-label="radarSentence(axis, row)" role="img">
+              <span class="cc-gap-centre"></span>
+              <span
+                v-if="radarBarFor(axis, row).side === 'mine'"
+                class="cc-gap-bar cc-gap-bar-mine"
+                :style="{ width: `${radarBarFor(axis, row).percent / 2}%`, background: YOU_COLOR }"
+              ></span>
+              <span
+                v-else-if="radarBarFor(axis, row).side === 'theirs'"
+                class="cc-gap-bar cc-gap-bar-theirs"
+                :style="{ width: `${radarBarFor(axis, row).percent / 2}%`, background: colorFor(row.key) }"
+              ></span>
             </div>
           </div>
+          <button
+            v-if="row.axes.length > RADAR_TOP"
+            type="button"
+            class="cc-radar-more"
+            @click="toggleRadar(row.key)"
+          >
+            {{ radarOpen[row.key] ? 'Show the top three' : `Show all ${radarCountWord(row.axes.length)}` }}
+          </button>
         </div>
       </section>
     </template>
@@ -339,7 +364,9 @@ import {
   blindSpots,
   syncMoments,
   clubActivity,
-  criterionRadar
+  criterionRadar,
+  criterionFigure,
+  radarBar
 } from '../assets/javascript/clubCharts.js';
 
 // The one join every chart reads, ~290ms at desktop speed on each open
@@ -359,7 +386,11 @@ export default {
       // Venn draws the first three). Seeded to everyone once profiles load.
       selectedKeys: [],
       seeded: false,
-      previewing: null
+      previewing: null,
+      // Friends whose disagreement list is opened past the top three.
+      radarOpen: {},
+      YOU_COLOR,
+      RADAR_TOP: 3
     };
   },
   computed: {
@@ -561,10 +592,27 @@ export default {
     activityHeight (count) {
       return `${(count / Math.max(1, this.activity.peak)) * 100}%`;
     },
-    axisWidth (value) {
-      // Love and stickiness top out at 5, the rest at 10 — normalising to the
-      // larger keeps every row on one scale rather than silently rescaling.
-      return value == null ? '0%' : `${Math.min(100, (value / 10) * 100)}%`;
+    radarAxes (row) {
+      return this.radarOpen[row.key] ? row.axes : row.axes.slice(0, this.RADAR_TOP);
+    },
+    radarBarFor (axis, row) {
+      return radarBar(axis, row.widest);
+    },
+    radarFigures (axis, row) {
+      if (axis.gap == null) return 'Not scored yet';
+      return `You ${criterionFigure(axis.mine)} · ${row.name} ${criterionFigure(axis.theirs)}`;
+    },
+    radarSentence (axis, row) {
+      if (axis.gap == null) return `${axis.label}: not enough scores to compare`;
+      const bar = radarBar(axis, row.widest);
+      const who = bar.side === 'even' ? 'about even' : bar.side === 'mine' ? 'you rate it higher' : `${row.name} rates it higher`;
+      return `${axis.label}: ${this.radarFigures(axis, row)}, ${who}`;
+    },
+    radarCountWord (count) {
+      return ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][count] || String(count);
+    },
+    toggleRadar (key) {
+      this.radarOpen = { ...this.radarOpen, [key]: !this.radarOpen[key] };
     }
   }
 };
@@ -785,13 +833,42 @@ export default {
 .cc-activity-seg { width: 100%; }
 .cc-activity-label { color: #7a7a7a; font-size: 0.52rem; text-align: center; }
 
-/* Radar rows — two bars per criterion beats an actual radar on a phone. */
-.cc-radar { margin-bottom: 1rem; }
-.cc-axis-row { align-items: center; display: flex; gap: 0.5rem; padding: 1px 0; }
-.cc-axis-label { color: #b9b9b9; flex: 0 0 78px; font-size: 0.68rem; text-transform: capitalize; }
-.cc-axis-track { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
-.cc-axis-mine { background: #f0f0f0; border-radius: 2px; height: 7px; min-width: 2px; }
-.cc-axis-theirs { border-radius: 2px; height: 7px; min-width: 2px; }
+/* Disagreement rows (2026-11-23, Natalie: "I can't tell which bar relates to
+   which category"): one row per criterion, its name and both averages in
+   words, then a single bar from the centre toward whoever rates it higher. */
+.cc-radar { margin-bottom: 1.4rem; }
+.cc-radar-key {
+  color: #ccc;
+  display: flex;
+  font-size: 0.68rem;
+  justify-content: space-between;
+  margin: 0.15rem 0 0.5rem;
+}
+.cc-gap-row { margin-bottom: 0.55rem; }
+.cc-gap-head { align-items: baseline; display: flex; gap: 0.5rem; justify-content: space-between; }
+.cc-gap-label { color: #f0f0f0; font-size: 0.8rem; font-weight: 600; text-transform: capitalize; }
+.cc-gap-figures { color: #ccc; font-size: 0.72rem; font-variant-numeric: tabular-nums; text-align: right; }
+.cc-gap-track {
+  background: #2b2b2b;
+  border-radius: 5px;
+  height: 10px;
+  margin-top: 0.2rem;
+  position: relative;
+}
+.cc-gap-centre { background: #8a8a8a; bottom: -2px; left: 50%; position: absolute; top: -2px; width: 2px; }
+.cc-gap-bar { bottom: 0; min-width: 3px; position: absolute; top: 0; }
+.cc-gap-bar-mine { border-radius: 5px 0 0 5px; right: 50%; }
+.cc-gap-bar-theirs { border-radius: 0 5px 5px 0; left: 50%; }
+.cc-radar-more {
+  background: #2b2b2b;
+  border: 1px solid #444;
+  border-radius: 6px;
+  color: #f0f0f0;
+  font-size: 0.75rem;
+  min-height: 40px;
+  padding: 0 0.9rem;
+}
+.cc-radar-more:active { background: #3a3a3a; }
 
 /* Poster rows, same treatment as everywhere else: fixed image height so the
    edges line up, text below free to run. */

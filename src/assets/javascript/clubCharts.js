@@ -440,6 +440,33 @@ export function clubActivity (myEntries, getRatingFn, profiles, { months = 12, n
  * just harder about soundtracks? Returns null when nobody has opted in,
  * because an empty radar is worse than no radar.
  */
+// Love and Stickiness are scored out of 5; every other criterion out of 10.
+const OUT_OF_FIVE = ['love', 'stickiness'];
+export function criterionMax (label) {
+  return OUT_OF_FIVE.includes(label) ? 5 : 10;
+}
+
+// One bar from the centre for a criterion: left when you rate it higher,
+// right when the friend does. Lengths are relative to the friend's widest
+// gap (but never less than a fifth of a scale), so small differences still
+// read while a near-tie stays a sliver. `percent` is of one half.
+export function radarBar (axis, widest) {
+  if (!axis || axis.gap == null) return { side: 'none', percent: 0 };
+  if (Math.abs(axis.gap) < 0.05) return { side: 'even', percent: 0 };
+  const scale = Math.max(widest || 0, 0.2);
+  return {
+    side: axis.gap > 0 ? 'theirs' : 'mine',
+    percent: Math.round(Math.min(1, axis.share / scale) * 100)
+  };
+}
+
+// A criterion average as words on the screen: one decimal, no trailing ".0".
+export function criterionFigure (value) {
+  if (value == null) return '–';
+  const rounded = round1(value);
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
 export function criterionRadar (overlaps, criteria) {
   const axes = criteria || [];
   if (!axes.length) return null;
@@ -454,7 +481,9 @@ export function criterionRadar (overlaps, criteria) {
       if (!Array.isArray(theirs) || !Array.isArray(mine)) return;
       usable += 1;
       axes.forEach((unused, axis) => {
-        if (!Number.isFinite(theirs[axis]) || !Number.isFinite(mine[axis])) return;
+        // Shared breakdowns mark a missing criterion as -1 (Firebase drops
+        // nulls from arrays), so a negative is "not scored", never a score.
+        if (!(theirs[axis] >= 0) || !(mine[axis] >= 0)) return;
         totals[axis].mine += mine[axis];
         totals[axis].theirs += theirs[axis];
         totals[axis].count += 1;
@@ -462,15 +491,25 @@ export function criterionRadar (overlaps, criteria) {
     });
 
     if (!usable) return null;
+    const rowAxes = axes.map((label, axis) => {
+      const count = totals[axis].count;
+      const mine = count ? round2(totals[axis].mine / count) : null;
+      const theirs = count ? round2(totals[axis].theirs / count) : null;
+      const max = criterionMax(label);
+      const gap = count ? round2(theirs - mine) : null;
+      return { label, mine, theirs, max, gap, share: count ? Math.abs(gap) / max : null };
+    });
+    // Biggest gap first, on each criterion's own scale (Love and Stickiness
+    // are out of 5, so a 1-point gap there counts double). Natalie,
+    // 2026-11-23: sixteen bars in criteria order, "I can't tell which bar
+    // relates to which category". Criteria with no data sink to the bottom.
+    rowAxes.sort((a, b) => (b.share ?? -1) - (a.share ?? -1));
     return {
       key: friend.key,
       name: friend.name,
       films: usable,
-      axes: axes.map((label, axis) => ({
-        label,
-        mine: totals[axis].count ? round2(totals[axis].mine / totals[axis].count) : null,
-        theirs: totals[axis].count ? round2(totals[axis].theirs / totals[axis].count) : null
-      }))
+      widest: rowAxes.reduce((most, axis) => Math.max(most, axis.share || 0), 0),
+      axes: rowAxes
     };
   }).filter(Boolean);
 

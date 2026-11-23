@@ -704,6 +704,15 @@ redirects to `?tab=charts`). A `$route.query.tab` watcher handles links while
 the screen is already mounted.
 Tests pass `tab:` to the factory; the remembered tab is cleared between tests.
 
+**Where the Disagreement Lives (Charts, 2026-11-23, Natalie: "I can't tell which bar
+relates to which category"):** it was sixteen unlabelled thin bars a friend. Now one
+row per criterion, biggest gap first on the criterion's OWN scale (`criterionMax`:
+Love and Stickiness out of 5), the name and "You 7.2 · Natalie 6.1" in words, and one
+bar from the centre toward whoever rates it higher (`radarBar`, lengths relative to
+the friend's widest gap, floor a fifth of a scale). Top three, "Show all eight". Shared
+breakdowns mark an unscored criterion -1; `criterionRadar` skips negatives (it used to
+average them in). `ClubChartsRadar.test.js`.
+
 ## A friend's library (2026-11-13)
 
 A friend's page (`FriendComparison`) has "<name>'s library": every film in their
