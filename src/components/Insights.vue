@@ -232,6 +232,13 @@
         <YearlyAverage :resultsWithRatings="resultsWithRatings" @updateSearchValue="updateSearchValue"/>
       </InsightsPane>
 
+      <!-- When the stories take place, not when the films came out (report,
+           2026-11-23: "do for time setting the way what we did for location
+           setting"). settingTimes.js; a tap is a setDuring chip. -->
+      <InsightsPane>
+        <SettingTimeline :resultsWithRatings="resultsWithRatings" @pick="searchSetDuring"/>
+      </InsightsPane>
+
       <!-- The same years, ranked by money instead of score (bug report,
            2026-09-13: "look at years from my financial perspective"). -->
       <InsightsPane>
@@ -366,6 +373,7 @@
 import { markRaw } from 'vue';
 import Outliers from "./Outliers.vue";
 import YearlyAverage from "./YearlyAverage.vue";
+import SettingTimeline from "./SettingTimeline.vue";
 import ReleaseYearShelf from "./ReleaseYearShelf.vue";
 import BoxOfficeYears from "./BoxOfficeYears.vue";
 import BoxOfficePeople from "./BoxOfficePeople.vue";
@@ -474,6 +482,7 @@ export default {
     RatingCurvePlayback,
     Outliers,
     YearlyAverage,
+    SettingTimeline,
     ReleaseYearShelf,
     BoxOfficeYears,
     BoxOfficePeople,
@@ -1425,6 +1434,15 @@ export default {
     formatScore,
     // The same hand-off MovieDetail's links make: a real place chip, so Home
     // answers precisely rather than re-reading "Paris" as free text.
+    // A row of When They're Set: a setDuring chip, the searchPlace way.
+    searchSetDuring (label) {
+      this.$store.commit('setHomePageNavigationIntent', 'search');
+      this.$store.commit('setHomePagePromoteGroup', null);
+      this.$store.commit('setHomePageSearchValue', '');
+      this.$store.commit('setHomePageSearchChips', [{ id: `setDuring-${Date.now()}`, type: 'setDuring', value: label, display: `Set during: ${label}` }]);
+      this.$store.commit('setHomePageScrollPosition', 0);
+      this.$router.push('/');
+    },
     searchPlace (name) {
       this.$store.commit('setHomePageNavigationIntent', 'search');
       this.$store.commit('setHomePagePromoteGroup', 'place');

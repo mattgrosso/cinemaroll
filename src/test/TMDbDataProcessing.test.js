@@ -37,6 +37,13 @@ vi.mock('@/assets/javascript/movieLocations.js', async () => {
   }
 })
 
+// The period lookup after a rating (moviePeriods.js) must never reach
+// Wikidata from a test either.
+vi.mock('@/assets/javascript/moviePeriods.js', async () => {
+  const actual = await vi.importActual('@/assets/javascript/moviePeriods.js')
+  return { ...actual, fetchPeriodsForIds: vi.fn(() => Promise.resolve({})) }
+})
+
 const warmImageCacheMock = vi.fn()
 vi.mock('@/assets/javascript/offlinePosterCache.js', async () => {
   const actual = await vi.importActual('@/assets/javascript/offlinePosterCache.js')

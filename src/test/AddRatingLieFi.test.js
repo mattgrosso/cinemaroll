@@ -23,6 +23,7 @@ const queue = vi.hoisted(() => ({
 vi.mock('@/utils/pendingWriteQueue.js', () => queue)
 vi.mock('@/assets/javascript/offlinePosterCache.js', () => ({ warmImageCache: vi.fn(), posterUrl: () => null, backdropUrl: () => null }))
 vi.mock('@/assets/javascript/movieLocations.js', () => ({ fetchLocationsForIds: vi.fn(async () => ({})) }))
+vi.mock('@/assets/javascript/moviePeriods.js', () => ({ fetchPeriodsForIds: vi.fn(async () => ({})), NO_PERIODS: false }))
 
 import addRating from '@/assets/javascript/AddRating.js'
 import { isPlaceholderId } from '@/utils/placeholderId.js'

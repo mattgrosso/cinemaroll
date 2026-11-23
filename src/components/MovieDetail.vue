@@ -555,7 +555,7 @@
           <a v-if="archiveBoxOffice" class="box-office-link" :href="archiveBoxOffice.url" target="_blank" rel="noopener">Weekend by weekend at Box Office History <i class="bi bi-box-arrow-up-right"></i></a>
         </div>
         </DetailSection>
-        <DetailSection v-if="productionCountries.length || narrativePlaces.length || filmingPlaces.length" id="places" tile label="Places" tone="plain" :summary="placesSummary">
+        <DetailSection v-if="productionCountries.length || narrativePlaces.length || filmingPlaces.length || settingPeriods.length" id="places" tile label="Places" tone="plain" :summary="placesSummary">
         <!-- Production countries (TMDB): whose film industry made it, which is
              a different fact from where the cameras were. Matt read "Made In"
              next to "Filmed In" and couldn't tell them apart (2026-09-08), so
@@ -573,6 +573,18 @@
           <p class="long-list mb-0">
             <a v-for="(place, index) in narrativePlaces" :key="`set-${index}`" class="link" @click.stop="searchFor(place, 'place')">
               {{ place }}<CountMark :count="placeCounts[place] || 1" /><span v-if="index !== narrativePlaces.length - 1">&nbsp;&nbsp;</span>
+            </a>
+          </p>
+        </div>
+        <!-- When the story is set (settingTimes.js: Wikidata's "set in
+             period" plus TMDB keywords like "1970s"). Matt, 2026-11-23:
+             "add this as a field on the movie details page". Tapping one
+             finds every film set then. -->
+        <div v-if="settingPeriods.length" class="set-during mb-3">
+          <h4 class="sub">Set During</h4>
+          <p class="long-list mb-0">
+            <a v-for="(period, index) in settingPeriods" :key="`period-${index}`" class="link" @click.stop="searchFor(period, 'setDuring')">
+              {{ period }}<CountMark :count="periodCounts[period] || 1" /><span v-if="index !== settingPeriods.length - 1">&nbsp;&nbsp;</span>
             </a>
           </p>
         </div>
@@ -802,6 +814,7 @@ import { sortByAcademyCategoryOrder } from '../assets/javascript/academyAwards.j
 import { awardNameWithThe } from '../assets/javascript/personalAwards.js';
 import { warmImageCache, posterUrl, backdropUrl } from '../assets/javascript/offlinePosterCache.js';
 import { countDirectors, countCastCrew, countGenres, countKeywords, countStudios, countPlaces } from '../assets/javascript/entityCounts.js';
+import { periodNames, countPeriods } from '../assets/javascript/settingTimes.js';
 import { distributorsFor, studioNamesFor } from '../assets/javascript/distributors.js';
 import { placeNames, PLACE_TYPES } from '../assets/javascript/places.js';
 import { genreIdFor } from '../assets/javascript/tmdbGenres.js';
@@ -1027,6 +1040,7 @@ export default {
       const parts = [];
       if (this.productionCountries.length) parts.push(this.productionCountries.join(', '));
       if (this.narrativePlaces.length) parts.push(`set in ${this.listSummary(this.narrativePlaces, 2)}`);
+      if (this.settingPeriods.length) parts.push(`during ${this.listSummary(this.settingPeriods, 2)}`);
       if (this.filmingPlaces.length) parts.push(`filmed in ${this.listSummary(this.filmingPlaces, 2)}`);
       return parts.join(' · ');
     },
@@ -1120,6 +1134,13 @@ export default {
     // the place, either way.
     placeCounts () {
       return countPlaces(this.allEntriesWithFlatKeywordsAdded, this.showShorts);
+    },
+    settingPeriods () {
+      return periodNames(this.movie);
+    },
+    // (N) marks for Set During, over the same films a tap would search.
+    periodCounts () {
+      return this.settingPeriods.length ? countPeriods(this.$store.getters.allMediaAsArray || [], this.showShorts) : {};
     },
     // My personal awards (PersonalAwardsModal.vue) — settings.personalAwards is
     // keyed by year, each year holding { categories: { <key>: { nominees, winner } } }.
@@ -1653,6 +1674,7 @@ export default {
       if (type === 'keyword') return stamp('keyword');
       if (type === 'company') return stamp('company');
       if (type === 'place') return stamp('place');
+      if (type === 'setDuring') return stamp('setDuring', { display: `Set during: ${value}` });
       // 'title' and anything unlabelled stay a plain search — a title IS the
       // free-text question, and an unknown click should not invent a filter.
       return null;

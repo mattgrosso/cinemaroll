@@ -157,7 +157,9 @@ export function collectMoviesNeedingLocations (movieLog) {
     .map(([dbKey, entry]) => ({ dbKey, entry, tmdbId: String(entry.movie.id) }));
 }
 
-async function runQuery (query, fetchImpl) {
+// Shared with moviePeriods.js, which asks the same endpoint a different
+// question about the same films.
+export async function runQuery (query, fetchImpl = fetch) {
   const response = await fetchImpl(`${WDQS_ENDPOINT}?query=${encodeURIComponent(query)}`, {
     headers: { Accept: 'application/sparql-results+json' },
     signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS)

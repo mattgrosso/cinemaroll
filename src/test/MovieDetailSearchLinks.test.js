@@ -52,7 +52,9 @@ const SUBJECT = {
     ],
     production_companies: [{ name: 'Lantern Pictures' }],
     keywords: [{ name: 'heist' }],
-    locations: [{ name: 'Kyoto', type: 'narrative', lat: 35.01, lon: 135.77, id: 'Q34600' }]
+    locations: [{ name: 'Kyoto', type: 'narrative', lat: 35.01, lon: 135.77, id: 'Q34600' }],
+    // Wikidata's "set in period" (moviePeriods.js).
+    periods: [{ name: 'World War II', start: 1939, end: 1945, id: 'Q362' }]
   },
   ratings: [{ calculatedTotal: 8.5, date: '2023-01-01', medium: 'Theater', tags: [{ title: 'DARK' }] }]
 };
@@ -76,7 +78,8 @@ const SIBLING = {
       { name: 'Pat Money', job: 'Producer' }
     ],
     production_companies: [{ name: 'Lantern Pictures' }],
-    keywords: [{ name: 'heist' }],
+    // The sibling's period comes from a TMDB keyword instead: same name.
+    keywords: [{ name: 'heist' }, { name: 'world war ii' }],
     locations: [{ name: 'Kyoto', type: 'filming', lat: 35.01, lon: 135.77, id: 'Q34600' }]
   },
   ratings: [
@@ -90,7 +93,7 @@ const DECOY = {
   dbKey: 'decoy',
   movie: {
     id: 44,
-    title: 'Heist of the Lantern Thriller: Ada Jane Joe Mel Ed Phil Pat in Kyoto',
+    title: 'Heist of the Lantern Thriller: Ada Jane Joe Mel Ed Phil Pat in Kyoto, World War II',
     release_date: '2011-01-01',
     genres: [{ name: 'Comedy' }],
     cast: [{ name: 'Nobody Else', character: 'Nobody' }],
@@ -198,7 +201,10 @@ const LINKS = [
   // The medium on a viewing line (report, 2026-10-17: "all the movies I've
   // seen in theaters"). The sibling's theater viewing is its SECOND — any
   // viewing counts. The decoy was streamed and must stay out.
-  ['medium', (vm) => vm.searchForMedium('Theater')]
+  ['medium', (vm) => vm.searchForMedium('Theater')],
+  // Set During (report 2026-11-23): a setDuring chip, exact. The decoy says
+  // "World War II" in its title only.
+  ['set during', (vm) => vm.searchFor('World War II', 'setDuring')]
 ];
 
 describe('every search link on a movie detail page', () => {
@@ -316,5 +322,34 @@ describe('the medium on a viewing line', () => {
     } finally {
       getAllRatings.mockImplementation(() => []);
     }
+  });
+});
+
+// Report 2026-11-23 ("add this as a field on the movie details page"): the
+// Set During row renders inside Places with its (N) counts, and a tap on it
+// is a setDuring chip — driven through the DOM, not the method.
+describe('the Set During row', () => {
+  it('shows the film\'s periods and a tap searches by period', async () => {
+    const page = detailPage();
+    await page.wrapper.setData({ result: SUBJECT, movie: SUBJECT.movie });
+    const row = page.wrapper.find('.set-during');
+    expect(row.exists()).toBe(true);
+    expect(row.find('h4').text()).toBe('Set During');
+    expect(row.text()).toContain('World War II');
+
+    await row.find('a.link').trigger('click');
+    const committed = Object.fromEntries(page.commits);
+    expect(committed.setHomePageSearchChips).toEqual([
+      expect.objectContaining({ type: 'setDuring', value: 'World War II', display: 'Set during: World War II' })
+    ]);
+    expect(page.wrapper.vm.periodCounts['World War II']).toBe(2);
+    expect(page.wrapper.vm.placesSummary).toContain('during World War II');
+  });
+
+  it('is absent for a film that doesn\'t say when it\'s set', async () => {
+    const page = detailPage();
+    const plain = { ...SUBJECT, movie: { ...SUBJECT.movie, periods: false, keywords: [] } };
+    await page.wrapper.setData({ result: plain, movie: plain.movie });
+    expect(page.wrapper.find('.set-during').exists()).toBe(false);
   });
 });

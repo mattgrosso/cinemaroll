@@ -24,7 +24,7 @@ describe('the registry contract', () => {
     // Home.vue's filterTypes list, plus the specific crew types MovieDetail
     // links create. A type missing here silently matches nothing.
     ['general', 'person', 'year', 'yearRange', 'genre', 'company', 'keyword', 'place', 'tag', 'medium',
-      'title', 'director', 'producer', 'cast', 'list'].forEach((type) => {
+      'title', 'director', 'producer', 'cast', 'list', 'setDuring'].forEach((type) => {
       expect(kindFor(type), type).not.toBeNull();
     });
   });
@@ -79,6 +79,21 @@ describe('consumers read the registry', () => {
     expect(applyFilter(streamed, chip)).toBe(false);
     expect(applyFilter(unknown, chip)).toBe(false);
     expect(FILTER_KINDS.medium.discoverGroup).toBe('local');
+  });
+
+  // Report 2026-11-23: when the story is set. A period name from the movie
+  // page or a timeline row from Insights, exact either way.
+  it('a setDuring chip matches a period name or a timeline row, exactly', () => {
+    const war = { movie: { title: 'A', periods: [{ name: 'World War II', start: 1939, end: 1945 }] }, ratings: [] };
+    const keyworded = { movie: { title: 'B', keywords: [{ name: '1940s' }] }, ratings: [] };
+    const titled = { movie: { title: 'The 1940s World War II Story' }, ratings: [] };
+    expect(applyFilter(war, { type: 'setDuring', value: 'World War II' })).toBe(true);
+    expect(applyFilter(war, { type: 'setDuring', value: '1940s' })).toBe(true);
+    expect(applyFilter(keyworded, { type: 'setDuring', value: '1940s' })).toBe(true);
+    expect(applyFilter(war, { type: 'setDuring', value: 'World War' })).toBe(false);
+    expect(applyFilter(titled, { type: 'setDuring', value: '1940s' })).toBe(false);
+    expect(applyFilter(war, { type: 'general', value: 'world war ii' })).toBe(true);
+    expect(FILTER_KINDS.setDuring.discoverGroup).toBe('local');
   });
 
   it('applyFilter delegates to the kind matcher', () => {

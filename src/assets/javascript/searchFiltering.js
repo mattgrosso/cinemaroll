@@ -12,6 +12,7 @@
 // The text primitives live in searchText.js (Phase 3: the kind registry
 // needs them without an import cycle); re-exported here so the many existing
 import { placeNames } from './places.js';
+import { settingSearchTerms } from './settingTimes.js';
 import { uniqueViewingTags } from '../../utils/tags.js';
 // importers keep working unchanged.
 import { normalizeSearchText, looseSearchText } from './searchText.js';
@@ -46,6 +47,10 @@ export function buildSearchFields (movie, ratings = []) {
     // one list: a chip for "Paris" means films that touch Paris either way,
     // and the movie page says which.
     places: placeNames(movie).map(normalizeSearchText),
+    // When the story is set (settingTimes.js): period names ("world war ii")
+    // and the Insights timeline rows the film sits in ("1940s"), so a chip
+    // from either screen is one exact lookup.
+    periods: settingSearchTerms(movie),
     title: normalizeSearchText(movie.title),
     titleLoose: looseSearchText(movie.title),
     // Number words folded to digits, as tokens — the bridge between a library

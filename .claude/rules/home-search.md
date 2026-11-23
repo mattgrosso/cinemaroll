@@ -221,6 +221,14 @@ whose inline condition mirrors `FILTER_KINDS.place` exactly, like every other bu
 `countPlaces` feeds the catalog/typeahead, the Add Filter picker and MovieDetail's (N)
 badges. Tests: `PlaceSearch.test.js`, `filterKinds.test.js`, `catalog.test.js`.
 
+## Set During is a chip kind (2026-11-23)
+
+`setDuring`: when the story is set (`settingTimes.js`). Value is a period name from the
+movie page ("World War II") or an Insights timeline row ("1940s", "19th century", "The
+future"); exact against `buildSearchFields().periods`, local-only, chip display
+`Set during: …`. Not in `filterTypes`, no grouped bucket, not in the catalog — like
+`medium`. Guarded in `filterKinds`, `MovieDetailSearchLinks`, `settingTimes` tests.
+
 ## Mediums are a chip kind (2026-10-17)
 
 How a film was watched (Theater, Streaming, Physical Media…) lives on the VIEWING,

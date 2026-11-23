@@ -2,6 +2,7 @@ import axios from 'axios';
 import store from '../../store/index';
 import { warmImageCache, posterUrl, backdropUrl } from './offlinePosterCache.js';
 import { fetchLocationsForIds } from './movieLocations.js';
+import { fetchPeriodsForIds, NO_PERIODS } from './moviePeriods.js';
 import { isPlaceholderId, makePlaceholderId } from '../../utils/placeholderId.js';
 import { trimCrew, RUNTIME_ENTRY_FIELDS } from './storedEntry.js';
 import { enqueueWrite, removePendingWrite, updatePendingWrite } from '../../utils/pendingWriteQueue.js';
@@ -201,7 +202,9 @@ const buildPlaceholderMovie = (ratings) => {
 // Wikidata (see movieLocations.js). The ENTRY-level preservation below is
 // what fixed a real pre-existing bug (re-rating a movie silently wiped its
 // custom poster), so the mechanism outlived the maps feature's first run.
-const CARRIED_OVER_MOVIE_FIELDS = ['locations'];
+// `periods` (when the story is set) is the same kind of field, from
+// moviePeriods.js.
+const CARRIED_OVER_MOVIE_FIELDS = ['locations', 'periods'];
 
 // Look up filming/story locations for a freshly-rated movie and store them,
 // so places fill in on their own and the Settings backfill button is only
@@ -216,29 +219,30 @@ const CARRIED_OVER_MOVIE_FIELDS = ['locations'];
 const isWikidataBusy = (error) => error?.status === 429 || error?.status === 503;
 const WIKIDATA_RETRY_MS = 5000;
 
-const lookUpLocations = async (tmdbId, retryDelayMs) => {
+const lookUp = async (fetchFn, tmdbId, retryDelayMs) => {
   try {
-    return await fetchLocationsForIds([tmdbId]);
+    return await fetchFn([tmdbId]);
   } catch (error) {
     if (!isWikidataBusy(error)) {
       throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
-    return fetchLocationsForIds([tmdbId]);
+    return fetchFn([tmdbId]);
   }
 };
 
-export const storeLocationsForRating = async (dbEntry, { retryDelayMs = WIKIDATA_RETRY_MS } = {}) => {
+// One Wikidata field for one freshly rated film: `locations` or `periods`.
+const storeWikidataField = async (dbEntry, field, fetchFn, retryDelayMs, emptyValue = []) => {
   const movie = dbEntry?.value?.movie;
 
-  // Placeholders have no real TMDB id to join on; they get locations once
+  // Placeholders have no real TMDB id to join on; they get theirs once
   // they're reconciled and re-saved with a real one.
   if (!movie || movie.id == null || isPlaceholderId(movie.id)) {
     return;
   }
   // Already known — either carried over from a previous rating or filled in
   // by the backfill. Re-querying would be pure waste.
-  if (movie.locations !== undefined) {
+  if (movie[field] !== undefined) {
     return;
   }
   if (!store.state.isOnline) {
@@ -248,8 +252,8 @@ export const storeLocationsForRating = async (dbEntry, { retryDelayMs = WIKIDATA
   const key = dbEntry.path.split('movieLog/')[1];
 
   try {
-    const found = await lookUpLocations(String(movie.id), retryDelayMs);
-    const locations = found[String(movie.id)] || [];
+    const found = await lookUp(fetchFn, String(movie.id), retryDelayMs);
+    const value = found[String(movie.id)] || emptyValue;
 
     // Re-read rather than reusing dbEntry: by the time this resolves the
     // entry may have been touched again, and this write should only ever add
@@ -261,13 +265,13 @@ export const storeLocationsForRating = async (dbEntry, { retryDelayMs = WIKIDATA
 
     store.commit('setMovieLogEntry', {
       key,
-      value: { ...existing, movie: { ...existing.movie, locations } }
+      value: { ...existing, movie: { ...existing.movie, [field]: value } }
     });
     // A leaf path, so this can never clobber sibling movie fields with a
     // possibly-stale snapshot.
     await store.dispatch('writeDatabaseEntryNow', {
-      path: `movieLog/${key}/movie/locations`,
-      value: locations
+      path: `movieLog/${key}/movie/${field}`,
+      value
     });
   } catch (error) {
     // A request nothing answered ("Load failed" on iOS, a timeout) is
@@ -276,9 +280,16 @@ export const storeLocationsForRating = async (dbEntry, { retryDelayMs = WIKIDATA
     // So is Wikidata asking us to slow down, even after the retry.
     // Wikidata saying no, or a bad answer, is still worth hearing about.
     const log = isStallError(error) || isWikidataBusy(error) ? console.warn : console.error;
-    log('Could not look up locations for this rating; the Settings backfill will catch it:', error);
+    log(`Could not look up ${field} for this rating; the Settings backfill will catch it:`, error);
   }
 };
+
+export const storeLocationsForRating = (dbEntry, { retryDelayMs = WIKIDATA_RETRY_MS } = {}) =>
+  storeWikidataField(dbEntry, 'locations', fetchLocationsForIds, retryDelayMs);
+
+// When the story is set (moviePeriods.js), the same way.
+export const storePeriodsForRating = (dbEntry, { retryDelayMs = WIKIDATA_RETRY_MS } = {}) =>
+  storeWikidataField(dbEntry, 'periods', fetchPeriodsForIds, retryDelayMs, NO_PERIODS);
 
 const addMovieRating = async (ratings) => {
   if (!ratings[0].id) {
@@ -504,6 +515,7 @@ const addRating = async (ratings) => {
   // Also fire-and-forget, same reasoning: places fill themselves in for new
   // ratings so the Settings backfill is only ever a one-time catch-up.
   storeLocationsForRating(dbEntry);
+  storePeriodsForRating(dbEntry);
 
   return dbEntry;
 }

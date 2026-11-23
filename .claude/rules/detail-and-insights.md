@@ -451,6 +451,32 @@ height tap target; the detail line has 40px prev/next buttons (columns are 11px)
 the year search — `new Date('2001-01-01')` is 2000 west of Greenwich. Not Chart.js: a bar
 chart on this tab was turned down in 2026-08.
 
+## When They're Set (Eras tab, under Best years; 2026-11-23)
+
+Report: "do for time setting the way what we did for location setting ... an
+interesting graph that shows like when movies are set"; then "add this as a field on the
+movie details page". Two sources merged per film in `settingTimes.js` (pure):
+`movie.periods`, Wikidata's "set in period" P2408 (`moviePeriods.js`: fetch, backfill,
+the post-rating lookup next to locations), and TMDB keywords that name a time ("1970s",
+"19th century", a short list of eras; bare years are NOT read, "1984" is a novel too).
+Measured on the live library: ~520 of 1,523 films say when they're set. Rows
+(`settingTimeline`): centuries before 1900, every decade 1900s to this one (empty ones
+drawn, untappable), "Before 1500", "The future" (from 2030). A period too wide for its row
+(20th century, the Cold War) sits in none. "Looks back / own time / looks ahead" is by
+each period's MIDDLE against the release year (10 back, 5 ahead): by end years, Boogie
+Nights (1997, 1970s + 1980s) read as its own time. `SettingTimeline.vue` rows emit `pick`;
+Insights' `searchSetDuring` hands Home a `setDuring` chip. MovieDetail's **Set During**
+row sits in the Places tile under Set In (`periodNames` drops a century that holds a
+narrower period the film names; search keeps it), with `countPeriods` (N) marks; a tap is
+the same chip. The `setDuring` kind matches `buildSearchFields().periods` = period names +
+row labels, so a row's label finds exactly the films it counts
+(`settingTimes.test.js` checks that for every row). No catalog/typeahead or grouped
+bucket yet; typed text reaches periods through the general matcher.
+**`periods: false` means checked-and-none**, not `[]`: Firebase stores an empty array as
+nothing, so on the next full download a checked film reads as never asked. (Locations
+still write `[]` and have exactly that problem: every locationless film in the live
+library is `undefined`, so the locations backfill re-asks them each run. Harmless, cheap.)
+
 ## Every box office number is Box Office History's (2026-11-09)
 
 Matt: "Do all of the box office numbers in Cinema Roll now come from

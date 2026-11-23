@@ -42,6 +42,7 @@ export const FILTER_KINDS = {
         s.keywords.some(keyword => keyword === searchValue) ||
         s.genres.some(genre => genre === searchValue) ||
         s.places.some(place => place === searchValue) ||
+        (s.periods || []).some(period => period === searchValue) ||
         // Tags are the user's own words, typed from memory, so a part of one
         // ("focus" for "back focus") should reach it the way a surname
         // reaches a cast name — unlike keywords and genres, which are TMDB's
@@ -128,6 +129,17 @@ export const FILTER_KINDS = {
     discoverGroup: 'local',
     matchLocal (result, filter, s) {
       return s.places.some(place => place === normalizeSearchText(filter.value));
+    }
+  },
+
+  // When the story is set (settingTimes.js, 2026-11-23): a period from the
+  // movie page ("World War II") or a row of the Insights timeline ("1940s",
+  // "19th century", "The future"). Exact, local: TMDB's /discover has no
+  // idea when a film is set.
+  setDuring: {
+    discoverGroup: 'local',
+    matchLocal (result, filter, s) {
+      return (s.periods || []).some(period => period === normalizeSearchText(filter.value));
     }
   },
 

@@ -1403,6 +1403,29 @@
                                 </div>
                               </div>
                 <div class="mt-4">
+                                <label class="form-label d-block">When stories are set</label>
+                                <small class="form-text text-white d-block mb-2">
+                                  Looks up the time each movie's story takes place (the 1940s, World War II, the 19th century), from Wikidata. New ratings fetch this on their own; this catches up the rest. Safe to run again anytime.
+                                </small>
+                                <button
+                                  class="btn btn-outline-info btn-sm"
+                                  @click="backfillPeriodsData"
+                                  :disabled="periodsBackfill.status === 'running'"
+                                >
+                                  <span v-if="periodsBackfill.status === 'running'">
+                                    <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                    Looking up {{ periodsBackfill.completed }}/{{ periodsBackfill.total }}...
+                                  </span>
+                                  <span v-else>
+                                    <i class="bi bi-hourglass-split"></i> Fill in story times for all movies
+                                  </span>
+                                </button>
+                                <div v-if="periodsBackfill.status === 'done'" class="text-success mt-2">
+                                  <small v-if="periodsBackfill.total"><i class="bi bi-check-circle"></i> Checked {{ periodsBackfill.total }} movie{{ periodsBackfill.total === 1 ? '' : 's' }}; {{ periodsBackfill.withPeriods }} had a time{{ periodsBackfill.failed ? ` (${periodsBackfill.failed} failed — check your connection and try again)` : '' }}.</small>
+                                  <small v-else><i class="bi bi-check-circle"></i> Everything's already been checked.</small>
+                                </div>
+                              </div>
+                <div class="mt-4">
                                 <label class="form-label d-block">Slim down stored data</label>
                                 <small class="form-text text-white d-block mb-2">
                                   Removes crew the app never shows (stunts, hair, makeup and so on) plus a few fields that get recalculated anyway. Cuts what has to download each time you open the app by roughly 40%. Nothing you can see in the app changes. Safe to run again anytime.
@@ -1977,6 +2000,7 @@ import { collectImageUrls, warmImageCache } from '../assets/javascript/offlinePo
 import { backfillBoxOffice, collectMoviesNeedingBoxOffice } from '../assets/javascript/backfillBoxOffice.js';
 import { backfillProductionCountries, collectMoviesNeedingCountries } from '../assets/javascript/backfillProductionCountries.js';
 import { backfillMovieLocations, collectMoviesNeedingLocations } from '../assets/javascript/movieLocations.js';
+import { backfillMoviePeriods, collectMoviesNeedingPeriods } from '../assets/javascript/moviePeriods.js';
 import { trimStoredEntries, collectEntriesNeedingTrim, entryForStorage } from '../assets/javascript/storedEntry.js';
 import { collectEntriesNeedingStamp, stampBackfillUpdates } from '../assets/javascript/syncStamp.js';
 import { makePlaceholderId } from '../utils/placeholderId.js';
@@ -2168,6 +2192,7 @@ export default {
       boxOfficeBackfill: { status: 'idle', completed: 0, total: 0, failed: 0 },
       countriesBackfill: { status: 'idle', completed: 0, total: 0, failed: 0 },
       locationsBackfill: { status: 'idle', completed: 0, total: 0, failed: 0, withLocations: 0 },
+      periodsBackfill: { status: 'idle', completed: 0, total: 0, failed: 0, withPeriods: 0 },
       libraryTrim: { status: 'idle', completed: 0, total: 0, failed: 0 },
       syncStampBackfill: { status: 'idle', completed: 0, total: 0, failed: 0 },
       quickLinksSortType: "count",
@@ -6220,6 +6245,28 @@ export default {
       );
 
       this.locationsBackfill = { status: 'done', ...result };
+    },
+    // When each story is set (moviePeriods.js): the locations backfill's
+    // twin, same Wikidata batching, its own field.
+    async backfillPeriodsData () {
+      if (this.periodsBackfill.status === 'running') {
+        return;
+      }
+
+      const candidateCount = collectMoviesNeedingPeriods(this.$store.state.movieLog).length;
+      this.periodsBackfill = { status: 'running', completed: 0, total: candidateCount, failed: 0, withPeriods: 0 };
+
+      const result = await backfillMoviePeriods(
+        this.$store.state.movieLog,
+        (batch) => this.writeMovieFieldBatch(batch, (item) => ({ periods: item.periods })),
+        {
+          onProgress: (progress) => {
+            this.periodsBackfill = { ...this.periodsBackfill, ...progress };
+          }
+        }
+      );
+
+      this.periodsBackfill = { status: 'done', ...result };
     },
     async backfillProductionCountriesData () {
       if (this.countriesBackfill.status === 'running') {
