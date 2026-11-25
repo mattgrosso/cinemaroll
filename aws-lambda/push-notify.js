@@ -16,9 +16,9 @@
 //      inside waking hours, spaced by the user's allowance, never while the
 //      app is open, and never re-reading a backlog already announced.
 //
-// Payloads use DECLARATIVE web push (`web_push: 8030`) so iOS Safari 18.4+
-// renders them without waking the service worker; public/push-sw.js renders
-// the same JSON on platforms that don't. Everything here is plain node
+// Payloads are plain web push, drawn by public/push-sw.js - not the
+// declarative `web_push: 8030` envelope, whose notifications the app cannot
+// close afterwards (see pushCadence.pushPayload). Everything here is plain node
 // crypto + fetch - no firebase-admin, no googleapis - keeping the zip tiny.
 // The only dependency is web-push (VAPID + payload encryption).
 //
@@ -41,7 +41,7 @@ const {
   signupsDue, composeSignupMessages, recentAuthSignups,
   alamoListings, veeziListings, veeziSaysEmpty, emptyBoardError, afiListings, boxofficeListings, afiFirstShowtime,
   boardFailuresDue,
-  cinemaclockListings, uncovered, dismissedFilms, dismissedAtRank, staleTheaterEntries, boardForApp, remindersDue, showtimesWaiting, showtimesBadgeFilms, badgeSeenAt, badgeBreakdown, appendBadgeLog, declarativePayload, composeReminderMessage, listingsDue, composeListingMessages,
+  cinemaclockListings, uncovered, dismissedFilms, dismissedAtRank, staleTheaterEntries, boardForApp, remindersDue, showtimesWaiting, showtimesBadgeFilms, badgeSeenAt, badgeBreakdown, appendBadgeLog, pushPayload, composeReminderMessage, listingsDue, composeListingMessages,
   cinemaclockCitySlug, cinemaclockCityTheaters, followedTheaters
 } = require('./pushCadence');
 const { publishFeedV2 } = require('./filmClubSyncPublisher.js');
@@ -456,8 +456,7 @@ const noteDbTrouble = async (now) => {
 
 // --- Sending ----------------------------------------------------------------
 
-// Declarative web push envelope. iOS 18.4+ renders this without running any
-// service worker JS; public/push-sw.js renders the same JSON elsewhere.
+// The JSON public/push-sw.js draws (plain web push; see pushPayload).
 // Every push goes through here, so this is where it is cut to fit the watch
 // (pushFit.js: title 24, body 60).
 const buildPayload = ({ title, body, navigate = '/', tag, appBadge }) => {
@@ -467,7 +466,7 @@ const buildPayload = ({ title, body, navigate = '/', tag, appBadge }) => {
   const notification = { ...fitNotification({ title, body }), navigate: target };
   if (tag) notification.tag = tag;
   if (typeof appBadge === 'number') notification.app_badge = appBadge;
-  return JSON.stringify(declarativePayload(notification));
+  return JSON.stringify(pushPayload(notification));
 };
 
 // The icon badge for an account: its chores (the same arithmetic as the

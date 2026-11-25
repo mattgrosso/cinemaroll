@@ -1458,7 +1458,7 @@ describe('staleTheaterEntries (forgetting dismissals and reminders)', () => {
 // The badge arithmetic with its parts, and the envelope (2026-11-06: badges
 // in the 50s that nothing in the code could reproduce - from now on every
 // badge sent is written down with what made it).
-import { badgeBreakdown, appendBadgeLog, declarativePayload } from '../../aws-lambda/pushCadence.js';
+import { badgeBreakdown, appendBadgeLog, pushPayload } from '../../aws-lambda/pushCadence.js';
 
 describe('badgeBreakdown', () => {
   const NOW = Date.parse('2026-11-06T14:00:00Z');
@@ -1508,7 +1508,9 @@ describe('the badge log and the envelope', () => {
     expect(appendBadgeLog(long, { at: 99 })).toHaveLength(40);
   });
 
-  it('wraps every notification in the declarative web push envelope, badge included', () => {
-    expect(declarativePayload({ title: 'T', body: 'B', navigate: 'https://www.cinemaroll.org/#/', app_badge: 3 })).toEqual({ web_push: 8030, notification: { title: 'T', body: 'B', navigate: 'https://www.cinemaroll.org/#/', app_badge: 3 } });
+  it('sends plain web push the worker draws, never the declarative envelope (the app cannot close those)', () => {
+    const payload = pushPayload({ title: 'T', body: 'B', navigate: 'https://www.cinemaroll.org/#/', app_badge: 3 });
+    expect(payload).toEqual({ notification: { title: 'T', body: 'B', navigate: 'https://www.cinemaroll.org/#/', app_badge: 3 } });
+    expect(payload).not.toHaveProperty('web_push');
   });
 });

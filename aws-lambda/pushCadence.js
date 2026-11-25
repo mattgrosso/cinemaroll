@@ -1649,13 +1649,15 @@ function appendBadgeLog (log, entry, keep = BADGE_LOG_KEEP) {
 }
 
 /**
- * The declarative web push envelope: `web_push: 8030` is what tells Safari
- * (iOS 18.4+) to render the notification and apply `app_badge` itself, no
- * service worker. It had been missing since the start, so every push was
- * handled by the worker instead (2026-11-06).
+ * What every push carries: plain web push, drawn by the service worker
+ * (public/push-sw.js). NOT the declarative `web_push: 8030` envelope: a
+ * notification iOS draws itself never shows up in getNotifications(), so
+ * the app could not close it on open and they piled up in Notification
+ * Center for the three weeks the envelope was on (2026-11-06 to -25; in
+ * that time push/swLog showed the worker handling only the newsletter).
  */
-function declarativePayload (notification) {
-  return { web_push: 8030, notification };
+function pushPayload (notification) {
+  return { notification };
 }
 
 function composeReminderMessage (reminder) {
@@ -1737,7 +1739,7 @@ module.exports = {
   badgeSeenAt,
   badgeBreakdown,
   appendBadgeLog,
-  declarativePayload,
+  pushPayload,
   composeReminderMessage,
   composeListingMessages,
   SIGNUP_MAX_PER_SWEEP,

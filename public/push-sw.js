@@ -3,11 +3,10 @@
 // workboxOptions.importScripts (vue.config.js). Kept in public/ so the file
 // ships verbatim next to service-worker.js.
 //
-// The server sends DECLARATIVE web push payloads (the `web_push: 8030`
-// envelope, since 2026-11-06; before that the key was missing and every push
-// came through here) — on iOS Safari 18.4+ the system renders those without
-// waking this code at all. These handlers are the fallback for Chrome/
-// Android and older Safari: same JSON, rendered by hand.
+// Every push is drawn here. The server sends plain web push, not the
+// declarative `web_push: 8030` envelope: iOS draws a declarative push itself
+// and the app can then never close it (getNotifications() doesn't list it),
+// so they piled up in Notification Center (2026-11-06 to -25).
 
 self.addEventListener('push', (event) => {
   let data = null;
