@@ -40,7 +40,7 @@ carrying a `movieId`. `PERSONAL_AWARD_CATEGORIES` lives in
   which still hardcoded `>= 10`. So lowering the setting changed every screen except the
   one that *offers* you the work: "I changed my personal award number so that I only need
   three movies and I haven't gotten a pop-up" (Natalie, 2026-08-22). Never re-derive the
-  count; the "which years still need work" predicate is separate and stays per-caller.
+  count; the "which years still need work" predicate is separate (see the next rule).
 
 - **One "does this year still want work?" rule: `awardsYearNeedsInput` (2026-11-27).**
   The icon badge / push digest, Home's `shouldShowAwardsModal` and the modal's
