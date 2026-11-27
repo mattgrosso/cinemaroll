@@ -32,7 +32,7 @@
 
 import { findTiedGroup, tiedContestantCount, liveTournament } from './tieBreakTournament.js';
 import { withoutShorts } from './shorts.js';
-import { yearsMeetingAwardsThreshold } from './personalAwards.js';
+import { yearsMeetingAwardsThreshold, awardsYearNeedsInput } from './personalAwards.js';
 import { promptsPerDay, lastAwardsPromptAt, ONE_DAY_MS } from './promptQuota.js';
 import { GAME_NAMES, gameWinKey } from '../../mixins/gameData.js';
 import {
@@ -217,20 +217,7 @@ export function awardsYearsNeedingInput (entries, settings, now = Date.now()) {
 
   const eligibleYears = yearsMeetingAwardsThreshold(entries, settings);
 
-  return eligibleYears.filter((year) => {
-    const existing = settings?.personalAwards?.[year];
-    if (!existing) return true;
-    if (!existing.completed) return true;
-    if (!existing.lastUpdated) return true;
-
-    return (entries || []).some((entry) => {
-      const releaseDate = entry?.movie?.release_date;
-      if (!releaseDate) return false;
-      if (new Date(releaseDate).getFullYear() !== year) return false;
-      const movieDate = new Date(entry.ratings?.[0]?.date || releaseDate);
-      return movieDate.getTime() > existing.lastUpdated;
-    });
-  });
+  return eligibleYears.filter((year) => awardsYearNeedsInput(year, settings?.personalAwards?.[year], entries));
 }
 
 /**

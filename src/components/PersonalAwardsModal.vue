@@ -585,7 +585,7 @@ import Modal from './Modal.vue';
 import { getRating } from '../assets/javascript/GetRating.js';
 import ErrorLogService from '../services/ErrorLogService.js';
 import { pickEligibleAwardsYear } from '../utils/awards.js';
-import { yearsMeetingAwardsThreshold, awardsPromptCopy, distinctNomineeCount } from '../assets/javascript/personalAwards.js';
+import { yearsMeetingAwardsThreshold, awardsPromptCopy, distinctNomineeCount, awardsYearNeedsInput } from '../assets/javascript/personalAwards.js';
 import { PERSONAL_AWARD_CATEGORIES, categoriesForYear, customAwardKey, isCustomAwardKey } from '../assets/javascript/personalAwardsCategories.js';
 import { isEligibleForActingCategory } from '../assets/javascript/genderEligibility.js';
 import { rememberedPerson, rememberPerson } from '../utils/personIdCache.js';
@@ -716,11 +716,11 @@ export default {
           this.$store.state.settings
         ).slice().reverse();
 
-        // Filter out years that are already completed (optional - since this is a "living record")
+        // Years that still want work: one rule with Home's gate and the icon
+        // badge (awardsYearNeedsInput, report 2026-11-27).
         return eligibleYears.filter(year => {
           try {
-            const existingAwards = this.$store.state.settings?.personalAwards?.[year];
-            return !existingAwards?.completed || this.hasNewMoviesForYear(year, existingAwards);
+            return awardsYearNeedsInput(year, this.$store.state.settings?.personalAwards?.[year], this.allEntriesWithFlatKeywordsAdded);
           } catch (error) {
             console.error('Error checking year eligibility:', year, error);
             ErrorLogService.error('Error checking year eligibility:', year, error);
@@ -773,48 +773,10 @@ export default {
     hasNewMovies () {
       return this.newMoviesForCurrentYear.length > 0;
     },
+    // Same list as yearsEligibleForAwards now that both use the shared rule;
+    // kept as a name because the year picker and the template read it.
     incompleteYears () {
-      try {
-        if (!this.yearsEligibleForAwards || this.yearsEligibleForAwards.length === 0) return [];
-
-        return this.yearsEligibleForAwards.filter((year) => {
-          try {
-            const existingAwards = this.$store.state.settings?.personalAwards?.[year];
-            if (!existingAwards) return true;
-
-            // Awards exist but were not explicitly completed → still incomplete (partial progress).
-            if (!existingAwards.completed) return true;
-
-            // Explicitly completed: still incomplete if new movies have been rated since last update.
-            if (!existingAwards.lastUpdated) return true;
-            if (!this.allEntriesWithFlatKeywordsAdded) return false;
-
-            const newMovies = this.allEntriesWithFlatKeywordsAdded.filter((entry) => {
-              try {
-                if (!entry || !entry.movie || !entry.movie.release_date) return false;
-                const entryYear = new Date(entry.movie.release_date).getFullYear();
-                if (entryYear !== year) return false;
-                const movieDate = new Date(entry.ratings?.[0]?.date || entry.movie.release_date);
-                return movieDate.getTime() > existingAwards.lastUpdated;
-              } catch (error) {
-                console.error('Error checking new movies for year:', year, entry, error);
-                ErrorLogService.error('Error checking new movies for year:', year, entry, error);
-                return false;
-              }
-            });
-
-            return newMovies.length > 0;
-          } catch (error) {
-            console.error('Error filtering incomplete years:', year, error);
-            ErrorLogService.error('Error filtering incomplete years:', year, error);
-            return false;
-          }
-        });
-      } catch (error) {
-        console.error('Error in incompleteYears:', error);
-        ErrorLogService.error('Error in incompleteYears:', error);
-        return [];
-      }
+      return this.yearsEligibleForAwards || [];
     },
     /**
      * Films rated for the prompt's year since its awards were last updated —
@@ -2500,23 +2462,6 @@ export default {
     isCategoryMarkedAsNoNominees (categoryKey) {
       const categoryData = this.awardsData[categoryKey];
       return categoryData && categoryData.noNominees === true;
-    },
-    hasNewMoviesForYear (year, existingAwards) {
-      // Check if there are new movies for this year since last awards completion
-      if (!existingAwards.lastUpdated || !existingAwards.availableMovieIds) {
-        return true; // Legacy data or no previous awards data
-      }
-
-      const currentMovieIds = this.allEntriesWithFlatKeywordsAdded
-        .filter(entry => {
-          const entryYear = new Date(entry.movie.release_date).getFullYear();
-          const notShort = !entry.movie.runtime || entry.movie.runtime > 40;
-          return entryYear === year && notShort;
-        })
-        .map(entry => entry.movie.id);
-
-      // Check if any current movie IDs are missing from the stored list
-      return currentMovieIds.some(id => !existingAwards.availableMovieIds.includes(id));
     },
     getNewMoviesForYear (year, existingAwards) {
       // Get the list of movies that weren't available when awards were last completed

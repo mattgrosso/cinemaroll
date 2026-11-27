@@ -42,6 +42,14 @@ carrying a `movieId`. `PERSONAL_AWARD_CATEGORIES` lives in
   three movies and I haven't gotten a pop-up" (Natalie, 2026-08-22). Never re-derive the
   count; the "which years still need work" predicate is separate and stays per-caller.
 
+- **One "does this year still want work?" rule: `awardsYearNeedsInput` (2026-11-27).**
+  The icon badge / push digest, Home's `shouldShowAwardsModal` and the modal's
+  `yearsEligibleForAwards` all call it. A finished year reopens only for a non-short
+  film missing from its saved `availableMovieIds` (date check only for old records
+  without that list). The badge used to reopen on any later-dated film, shorts and
+  already-listed films too, so the icon showed 1 with no card on Home ("a red dot …
+  I can't see anything in the app"). `pushDigest.test.js` guards it.
+
 - **The prompt waits for the awards (2026-10-11).** Since the move out of the
   settings node, the awards arrive AFTER the settings; in that gap every year
   looks untouched. Home flashed "a year is ready" and the modal saved that year

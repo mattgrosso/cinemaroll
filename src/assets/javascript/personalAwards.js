@@ -254,6 +254,44 @@ export function yearsMeetingAwardsThreshold (entries, settings) {
     .sort((a, b) => a - b);
 }
 
+/**
+ * Does this year still want work? The ONE answer for the icon badge and the
+ * push (pushDigest.js), Home's card gate and the card itself
+ * (PersonalAwardsModal). Never started, started but not completed, or
+ * completed and a feature film of that year has joined the library since.
+ *
+ * Bug report (Matt, 2026-11-27): "a red dot … and I can't see anything in
+ * the app that I need a notification for." The badge counted a finished year
+ * as reopened when any film of that year carried a first viewing dated after
+ * `lastUpdated` — shorts included, and films already in the year's saved
+ * list included. The card only reopened a year for a non-short film missing
+ * from `availableMovieIds`. So the icon said 1 and Home had nothing to show.
+ * The card's rule wins: it is what the user can act on. The date check stays
+ * only for old records with no saved film list (shorts still left out).
+ */
+export function awardsYearNeedsInput (year, existing, entries) {
+  if (!existing) return true;
+  if (!existing.completed) return true;
+  if (!existing.lastUpdated) return true;
+
+  const ofYear = (entries || []).filter((entry) => {
+    const releaseDate = entry?.movie?.release_date;
+    if (!releaseDate || isShort(entry.movie)) return false;
+    return new Date(releaseDate).getFullYear() === year;
+  });
+
+  const saved = existing.availableMovieIds;
+  if (saved) {
+    const known = new Set(Array.isArray(saved) ? saved : Object.values(saved));
+    return ofYear.some((entry) => !known.has(entry.movie.id));
+  }
+
+  return ofYear.some((entry) => {
+    const ratedAt = new Date(entry.ratings?.[0]?.date || entry.movie.release_date).getTime();
+    return ratedAt > existing.lastUpdated;
+  });
+}
+
 // Every year the awards flow will offer, oldest first — the year strip on
 // /awards.
 //

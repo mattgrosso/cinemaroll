@@ -1959,7 +1959,7 @@ const moreFromCache = createCache();
 // once.
 const tmdbIdCache = new Map();
 import { getRating } from "../assets/javascript/GetRating.js";
-import { awardsYearThreshold, yearsMeetingAwardsThreshold } from "../assets/javascript/personalAwards.js";
+import { awardsYearThreshold, yearsMeetingAwardsThreshold, awardsYearNeedsInput } from "../assets/javascript/personalAwards.js";
 import { promptsPerDay, dueForPrompt, lastAwardsPromptAt } from "../assets/javascript/promptQuota.js";
 import { CHORE_PAUSE_PATH, chorePauseEnd, chorePausedUntil, isChore } from "../assets/javascript/chorePause.js";
 import { stickinessCandidates } from "../assets/javascript/stickinessCandidates.js";
@@ -4556,31 +4556,11 @@ export default {
       );
 
       // Check if any eligible years need awards (either new or have new movies)
-      const hasEligibleYears = eligibleYears.some(year => {
-        const existingAwards = this.$store.state.settings.personalAwards?.[year];
-        if (!existingAwards) return true; // New year needs awards
-
-        // CRITICAL FIX: If awards exist but were NOT explicitly completed via "Complete Awards" button,
-        // the year should still be eligible (this covers partial progress)
-        if (!existingAwards.completed) {
-          return true;
-        }
-
-        // If explicitly completed, check if there are new movies since last awards update
-        if (!existingAwards.lastUpdated) return true;
-
-        const newMovies = this.allEntriesWithFlatKeywordsAdded.filter(entry => {
-          const entryYear = new Date(entry.movie.release_date).getFullYear();
-          if (entryYear !== year) return false;
-
-          const movieDate = new Date(entry.ratings[0]?.date || entry.movie.release_date);
-          return movieDate.getTime() > existingAwards.lastUpdated;
-        });
-
-        return newMovies.length > 0;
-      });
-
-      return hasEligibleYears;
+      // Partial progress counts as needing work; the rule is shared with the
+      // card and the icon badge (awardsYearNeedsInput, report 2026-11-27).
+      return eligibleYears.some((year) => awardsYearNeedsInput(
+        year, settings.personalAwards?.[year], this.allEntriesWithFlatKeywordsAdded
+      ));
     },
     sortedByRating () {
       const allMediaSortedByRating = this.$store.getters.allMediaSortedByRating;

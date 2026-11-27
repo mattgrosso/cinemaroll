@@ -196,6 +196,52 @@ describe('awardsYearsNeedingInput', () => {
     expect(awardsYearsNeedingInput(entries, settings, NOW)).toEqual([1997]);
   });
 
+  // Report 2026-11-27: "a red dot … and I can't see anything in the app".
+  // The badge reopened a finished year for any film of that year with a
+  // first viewing after lastUpdated, shorts and already-listed films too;
+  // the awards card reopens it only for a feature missing from its saved
+  // list. Both now share awardsYearNeedsInput.
+  describe('a finished year with a saved film list (the card\'s rule)', () => {
+    const finished = (entries, extra = {}) => ({
+      awardsYearThreshold: 3,
+      personalAwards: {
+        1997: {
+          completed: true,
+          lastUpdated: NOW - 10 * ONE_DAY,
+          availableMovieIds: entries.map((e) => e.movie.id),
+          ...extra
+        }
+      }
+    });
+
+    it('a short logged since does not reopen it', () => {
+      const listed = yearEntries(1997, 3, NOW - 30 * ONE_DAY);
+      const short = {
+        __score: 8,
+        movie: { id: 555, title: 'A Short', release_date: '1997-06-01', runtime: 12 },
+        ratings: [{ date: NOW - ONE_DAY }]
+      };
+      expect(awardsYearsNeedingInput([...listed, short], finished(listed), NOW)).toEqual([]);
+    });
+
+    it('a film already on its list, first logged after the update, does not reopen it', () => {
+      const listed = yearEntries(1997, 3, NOW - ONE_DAY);
+      expect(awardsYearsNeedingInput(listed, finished(listed), NOW)).toEqual([]);
+    });
+
+    it('a new feature missing from the list reopens it', () => {
+      const listed = yearEntries(1997, 3, NOW - 30 * ONE_DAY);
+      const fresh = { ...yearEntries(1997, 1, NOW - ONE_DAY)[0], movie: { id: 777, title: 'New', release_date: '1997-06-01', runtime: 110 } };
+      expect(awardsYearsNeedingInput([...listed, fresh], finished(listed), NOW)).toEqual([1997]);
+    });
+
+    it('reads a saved list Firebase handed back as an object map', () => {
+      const listed = yearEntries(1997, 3, NOW - ONE_DAY);
+      const asMap = Object.fromEntries(listed.map((e, i) => [i, e.movie.id]));
+      expect(awardsYearsNeedingInput(listed, finished(listed, { availableMovieIds: asMap }), NOW)).toEqual([]);
+    });
+  });
+
   it('goes silent when the user disabled the awards prompt', () => {
     const entries = yearEntries(1997, 3);
     const settings = { awardsYearThreshold: 3, awardsPromptState: 'disabled' };
