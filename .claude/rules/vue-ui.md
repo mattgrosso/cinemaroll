@@ -284,6 +284,9 @@ joins `screenTopGap.test.js`. Games keep their own padding (their banner differs
   back to the bottom without asking. A new screen with something in its top-right
   corner must leave room (the Web screen's head pads 60px on the right).
   `BugReportButton.test.js` pins the corner and the stacking.
+  Every pop-up must sit ABOVE 990 — the Wikipedia pop-up (`InsetBrowserModal`) was still at
+  z-index 5 and its X hid under the button (report, 2026-11-27); now 1000, teleported to
+  body. A new overlay with a top-right close needs the same; `InsetBrowserModal.test.js`.
 
 ## Mid-drag state and animation
 

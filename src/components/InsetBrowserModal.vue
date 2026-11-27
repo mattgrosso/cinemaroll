@@ -1,10 +1,16 @@
 <template>
-  <div v-if="show" class="insetBrowserModal">
-    <div class="modal-content">
-      <span class="close" @click="close">&times;</span>
-      <iframe :src="url" width="100%" height="100%"/>
+  <!-- Teleported to <body> so no parent's stacking context can hold it under
+       the bug button (report, 2026-11-27: the X sat right under it). -->
+  <Teleport to="body">
+    <div v-if="show" class="insetBrowserModal" @click.self="close">
+      <div class="modal-content">
+        <button type="button" class="close" aria-label="Close" @click="close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+        <iframe :src="url" width="100%" height="100%"/>
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <script>
@@ -19,6 +25,7 @@ export default {
       required: true,
     },
   },
+  emits: ['close'],
   methods: {
     close () {
       this.$emit('close');
@@ -28,47 +35,59 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+/* Above the bug button (990) like every pop-up — PersonModal's level, 1000.
+   It was 5, so after the bug button moved top-right (2026-11-15) it sat
+   right on this pop-up's X. Starts below the status bar (--safe-top). */
 .insetBrowserModal {
-  background-color: rgba(0,0,0,0.4);
+  background-color: rgba(0, 0, 0, 0.75);
+  box-sizing: border-box;
   height: 100%;
   left: 0;
-  overflow: auto;
+  overflow: hidden;
+  padding: calc(0.75rem + var(--safe-top, 0px)) 0.75rem 0.75rem;
   position: fixed;
   top: 0;
   width: 100%;
-  z-index: 5;
+  z-index: 1000;
 
   .modal-content {
     background-color: #fefefe;
-    height: 95%;
-    margin: 2.5% auto;
-    padding: 12px;
-    width: 95%;
+    border-radius: 0.5rem;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    padding: 0 8px 8px;
+    position: relative;
+    width: 100%;
 
     .close {
       align-items: center;
-      background: white;
+      align-self: flex-end;
+      background: #fff;
+      border: 1px solid #333;
       border-radius: 50%;
-      border: 1px solid black;
-      color: black;
+      color: #111;
       cursor: pointer;
       display: flex;
-      font-size: 12px;
-      height: 24px;
+      flex: 0 0 auto;
+      font-size: 1rem;
+      height: 40px;
       justify-content: center;
-      position: absolute;
-      right: 13px;
-      top: 13px;
-      width: 24px;
+      margin: 6px 0;
+      padding: 0;
+      width: 40px;
 
-      &:hover,
-      &:focus {
-        font-weight: bold;
+      &:active {
+        background: #ddd;
       }
     }
 
     iframe {
-      margin-top: 36px;
+      border: 0;
+      flex: 1 1 auto;
+      min-height: 0;
     }
   }
 }
