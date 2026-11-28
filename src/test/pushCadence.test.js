@@ -347,6 +347,16 @@ describe('composeMessage', () => {
     expect(message.body).toBe('4 films are tied · Personal awards: 1997');
   });
 
+  // Bug report (Matt, 2026-11-27): the tiebreak push said "Tap to knock it
+  // out." under its title — "I don't really like that phrasing ... lose that
+  // second line". A single chore is the title alone, no filler body.
+  it('a single chore has no second line', () => {
+    const tie = { stickinessCount: 0, tiebreak: { due: true, count: 2 }, awardYears: [] };
+    expect(composeMessage(tie, digestWith({ count: 0 }), { any: false, newAwardYears: [] }).body).toBe('');
+    const awards = { stickinessCount: 0, tiebreak: null, awardYears: [1997] };
+    expect(composeMessage(awards, digestWith({ count: 0 }), { any: false, newAwardYears: [] }).body).toBe('');
+  });
+
   // Bug report (Matt, 2026-08-28): "The notification told me that I had three
   // [award] years to deal with, but really since we only deal with one at a
   // time it should not give me a number. I should just say you have a movie

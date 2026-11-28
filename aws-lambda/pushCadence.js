@@ -309,7 +309,7 @@ function composeMessage (due, digest, news, now = Date.now()) {
   if (!parts.length) return null;
   return {
     title: parts[0],
-    body: parts.length > 1 ? parts.slice(1).join(' · ') : 'Tap to knock it out.',
+    body: parts.slice(1).join(' · '),
     open: kinds[0]
   };
 }
