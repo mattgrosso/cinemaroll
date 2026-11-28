@@ -91,7 +91,7 @@ async function mountRating ({ social = { enabled: true, shareRatings: true }, is
 
   const wrapper = shallowMount(RateMovie, {
     global: {
-      mocks: { $store: mockStore, $route: { query: {} }, $router: { push: vi.fn() } },
+      mocks: { $store: mockStore, $route: { query: {} }, $router: { push: vi.fn(), replace: vi.fn() } },
       stubs: { Modal: true, ToggleableRating: true, StickinessInline: true }
     }
   })
@@ -167,16 +167,14 @@ describe('announcing a new viewing to the film club', () => {
     expect(publishCalls(mockStore).length).toBeGreaterThanOrEqual(announceMock.mock.calls.length)
   })
 
-  it('publishes before handing over to the home screen', async () => {
+  it('publishes before handing over to the movie page', async () => {
     const order = []
     const { wrapper, mockStore } = await mountRating()
     mockStore.dispatch.mockImplementation((action) => {
       if (action === 'publishSocialProfileNow') order.push('publish')
       return Promise.resolve()
     })
-    mockStore.commit.mockImplementation((mutation) => {
-      if (mutation === 'setBannerRequest') order.push('navigate')
-    })
+    wrapper.vm.$router.replace.mockImplementation(() => order.push('navigate'))
 
     await wrapper.vm.addRating()
 

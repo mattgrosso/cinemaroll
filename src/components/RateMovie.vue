@@ -1162,8 +1162,23 @@ export default {
         return;
       }
 
+      this.openRatedMovie();
+    },
+    // After a save, land on the film's own page (report, 2026-11-28: "we
+    // should go to the movie detail page for that movie, not to the
+    // homepage"). AddRating's optimistic commit already put the entry in the
+    // library, so MovieDetail finds it at once. REPLACE, not push: Back from
+    // the movie page must not reopen an empty rating form. An offline
+    // placeholder has no TMDB id for the page (or its Letterboxd/critics
+    // lookups) to use, so it still goes Home, as does the Back arrow and the
+    // imported queue's "Done for now".
+    openRatedMovie () {
+      if (this.id == null || this.id === '' || isPlaceholderId(this.id)) {
+        this.returnHome();
+        return;
+      }
       this.$store.commit("setShowHeader", true);
-      this.returnHome();
+      this.$router.replace(`/movie/${this.id}`);
     },
     nextImportedFilm () {
       const next = importedViewings(this.$store.state.movieLog)[0];

@@ -57,6 +57,7 @@ describe('RateMovie', () => {
   let wrapper
   let mockStore
   let pushSpy
+  let replaceSpy
 
   const library = [
     ratedMovie(101, 'Nine Movie', 9),
@@ -67,6 +68,7 @@ describe('RateMovie', () => {
 
   beforeEach(async () => {
     pushSpy = vi.fn()
+    replaceSpy = vi.fn()
     addRatingMock.mockReset().mockImplementation(() => Promise.resolve({ path: 'test-user/movieLog/new-key' }))
     mockStore = {
       state: {
@@ -99,7 +101,7 @@ describe('RateMovie', () => {
         mocks: {
           $store: mockStore,
           $route: { query: {} },
-          $router: { push: pushSpy }
+          $router: { push: pushSpy, replace: replaceSpy }
         },
         stubs: { Modal: true, ToggleableRating: true, StickinessInline: true }
       }
@@ -301,6 +303,18 @@ describe('RateMovie', () => {
     })
   })
 
+  describe('after a successful save', () => {
+    it('opens the rated film\'s movie page, replacing the Rate screen in history', async () => {
+      addRatingMock.mockReset().mockImplementation(() => Promise.resolve({ path: 'test-user/movieLog/123-Batman+Returns', value: {} }))
+      wrapper.vm.id = 364
+      await wrapper.vm.addRating()
+
+      expect(replaceSpy).toHaveBeenCalledWith('/movie/364')
+      expect(pushSpy).not.toHaveBeenCalled()
+      expect(mockStore.commit).toHaveBeenCalledWith('setShowHeader', true)
+    })
+  })
+
   describe('offline placeholder rating (movieToRate with no real TMDb data yet)', () => {
     async function mountWithPlaceholder () {
       pushSpy = vi.fn()
@@ -350,11 +364,12 @@ describe('RateMovie', () => {
       expect(url).not.toContain('image.tmdb.org')
     })
 
-    it('still completes a normal submit flow for a placeholder id', async () => {
+    it('still completes a normal submit flow for a placeholder id, going Home (no TMDB id for a movie page)', async () => {
       const w = await mountWithPlaceholder()
       const result = await w.vm.addRating()
       expect(addRatingMock).toHaveBeenCalled()
       expect(pushSpy).toHaveBeenCalled()
+      expect(pushSpy.mock.calls[0][0].path).toBe('/')
       expect(result).toBeUndefined() // addRating() (the method) doesn't return a value
     })
   })

@@ -75,7 +75,7 @@ function fakeStore (state = {}) {
 
 const mountRate = (store) => shallowMount(RateMovie, {
   global: {
-    mocks: { $store: store, $route: { query: {} }, $router: { push: vi.fn() } },
+    mocks: { $store: store, $route: { query: {} }, $router: { push: vi.fn(), replace: vi.fn() } },
     stubs: { Modal: true, ToggleableRating: true, StickinessInline: true }
   }
 })

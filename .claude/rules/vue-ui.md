@@ -120,6 +120,12 @@ first attempt at the games scroll-to-top do nothing at all.
   viewings. Counted as `rate-draft-restored` / `rate-draft-resumed`. Never a chore, never on
   the badge. `rateDraft.test.js`.
 
+  **A finished rating opens the film's page (2026-11-28):** "After finishing a rating, we
+  should go to the movie detail page for that movie, not to the homepage." A successful
+  save calls `openRatedMovie`, which `$router.replace`s to `/movie/<id>` (replace, so Back
+  doesn't reopen an empty form). Still Home: an offline placeholder (no TMDB id), the Back
+  arrow, the queue's "Done for now". Router mocks in Rate tests need `replace`.
+
 - **Don't build a feature on a permission the OS can revoke behind your back.**
   Banner tilt parallax was built 2026-08-21 and **removed 2026-08-24**. Read this before
   proposing anything that needs `requestPermission()`.

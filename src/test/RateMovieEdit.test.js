@@ -100,7 +100,7 @@ function mountEditing ({ ratingToEdit = null, ratings = null } = {}) {
 
   const wrapper = shallowMount(RateMovie, {
     global: {
-      mocks: { $store: mockStore, $route: { query: {} }, $router: { push: vi.fn() } },
+      mocks: { $store: mockStore, $route: { query: {} }, $router: { push: vi.fn(), replace: vi.fn() } },
       stubs: { Modal: true, ToggleableRating: true, StickinessInline: true }
     }
   })
@@ -451,11 +451,11 @@ describe('rating through the imported queue', () => {
     expect(wrapper.vm.$router.push).toHaveBeenCalled()
   })
 
-  it('an ordinary edit still goes straight Home', async () => {
+  it('an ordinary edit goes straight to the film\'s page', async () => {
     const { wrapper } = mountEditing({ ratingToEdit: { dbKey: 'key-555', index: 0 }, ratings: [imported(4)] })
     await wrapper.vm.$nextTick()
     await wrapper.vm.addRating()
     expect(wrapper.vm.importedSaved).toBeNull()
-    expect(wrapper.vm.$router.push).toHaveBeenCalled()
+    expect(wrapper.vm.$router.replace).toHaveBeenCalledWith(`/movie/${wrapper.vm.id}`)
   })
 })
