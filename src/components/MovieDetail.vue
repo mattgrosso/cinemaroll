@@ -735,15 +735,26 @@
             <div v-else-if="posterOptions.length === 0" class="text-center text-light">
               <p>No alternate posters available for this movie.</p>
             </div>
-            <div v-else class="poster-options-grid">
-              <div v-for="(poster, index) in posterOptions" :key="index"
-                   class="poster-option"
-                   :class="{ 'selected': isSelectedPoster(poster.file_path) }"
-                   @click="selectPoster(poster.file_path)">
-                <img :src="`https://image.tmdb.org/t/p/w342${poster.file_path}`"
-                     :alt="`Poster option ${index + 1}`">
+            <template v-else>
+              <p class="poster-options-count">{{ posterOptions.length }} {{ posterOptions.length === 1 ? 'poster' : 'posters' }}</p>
+              <div class="poster-options-grid">
+                <div v-for="(poster, index) in shownPosterOptions" :key="poster.file_path"
+                     class="poster-option"
+                     :class="{ 'selected': isSelectedPoster(poster.file_path) }"
+                     @click="selectPoster(poster.file_path)">
+                  <img :src="`https://image.tmdb.org/t/p/w185${poster.file_path}`"
+                       loading="lazy"
+                       decoding="async"
+                       :alt="`Poster option ${index + 1}`">
+                </div>
+                <button v-if="morePosterOptions > 0"
+                        type="button"
+                        class="btn btn-sm btn-secondary poster-options-more"
+                        @click="showMorePosters">
+                  Show more ({{ morePosterOptions }} left)
+                </button>
               </div>
-            </div>
+            </template>
           </div>
 
           <!-- Backdrop Options Grid -->
@@ -813,6 +824,7 @@ import { findOtherAwardsForMovie } from '../assets/javascript/otherAwards.js';
 import { sortByAcademyCategoryOrder } from '../assets/javascript/academyAwards.js';
 import { awardNameWithThe } from '../assets/javascript/personalAwards.js';
 import { warmImageCache, posterUrl, backdropUrl } from '../assets/javascript/offlinePosterCache.js';
+import { orderPosterOptions, userLanguageFrom, POSTER_FIRST_PAGE, POSTER_PAGE_STEP } from '../assets/javascript/posterOptions.js';
 import { countDirectors, countCastCrew, countGenres, countKeywords, countStudios, countPlaces } from '../assets/javascript/entityCounts.js';
 import { periodNames, countPeriods } from '../assets/javascript/settingTimes.js';
 import { distributorsFor, studioNamesFor } from '../assets/javascript/distributors.js';
@@ -844,6 +856,7 @@ export default {
       showPosterOptions: false,
       loadingPosters: false,
       posterOptions: [],
+      postersShown: POSTER_FIRST_PAGE,
       showBackdropOptions: false,
       loadingBackdrops: false,
       backdropOptions: [],
@@ -931,6 +944,12 @@ export default {
     }
   },
   computed: {
+    shownPosterOptions () {
+      return this.posterOptions.slice(0, this.postersShown);
+    },
+    morePosterOptions () {
+      return Math.max(0, this.posterOptions.length - this.postersShown);
+    },
     importedViewing () {
       const ratings = this.previousEntry?.ratings;
       const index = importedViewingIndex(ratings);
@@ -2414,23 +2433,13 @@ export default {
         const imagesUrl = `https://api.themoviedb.org/3/movie/${tmdbId}/images?api_key=${apiKey}`;
 
         const response = await axios.get(imagesUrl);
-        const posters = response.data.posters || [];
 
-        // Detect user's language preference
-        const userLanguage = this.getUserLanguage();
-
-        // Filter posters by language - prioritize user's language, then null (no text), then others
-        const languageFilteredPosters = posters.filter(poster =>
-          poster.iso_3166_1 === userLanguage || poster.iso_3166_1 === null || poster.iso_3166_1 === 'null'
-        );
-
-        // Use filtered list if we have enough, otherwise fall back to all posters
-        const postersToSort = languageFilteredPosters.length >= 6 ? languageFilteredPosters : posters;
-
-        // Sort by vote_count (descending) and take top 6
-        this.posterOptions = postersToSort
-          .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))
-          .slice(0, 6);
+        // Every poster TMDB has, the reader's language and text-free ones
+        // first (it used to be the top six only, so the original "Raiders"
+        // poster could never be picked; report 2026-11-28).
+        const language = userLanguageFrom(navigator.language || navigator.userLanguage);
+        this.posterOptions = orderPosterOptions(response.data.posters, language);
+        this.postersShown = POSTER_FIRST_PAGE;
       } catch (error) {
         console.error('Error fetching poster options:', error);
         ErrorLogService.error('Error fetching poster options:', error);
@@ -2445,6 +2454,10 @@ export default {
       // Extract country code (e.g., "en-US" -> "US", "en-GB" -> "GB")
       const countryCode = browserLang.includes('-') ? browserLang.split('-')[1].toUpperCase() : 'US';
       return countryCode;
+    },
+
+    showMorePosters () {
+      this.postersShown += POSTER_PAGE_STEP;
     },
 
     isSelectedPoster (posterPath) {
@@ -3804,6 +3817,27 @@ export default {
   .poster-options-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
+    align-content: start;
+    min-height: 0;
+    // Every poster TMDB has (232 for Raiders): the grid scrolls inside the
+    // panel rather than growing the page.
+    max-height: 26rem;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    box-shadow: inset 0 -10px 10px -10px rgba(0, 0, 0, 0.6);
+  }
+
+  .poster-options-count {
+    color: #ccc;
+    font-size: ds(0.78rem);
+    text-align: center;
+    margin: 0 0 0.4rem;
+  }
+
+  .poster-options-more {
+    grid-column: 1 / -1;
+    min-height: 40px;
+    margin: 0.25rem 0 0.5rem;
   }
 
   .backdrop-options-grid {
@@ -3821,12 +3855,12 @@ export default {
   overflow: hidden;
   transition: all 0.2s;
 
-  &:hover {
+  &:active {
     border-color: #666;
   }
 
   &.selected {
-    border-color: #6c757d;
+    border-color: #ccc;
   }
 
   img {

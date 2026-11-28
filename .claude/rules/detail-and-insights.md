@@ -185,6 +185,14 @@ only after their evening copy is written.
   unreachable (400 days returns `'13 months'`). Characterized by test, not a bug to fix
   blind.
 
+- **Choose Alternate Poster offers every poster (2026-11-28, report: the original
+  "Raiders" one-word poster for Raiders of the Lost Ark was never offered).** It used to
+  show the six most-voted posters (and filtered by COUNTRY code against a language).
+  `posterOptions.js` (`orderPosterOptions`, tested) keeps them all: the reader's
+  language (`iso_639_1`) and text-free posters first by votes, then the rest by votes.
+  The grid shows 6, then 18 more per "Show more", w185 images with `loading="lazy"`, and
+  scrolls inside its panel (26rem). Backdrops still take the top six.
+
 ## Letterboxd
 
 **Data in (2026-09-29): the feed and the film page, nothing else.** Matt: "Can we get my
