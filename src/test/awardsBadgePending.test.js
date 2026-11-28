@@ -109,7 +109,7 @@ describe('award years on the icon badge before the awards have loaded', () => {
 describe('withoutPendingAwards', () => {
   it('empties the award years only while pending', () => {
     const digest = { awards: { years: [2001, 2002], eligibleAt: 5 }, tiebreak: { due: true } };
-    expect(withoutPendingAwards(digest, true)).toEqual({ awards: { years: [], eligibleAt: 5 }, tiebreak: { due: true } });
+    expect(withoutPendingAwards(digest, true)).toEqual({ awards: { years: [], upcoming: [], eligibleAt: 5 }, tiebreak: { due: true } });
     expect(withoutPendingAwards(digest, false)).toBe(digest);
   });
 });

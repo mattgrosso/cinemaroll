@@ -50,6 +50,19 @@ carrying a `movieId`. `PERSONAL_AWARD_CATEGORIES` lives in
   already-listed films too, so the icon showed 1 with no card on Home ("a red dot …
   I can't see anything in the app"). `pushDigest.test.js` guards it.
 
+- **A finished year waits 24 hours per new film (2026-11-28).** Matt: reopening
+  "always happens like right away"; then "A year that first reaches ten can happen
+  right away. Later additions should wait 24hrs not just all pile up at midnight."
+  `awardsYearNeedsInput(year, existing, entries, now)` reopens a completed year only
+  once a new film's `awardsReopenAt` (the `movieLog` key's leading timestamp, i.e.
+  when it was LOGGED, + `AWARDS_REOPEN_DELAY_MS`) has passed; a key without a
+  timestamp counts as long since logged. Never-started and partial years are not
+  delayed. The push digest carries `awards.upcoming` = [{ year, at }]
+  (`awardsYearsReopening`), and both `appBadge.js` and the Lambda's `dueFromDigest`
+  count a year once its `at` passes (`awardYearsDue`, twins), so the badge and the
+  push arrive on time with the app closed. A change there redeploys the push Lambda.
+  `awardsReopenWait.test.js`.
+
 - **The prompt waits for the awards (2026-10-11).** Since the move out of the
   settings node, the awards arrive AFTER the settings; in that gap every year
   looks untouched. Home flashed "a year is ready" and the modal saved that year

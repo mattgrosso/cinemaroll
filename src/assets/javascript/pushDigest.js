@@ -32,7 +32,7 @@
 
 import { findTiedGroup, tiedContestantCount, liveTournament } from './tieBreakTournament.js';
 import { withoutShorts } from './shorts.js';
-import { yearsMeetingAwardsThreshold, awardsYearNeedsInput } from './personalAwards.js';
+import { yearsMeetingAwardsThreshold, awardsYearNeedsInput, awardsYearReopensAt } from './personalAwards.js';
 import { promptsPerDay, lastAwardsPromptAt, ONE_DAY_MS } from './promptQuota.js';
 import { GAME_NAMES, gameWinKey } from '../../mixins/gameData.js';
 import {
@@ -217,7 +217,21 @@ export function awardsYearsNeedingInput (entries, settings, now = Date.now()) {
 
   const eligibleYears = yearsMeetingAwardsThreshold(entries, settings);
 
-  return eligibleYears.filter((year) => awardsYearNeedsInput(year, settings?.personalAwards?.[year], entries));
+  return eligibleYears.filter((year) => awardsYearNeedsInput(year, settings?.personalAwards?.[year], entries, now));
+}
+
+/**
+ * Finished years waiting out a new film's 24 hours (awardsYearReopensAt),
+ * each with the moment it reopens, so the badge and the push count it then
+ * without the app having to run — the awards twin of stickiness' `dueTimes`.
+ */
+export function awardsYearsReopening (entries, settings, now = Date.now()) {
+  if (promptState(settings, 'awardsPromptState') === 'disabled') return [];
+  if (eligibleAt(lastAwardsPromptAt(settings, now), promptsPerDay(settings?.awardsPromptsPerDay, 1)) === null) return [];
+
+  return yearsMeetingAwardsThreshold(entries, settings)
+    .map((year) => ({ year, at: awardsYearReopensAt(year, settings?.personalAwards?.[year], entries, now) }))
+    .filter(({ at }) => at != null);
 }
 
 /**
@@ -260,6 +274,7 @@ export function buildPushDigest ({ entries, settings, getRating, dismissals = {}
     tiebreak: tiebreakDigest(entries, settings, getRating, now),
     awards: {
       years: awardsYearsNeedingInput(entries, settings, now),
+      upcoming: awardsYearsReopening(entries, settings, now),
       eligibleAt: withChorePause(eligibleAt(
         lastAwardsPromptAt(settings, now),
         promptsPerDay(settings?.awardsPromptsPerDay, 1)

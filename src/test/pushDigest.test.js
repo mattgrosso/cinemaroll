@@ -258,7 +258,7 @@ describe('buildPushDigest', () => {
       // No lastTweak on a fresh account, so Home.vue's `|| now` fallback
       // makes the first tiebreak wait one full interval.
       tiebreak: { due: false, count: 0, eligibleAt: NOW + ONE_DAY, pinned: false },
-      awards: { years: [], eligibleAt: 0 },
+      awards: { years: [], upcoming: [], eligibleAt: 0 },
       games: gamesDigest({}),
       badgeHidden: {}
     });

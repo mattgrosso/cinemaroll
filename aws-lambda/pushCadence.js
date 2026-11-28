@@ -70,6 +70,17 @@ const DEFAULT_GAMES_HOUR = 20;
  * here is what makes "as the prompts come in" work at all without the client
  * ever running.
  */
+// Years due now: `years` plus any finished year whose new film has passed its
+// 24 hours since the digest was published (`upcoming`, the app's
+// awardsYearsReopening). Twin of appBadge.js awardYearsDue.
+function awardYearsDue (awards, now) {
+  const years = (awards?.years || []).map(Number);
+  (awards?.upcoming || []).forEach(({ year, at } = {}) => {
+    if (Number(at) <= now && !years.includes(Number(year))) years.push(Number(year));
+  });
+  return years;
+}
+
 function dueFromDigest (digest, prefs, now) {
   // A chore that is due in the DATA can still be one the app refuses to put
   // on screen, because Home.vue gates every prompt behind a per-prompt daily
@@ -100,7 +111,7 @@ function dueFromDigest (digest, prefs, now) {
 
   const awardYears = (prefs.awards === false || pinned || !open(digest?.awards))
     ? []
-    : (digest?.awards?.years || []);
+    : awardYearsDue(digest?.awards, now);
 
   return { stickinessCount, tiebreak, awardYears };
 }
@@ -1776,6 +1787,7 @@ module.exports = {
   DEFAULT_PER_DAY,
   EMPTY_BASELINE,
   dueFromDigest,
+  awardYearsDue,
   newsIn,
   anythingDue,
   nextBaseline,

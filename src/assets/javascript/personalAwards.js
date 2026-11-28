@@ -269,11 +269,40 @@ export function yearsMeetingAwardsThreshold (entries, settings) {
  * The card's rule wins: it is what the user can act on. The date check stays
  * only for old records with no saved film list (shorts still left out).
  */
-export function awardsYearNeedsInput (year, existing, entries) {
+export function awardsYearNeedsInput (year, existing, entries, now = Date.now()) {
   if (!existing) return true;
   if (!existing.completed) return true;
   if (!existing.lastUpdated) return true;
 
+  return newFilmsReopeningYear(year, existing, entries)
+    .some((entry) => awardsReopenAt(entry) <= now);
+}
+
+/**
+ * A finished year waits a day before a new film reopens it (Matt,
+ * 2026-11-28: "it always happens like right away … I would prefer it if it
+ * didn't … until the next day", then "later additions should wait 24hrs not
+ * just all pile up at midnight"). Each new film has its own clock, started
+ * when it was LOGGED — the timestamp a `movieLog` key starts with
+ * (`safeTitleKey`), not the viewing date, so a backdated log still waits.
+ * A year reaching the threshold for the first time is not a reopen and shows
+ * at once (`awardsYearNeedsInput` returns before this). An entry whose key
+ * carries no timestamp counts as long since logged.
+ */
+export const AWARDS_REOPEN_DELAY_MS = 24 * 60 * 60 * 1000;
+
+export function loggedAtFromKey (dbKey) {
+  const match = /^(\d{12,14})-/.exec(String(dbKey || ''));
+  return match ? Number(match[1]) : null;
+}
+
+export function awardsReopenAt (entry) {
+  const loggedAt = loggedAtFromKey(entry?.dbKey);
+  return loggedAt == null ? 0 : loggedAt + AWARDS_REOPEN_DELAY_MS;
+}
+
+// The non-short films of the year that a completed record hasn't seen.
+function newFilmsReopeningYear (year, existing, entries) {
   const ofYear = (entries || []).filter((entry) => {
     const releaseDate = entry?.movie?.release_date;
     if (!releaseDate || isShort(entry.movie)) return false;
@@ -283,13 +312,26 @@ export function awardsYearNeedsInput (year, existing, entries) {
   const saved = existing.availableMovieIds;
   if (saved) {
     const known = new Set(Array.isArray(saved) ? saved : Object.values(saved));
-    return ofYear.some((entry) => !known.has(entry.movie.id));
+    return ofYear.filter((entry) => !known.has(entry.movie.id));
   }
 
-  return ofYear.some((entry) => {
+  return ofYear.filter((entry) => {
     const ratedAt = new Date(entry.ratings?.[0]?.date || entry.movie.release_date).getTime();
     return ratedAt > existing.lastUpdated;
   });
+}
+
+/**
+ * When a finished year that is still waiting out a new film's 24 hours will
+ * reopen — the earliest such film's mark — or null if nothing is waiting (or
+ * it already reopened). The push digest carries it so the badge and the
+ * notification arrive on time with the app closed.
+ */
+export function awardsYearReopensAt (year, existing, entries, now = Date.now()) {
+  if (!existing || !existing.completed || !existing.lastUpdated) return null;
+  const marks = newFilmsReopeningYear(year, existing, entries).map(awardsReopenAt);
+  if (!marks.length || marks.some((at) => at <= now)) return null;
+  return Math.min(...marks);
 }
 
 // Every year the awards flow will offer, oldest first — the year strip on

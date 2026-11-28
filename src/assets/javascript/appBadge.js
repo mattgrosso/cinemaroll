@@ -29,6 +29,17 @@ import { isNoticeDismissed, noticeDay } from './homeNotices.js';
 import { chorePauseEnd } from './chorePause.js';
 import { unsnoozedFriendRequests } from './friendRequests.js';
 
+// The years due now: those already due when the digest was published, plus
+// finished years whose new film has since passed its 24 hours (`upcoming`,
+// pushDigest.js awardsYearsReopening). The Lambda's dueFromDigest does the same.
+export function awardYearsDue (awards, now = Date.now()) {
+  const years = (awards?.years || []).map(Number);
+  (awards?.upcoming || []).forEach(({ year, at } = {}) => {
+    if (Number(at) <= now && !years.includes(Number(year))) years.push(Number(year));
+  });
+  return years;
+}
+
 export function appBadgeCount (digest, prefs = {}, now = Date.now(), showtimes = 0, friendRequests = 0) {
   const open = (section) => {
     const at = Number(section?.eligibleAt);
@@ -46,7 +57,7 @@ export function appBadgeCount (digest, prefs = {}, now = Date.now(), showtimes =
 
   const awards = (prefs?.awards === false || pinned || !open(digest?.awards))
     ? 0
-    : (digest?.awards?.years || []).length;
+    : awardYearsDue(digest?.awards, now).length;
 
   const films = prefs?.showtimes === true ? (Number(showtimes) || 0) : 0;
 
@@ -96,5 +107,5 @@ export function badgeHiddenForDigest (dismissals = {}, now = Date.now()) {
 // The same gap Home closed for its awards card (report 2026-10-11).
 export function withoutPendingAwards (digest, awardsPending) {
   if (!awardsPending || !digest) return digest;
-  return { ...digest, awards: { ...(digest.awards || {}), years: [] } };
+  return { ...digest, awards: { ...(digest.awards || {}), years: [], upcoming: [] } };
 }
