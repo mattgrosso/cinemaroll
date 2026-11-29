@@ -39,9 +39,10 @@ function mountPrint (entry, { library, includeShorts = false } = {}) {
 }
 
 describe('RatingFingerprint', () => {
-  it('draws eight ridges and a sentence, visible without opening anything', () => {
+  it('draws the meter and a sentence, visible without opening anything', () => {
     const { wrapper } = mountPrint(film(1, [rating({ story: 10 })]));
-    expect(wrapper.findAll('.fp-ridge')).toHaveLength(8);
+    expect(wrapper.findAll('.fp-block')).toHaveLength(80);
+    expect(wrapper.findAll('.fp-block--on').length).toBeGreaterThan(0);
     expect(wrapper.find('.fp-sentence').text()).toContain('Story above your usual');
     expect(wrapper.find('.fp-rows').exists()).toBe(false);
   });

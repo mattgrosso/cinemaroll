@@ -838,3 +838,20 @@ plain-words breakdown with each difference's worth in score points; rewatches sw
 prints; "Closest fingerprints" finds the films that hit you the same way. Placed under the
 viewings "for now" (Matt wasn't sure where it belongs), so the component carries no
 MovieDetail dependencies.
+
+### The fingerprint becomes a level meter (2026-11-29, evening)
+
+Matt, of the rings: "I don't really like the dots, and … it just sort of looks samey."
+Drawn for five very different ratings the rings read as the same target. Seven
+alternatives went on a contact sheet built from his own library (silhouette, petals,
+stripe, loud rings, contour print, gem, waveform), then sixteen variations on his three
+favourites, then the winner: "my favorite of all of those is the equalizer". His one
+worry, "movies that are all good or all bad just kind of look like they're misaligned
+to the layout", is why every slot is always drawn: unlit ones are grey ghosts, so each
+film has the same frame ("ghost blocks in gray"; a see-through shaded panel was tried
+and passed over). `FingerprintMeter.vue` takes a print and nothing else, so it can go
+beside a title in a list. The mock-up scripts are in `scripts/scratch/fingerprint-sheet/`.
+
+Found while drawing: the print read Overall WITH the tiebreak tweak, and 95 films
+carry a tweak over a point (as far as −7), so The Silence of the Lambs (Overall 9)
+drew as far below his usual. Print and norms read Overall as given (1.142.3).

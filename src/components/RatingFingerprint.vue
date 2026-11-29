@@ -27,30 +27,7 @@
       :aria-label="`${sentence} Tap for the breakdown.`"
       @click="open = !open"
     >
-      <svg class="fp-svg" :viewBox="`0 0 ${view} ${view}`" role="img" aria-hidden="true">
-        <path
-          v-for="ridge in paths"
-          :key="ridge.key"
-          class="fp-ridge"
-          :class="ridge.up ? 'fp-ridge--up' : 'fp-ridge--down'"
-          :d="ridge.d"
-          :stroke="ridge.color"
-          :stroke-width="ridge.strokeWidth"
-          :style="{ opacity: ridgeOpacity(ridge) }"
-        />
-        <!-- Each criterion's compass point: the print leans toward it when
-             you rated that criterion above your usual. -->
-        <circle
-          v-for="ridge in paths"
-          :key="`mark-${ridge.key}`"
-          class="fp-mark"
-          :cx="ridge.mark.x"
-          :cy="ridge.mark.y"
-          r="3"
-          :fill="ridge.color"
-        />
-        <circle :cx="view / 2" :cy="view / 2" r="3" class="fp-core" />
-      </svg>
+      <FingerprintMeter class="fp-svg" :print="print" />
       <span class="fp-sentence">{{ sentence }}</span>
       <span class="fp-hint">{{ open ? 'Hide the breakdown' : 'Tap for the breakdown' }}</span>
     </button>
@@ -62,11 +39,10 @@
         <span class="fp-row-pull">{{ row.pull }}</span>
       </li>
       <li class="fp-legend">
-        Each colour is one criterion, and its dot marks its direction: the print
-        leans out toward what you rated above your usual and dips in where you
-        rated below. Thicker ridges count for more; bright ones are above your
-        usual, faded ones below. The last column is what each difference is
-        worth to the score.
+        Each column is one criterion, in its own colour. Blocks light above
+        the line where you rated it above your usual, and below the line where
+        you rated it below. Wider columns count for more. The last column is
+        what each difference is worth to the score.
       </li>
     </ul>
 
@@ -99,14 +75,13 @@
 import {
   criterionNorms,
   fingerprintOf,
-  fingerprintPaths,
   fingerprintRows,
   fingerprintSentence,
   libraryFingerprints,
   closestFingerprints,
-  latestRating,
-  VIEW
+  latestRating
 } from '../assets/javascript/ratingFingerprint.js';
+import FingerprintMeter from './FingerprintMeter.vue';
 import { memoByIdentity } from '../utils/memoByIdentity.js';
 import { withoutShorts, includeShortsSetting } from '../assets/javascript/shorts.js';
 
@@ -118,14 +93,14 @@ export const CLOSEST_COUNT = 4;
 
 export default {
   name: 'RatingFingerprint',
+  components: { FingerprintMeter },
   props: {
     entry: { type: Object, required: true }
   },
   data () {
     return {
       selected: null, // index into `viewings`; null = the latest
-      open: false,
-      view: VIEW
+      open: false
     };
   },
   computed: {
@@ -166,9 +141,6 @@ export default {
       if (!this.shownRating || !this.weights) return null;
       return fingerprintOf(this.shownRating, this.norms, (key) => this.weightOf(key));
     },
-    paths () {
-      return fingerprintPaths(this.print);
-    },
     rows () {
       return fingerprintRows(this.print);
     },
@@ -190,11 +162,6 @@ export default {
   methods: {
     weightOf (key) {
       return this.weights?.find((w) => w.name === key)?.weight ?? 0;
-    },
-    // Bright above your norm, faded below — never under 60%, where every
-    // criterion's colour still clears 3:1 against the dark panel.
-    ridgeOpacity (ridge) {
-      return ridge.up ? (0.85 + 0.15 * ridge.strength).toFixed(2) : (0.65 - 0.05 * ridge.strength).toFixed(2);
     },
     posterFor (entry) {
       const path = entry?.customPosterPath || entry?.movie?.poster_path;
@@ -277,20 +244,9 @@ export default {
 }
 
 .fp-svg {
-  height: auto;
-  max-width: 220px;
-  width: 62%;
+  max-width: 260px;
+  width: 72%;
 }
-
-.fp-ridge {
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-/* Each ridge's stroke is its criterion's colour (ratingFingerprint.js):
-   6.5–10.5:1 on the panel at full strength, 3.3:1 or better faded to 60%. */
-.fp-core { fill: #ccc; }
 
 .fp-dot {
   border-radius: 50%;

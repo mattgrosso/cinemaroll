@@ -2,13 +2,14 @@ import { describe, it, expect } from 'vitest';
 import {
   criterionNorms,
   fingerprintOf,
-  fingerprintPaths,
+  fingerprintMeter,
+  litBlocks,
+  METER_LEVELS,
   fingerprintRows,
   fingerprintSentence,
   closestFingerprints,
   libraryFingerprints,
   latestRating,
-  criterionAngle,
   FINGERPRINT_CRITERIA,
   Z_LIMIT
 } from '@/assets/javascript/ratingFingerprint.js';
@@ -75,7 +76,7 @@ describe('fingerprintOf', () => {
   it('two films with the same total but different strengths get different prints', () => {
     const a = fingerprintOf(rating({ story: 9, imagery: 5 }), norms, weightOf);
     const b = fingerprintOf(rating({ story: 5, imagery: 9 }), norms, weightOf);
-    expect(fingerprintPaths(a).map((p) => p.d)).not.toEqual(fingerprintPaths(b).map((p) => p.d));
+    expect(fingerprintMeter(a).blocks.map((p) => p.on)).not.toEqual(fingerprintMeter(b).blocks.map((p) => p.on));
   });
 
   it('pull is the points of score the difference is worth; stickiness counts at half scale', () => {
@@ -91,84 +92,77 @@ describe('fingerprintOf', () => {
   });
 });
 
-describe('the drawing', () => {
+describe('the meter (Matt 2026-11-29: "my favorite of all of those is the equalizer")', () => {
   const norms = criterionNorms(library);
+  const meterOf = (over) => fingerprintMeter(fingerprintOf(rating(over), norms, weightOf));
+  const column = (meter, key) => meter.blocks.filter((b) => b.key === key);
 
-  it('draws eight ridges, Love outermost and thickest, Soundtrack thinnest', () => {
-    const paths = fingerprintPaths(fingerprintOf(rating(), norms, weightOf));
-    expect(paths.map((p) => p.key)).toEqual(FINGERPRINT_CRITERIA.map((c) => c.key));
-    expect(paths[0].key).toBe('love');
-    const widths = Object.fromEntries(paths.map((p) => [p.key, p.strokeWidth]));
-    expect(widths.love).toBe(Math.max(...Object.values(widths)));
-    expect(widths.soundtrack).toBe(Math.min(...Object.values(widths)));
+  it('always draws every slot: 8 columns, both sides of the line, METER_LEVELS each', () => {
+    for (const over of [{}, { story: 10, imagery: 0 }, { love: 0, overall: 0 }]) {
+      const meter = meterOf(over);
+      expect(meter.blocks).toHaveLength(8 * 2 * METER_LEVELS);
+      for (const { key } of FINGERPRINT_CRITERIA) expect(column(meter, key)).toHaveLength(2 * METER_LEVELS);
+    }
   });
 
-  it('a ridge above the norm is drawn bright, below dim', () => {
-    const paths = fingerprintPaths(fingerprintOf(rating({ story: 10, imagery: 4 }), norms, weightOf));
-    expect(paths.find((p) => p.key === 'story').up).toBe(true);
-    expect(paths.find((p) => p.key === 'imagery').up).toBe(false);
+  // His worry: "movies that are all good or all bad just kind of look like
+  // they're misaligned to the layout". The frame never moves; only `on` does.
+  it('an all-above film and an all-below film share one frame', () => {
+    const high = meterOf({ direction: 10, imagery: 10, story: 10, performance: 10, soundtrack: 10, overall: 10, stickiness: 5, love: 10 });
+    const low = meterOf({ direction: 0, imagery: 0, story: 0, performance: 0, soundtrack: 0, overall: 0, stickiness: 0, love: 0 });
+    const frame = (m) => m.blocks.map(({ x, y, width, height }) => [x, y, width, height]);
+    expect(frame(high)).toEqual(frame(low));
+    expect([high.width, high.height, high.mid]).toEqual([low.width, low.height, low.mid]);
+    expect(high.blocks.filter((b) => b.on).every((b) => b.up)).toBe(true);
+    expect(low.blocks.filter((b) => b.on).every((b) => !b.up)).toBe(true);
   });
 
-  it('changing one criterion changes the print', () => {
-    const before = fingerprintPaths(fingerprintOf(rating(), norms, weightOf));
-    const after = fingerprintPaths(fingerprintOf(rating({ imagery: 9 }), norms, weightOf));
-    expect(after.find((p) => p.key === 'imagery').d).not.toBe(before.find((p) => p.key === 'imagery').d);
-  });
-});
-
-describe('the shape means something (report 2026-11-29: "the squiggles seem just totally arbitrary")', () => {
-  const norms = criterionNorms(library);
-  const points = (d) => d.slice(1).split('L').map((pt) => {
-    const [x, y] = pt.split(',').map(Number);
-    return { r: Math.hypot(x - 100, y - 100), theta: Math.atan2(y - 100, x - 100) };
-  });
-  const angleGap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-  const index = (key) => FINGERPRINT_CRITERIA.findIndex((c) => c.key === key);
-
-  it.each(['story', 'imagery'])('a film rated above your usual only on %s leans toward its slice', (key) => {
-    const print = fingerprintOf(rating({ [key]: 10 }), norms, weightOf);
-    // The outermost ridge (Love, on its norm) is pushed out furthest at the high criterion's compass point.
-    const love = points(fingerprintPaths(print)[0].d);
-    const furthest = love.reduce((a, b) => (b.r > a.r ? b : a));
-    expect(angleGap(furthest.theta, criterionAngle(index(key)))).toBeLessThan(0.2);
+  it('lights upward from the line above your usual, downward below, nothing on it', () => {
+    const meter = meterOf({ story: 10, imagery: 4 });
+    const lit = (key) => column(meter, key).filter((b) => b.on);
+    expect(lit('story').length).toBeGreaterThan(0);
+    expect(lit('story').every((b) => b.up && b.y < meter.mid)).toBe(true);
+    expect(lit('imagery').length).toBeGreaterThan(0);
+    expect(lit('imagery').every((b) => !b.up && b.y >= meter.mid)).toBe(true);
+    // The lit blocks are the ones nearest the line: no gaps.
+    const nearest = column(meter, 'story').filter((b) => b.up).sort((a, b) => b.y - a.y).slice(0, lit('story').length);
+    expect(nearest.every((b) => b.on)).toBe(true);
+    expect(meterOf({}).blocks.some((b) => b.on && b.key === 'direction')).toBe(false);
   });
 
-  it('dents in where you rated below your usual', () => {
-    const print = fingerprintOf(rating({ imagery: 4 }), norms, weightOf);
-    const love = points(fingerprintPaths(print)[0].d);
-    const nearest = love.reduce((a, b) => (b.r < a.r ? b : a));
-    expect(angleGap(nearest.theta, criterionAngle(index('imagery')))).toBeLessThan(0.2);
+  it('further from your usual lights more blocks, and the limit fills the column', () => {
+    expect(litBlocks(0)).toBe(0);
+    expect(litBlocks(Z_LIMIT)).toBe(METER_LEVELS);
+    expect(litBlocks(-Z_LIMIT)).toBe(METER_LEVELS);
+    expect(litBlocks(Z_LIMIT / 2)).toBeLessThan(METER_LEVELS);
+    expect(litBlocks(Z_LIMIT / 2)).toBeGreaterThan(0);
   });
 
-  it('a rating on your usual everywhere is a set of plain circles', () => {
-    const love = points(fingerprintPaths(fingerprintOf(rating(), norms, weightOf))[0].d);
-    const radii = love.map((p) => p.r);
-    expect(Math.max(...radii) - Math.min(...radii)).toBeLessThan(0.2);
+  it('columns run in the score\'s order, wider for heavier weights, inside the box', () => {
+    const meter = meterOf({});
+    const firstOf = (key) => column(meter, key)[0];
+    const xs = FINGERPRINT_CRITERIA.map(({ key }) => firstOf(key).x);
+    expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+    expect(firstOf('love').width).toBeGreaterThan(firstOf('soundtrack').width);
+    for (const b of meter.blocks) {
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(meter.width + 0.2);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.y + b.height).toBeLessThanOrEqual(meter.height);
+    }
   });
 
-  it('each ridge breaks at its own compass point, where its coloured mark sits', () => {
-    const paths = fingerprintPaths(fingerprintOf(rating({ story: 10 }), norms, weightOf));
-    paths.forEach((path, i) => {
-      const pts = points(path.d);
-      const home = criterionAngle(i);
-      expect(pts.every((p) => angleGap(p.theta, home) > 0.15)).toBe(true);
-      expect(angleGap(Math.atan2(path.mark.y - 100, path.mark.x - 100), home)).toBeLessThan(0.02);
-    });
-  });
-
-  it('gives every criterion its own colour, the same in the drawing and the rows', () => {
+  it('gives every criterion its own colour, the same in the meter and the rows', () => {
     const print = fingerprintOf(rating({ story: 10 }), norms, weightOf);
-    const colors = fingerprintPaths(print).map((p) => p.color);
+    const meter = fingerprintMeter(print);
+    const colors = FINGERPRINT_CRITERIA.map(({ key }) => column(meter, key)[0].color);
     expect(new Set(colors).size).toBe(8);
-    expect(colors).toEqual(FINGERPRINT_CRITERIA.map((c) => c.color));
-    const story = fingerprintRows(print).find((r) => r.key === 'story');
-    expect(story.color).toBe(FINGERPRINT_CRITERIA[index('story')].color);
+    for (const row of fingerprintRows(print)) expect(row.color).toBe(column(meter, row.key)[0].color);
   });
 
-  it('keeps every ridge inside its own lane and the box, even at the limits', () => {
-    const extreme = fingerprintOf(rating({ love: 5, overall: 0, stickiness: 5, story: 0, direction: 10, imagery: 0, performance: 10, soundtrack: 0 }), norms, weightOf);
-    const ridges = fingerprintPaths(extreme).map((p) => points(p.d));
-    for (const ridge of ridges) expect(Math.max(...ridge.map((p) => p.r))).toBeLessThan(92);
+  it('changing one criterion changes the meter', () => {
+    const lit = (m) => m.blocks.map((b) => b.on);
+    expect(lit(meterOf({ imagery: 9 }))).not.toEqual(lit(meterOf({})));
   });
 });
 

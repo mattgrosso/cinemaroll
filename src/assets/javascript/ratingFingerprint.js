@@ -18,9 +18,8 @@
 import { criterionValue } from './ratingMath.js';
 import { memoByIdentity } from '../../utils/memoByIdentity.js';
 
-// Outermost ridge first: heaviest weight on the outside, like the score.
-// Each criterion also owns a slice of the circle (its compass point, Love at
-// the top, then clockwise in this order) and a colour. Report 2026-11-29: "the
+// Heaviest weight first, like the score: the meter's columns run left to right
+// in this order. Each criterion also owns a colour. Report 2026-11-29: "the
 // squiggles seem just totally arbitrary ... it would be neat if ... it had
 // significance", and "lean into color a little bit more". Every colour is at
 // least 3:1 against the dark panel even at the faded (below-your-usual) 60%.
@@ -198,86 +197,66 @@ export const fingerprintSentence = (print) => {
 };
 
 // ---- The drawing ---------------------------------------------------------
-// A whorl in a 200×200 box: eight closed ridges, Love outermost. Nothing in it
-// is decoration (until 2026-11-29 the wobble was a made-up mix of waves):
-//  - each criterion owns a slice of the circle (`criterionAngle`), Love at the
-//    top and clockwise in FINGERPRINT_CRITERIA's order;
-//  - the whole print LEANS toward the slices rated above your usual and dents
-//    in at the ones below (`leanAt`), so a story-heavy film bulges at Story;
-//  - each ridge moves out (above your norm) or in (below) by its z, most
-//    strongly in its own slice;
-//  - each ridge's break sits in its own slice, a marker of where it points.
+//
+// A level meter (Matt, 2026-11-29, after seven mock-ups on his own films: "my
+// favorite of all of those is the equalizer"). The rings it replaces drew every
+// film as the same target. One column per criterion in FINGERPRINT_CRITERIA's
+// order, as wide as the criterion's weight; blocks light upward from the centre
+// line when you rated it above your usual and downward when below.
+//
+// EVERY slot is always drawn, unlit ones in grey ("ghost blocks in gray"). His
+// worry with the bare meter: "movies that are all good or all bad just kind of
+// look like they're misaligned to the layout". The ghosts give every film the
+// same frame, so only the lit part moves.
 
-export const VIEW = 200;
-const CENTER = VIEW / 2;
-const OUTER = 76;
-const INNER = 18;
-const STEPS = 120;
-// The coloured dot outside the print marking each criterion's slice.
-export const MARK_RADIUS = 95;
+/** Blocks each side of the centre line; a full column is Z_LIMIT away from your usual. */
+export const METER_LEVELS = 5;
 
-const ridgeSpacing = (OUTER - INNER) / (FINGERPRINT_CRITERIA.length - 1);
+const METER_WIDTH = 196;
+const COLUMN_GAP = 4;
+const BLOCK_HEIGHT = 9;
+const BLOCK_GAP = 3;
+const LINE_CLEARANCE = 3;
+const METER_HALF = LINE_CLEARANCE + METER_LEVELS * (BLOCK_HEIGHT + BLOCK_GAP);
+const METER_PAD = 4;
 
-/** The compass point (radians, SVG coordinates) of criterion `index`'s slice. */
-export const criterionAngle = (index) => -Math.PI / 2 + (index * Math.PI * 2) / FINGERPRINT_CRITERIA.length;
-
-// How much a criterion at angular distance `delta` shapes the line: 1 in its
-// own slice, about half at the neighbouring slices, nothing on the far side.
-const slice = (delta) => ((1 + Math.cos(delta)) / 2) ** 4;
-// The most the slices can add up to at any angle, so the lean stays in scale.
-const SLICE_TOTAL = FINGERPRINT_CRITERIA.reduce((sum, _, j) => sum + slice(criterionAngle(j) - criterionAngle(0)), 0);
-
-/** The print's lean at angle `theta`: −Z_LIMIT..Z_LIMIT, from the slices near it. */
-export const leanAt = (print, theta) => {
-  let lean = 0;
-  print.forEach((ridge, j) => {
-    lean += ridge.z * slice(theta - criterionAngle(j));
-  });
-  return lean / SLICE_TOTAL;
-};
-
-/** A ridge's radius at `theta`: its lane, its own z (strongest in its slice) and the shared lean. */
-export const ridgeRadius = (index, z, theta, lean = 0) => {
-  const base = OUTER - index * ridgeSpacing;
-  const own = z * ridgeSpacing * (0.08 + 0.14 * slice(theta - criterionAngle(index)));
-  return base + own + lean * ridgeSpacing * 0.55 * (base / OUTER);
-};
-
-const fmt = (n) => n.toFixed(1);
+/** How many blocks a ridge lights: 0 on your usual, METER_LEVELS at the limit. */
+export const litBlocks = (z) => Math.min(METER_LEVELS, Math.round((Math.abs(z) / Z_LIMIT) * METER_LEVELS));
 
 /**
- * SVG path data per ridge:
- * [{ key, label, color, d, strokeWidth, up, strength, mark: { x, y } }].
- * `up` says whether the ridge sits above your norm (drawn bright, else faded);
- * `mark` is where its slice's coloured dot goes, outside the print.
+ * The meter for a print:
+ * { width, height, mid, blocks: [{ key, x, y, width, height, on, up, color }] }.
+ * 8 columns × 2 sides × METER_LEVELS blocks, always; `on` marks the lit ones
+ * and `up` the side of the line a block sits on.
  */
-export const fingerprintPaths = (print) => {
-  if (!print) return [];
+export const fingerprintMeter = (print) => {
+  if (!print) return null;
   const maxWeight = Math.max(...print.map((r) => r.weight), 0.0001);
-  return print.map((ridge, index) => {
-    const home = criterionAngle(index);
-    // The break: a slice about 20° wide, centred on the ridge's own compass point.
-    const gapHalf = 0.17;
-    const start = home + gapHalf;
-    const sweep = Math.PI * 2 - gapHalf * 2;
-    const points = [];
-    for (let s = 0; s <= STEPS; s++) {
-      const theta = start + (sweep * s) / STEPS;
-      const r = ridgeRadius(index, ridge.z, theta, leanAt(print, theta));
-      points.push(`${fmt(CENTER + r * Math.cos(theta))},${fmt(CENTER + r * Math.sin(theta))}`);
-    }
-    return {
-      key: ridge.key,
-      label: ridge.label,
-      color: colorOf(ridge.key),
-      d: `M${points.join('L')}`,
-      strokeWidth: Number((1.2 + 3.6 * (ridge.weight / maxWeight)).toFixed(2)),
-      up: ridge.z > 0,
-      strength: Math.min(1, Math.abs(ridge.z) / Z_LIMIT),
-      mark: {
-        x: Number(fmt(CENTER + MARK_RADIUS * Math.cos(home))),
-        y: Number(fmt(CENTER + MARK_RADIUS * Math.sin(home)))
+  const raw = print.map((r) => 6 + 26 * (r.weight / maxWeight));
+  const scale = (METER_WIDTH - COLUMN_GAP * (print.length - 1)) / raw.reduce((a, b) => a + b, 0);
+  const mid = METER_PAD + METER_HALF;
+  const blocks = [];
+  let x = 0;
+  print.forEach((ridge, index) => {
+    const width = raw[index] * scale;
+    const lit = litBlocks(ridge.z);
+    const above = ridge.z >= 0;
+    for (const up of [true, false]) {
+      for (let level = 0; level < METER_LEVELS; level++) {
+        const offset = LINE_CLEARANCE + level * (BLOCK_HEIGHT + BLOCK_GAP);
+        blocks.push({
+          key: ridge.key,
+          x: round1(x),
+          y: round1(up ? mid - offset - BLOCK_HEIGHT : mid + offset),
+          width: round1(width),
+          height: BLOCK_HEIGHT,
+          on: up === above && level < lit,
+          up,
+          color: colorOf(ridge.key)
+        });
       }
-    };
+    }
+    x += width + COLUMN_GAP;
   });
+  return { width: METER_WIDTH, height: (METER_PAD + METER_HALF) * 2, mid, blocks };
 };
