@@ -8,6 +8,7 @@
     v-if="meter"
     class="fp-meter"
     :viewBox="`0 0 ${meter.width} ${meter.height}`"
+    :preserveAspectRatio="stretch ? 'none' : null"
     aria-hidden="true"
   >
     <rect
@@ -32,7 +33,10 @@ import { fingerprintMeter } from '../assets/javascript/ratingFingerprint.js';
 export default {
   name: 'FingerprintMeter',
   props: {
-    print: { type: Array, default: null }
+    print: { type: Array, default: null },
+    // Fill the box it is given instead of keeping its own shape: the score
+    // tile's background, where the tile sets the size.
+    stretch: { type: Boolean, default: false }
   },
   computed: {
     meter () {

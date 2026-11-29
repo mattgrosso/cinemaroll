@@ -44,6 +44,11 @@
             <span class="fact-label">runtime</span>
           </div>
           <div class="fact fact-score">
+            <!-- The fingerprint is this tile's background, a glyph with no
+                 words (Matt, 2026-11-29). The two rows of three tiles stay
+                 exactly as they were: a row of its own under the strip was
+                 tried the same evening and he hated it. -->
+            <ScoreFingerprint :entry="previousEntry" />
             <span class="rating-with-rank">
               <ToggleableRating
                 :rating="ratingForMedia(result)"
@@ -54,11 +59,6 @@
             </span>
           </div>
         </div>
-
-        <!-- The fingerprint, right under the score it explains (Matt,
-             2026-11-29: "somewhere near the score"). One slim row until it
-             is tapped, because this part of the page is already full. -->
-        <RatingFingerprint v-if="getAllRatings(previousEntry)" :entry="previousEntry" />
 
         <!-- Letterboxd | Wikipedia | Add rating (Matt, 2026-09-30). Two-up
              when there is no Letterboxd account to show. The old
@@ -805,7 +805,7 @@ import ToggleableRating from './ToggleableRating.vue';
 import FriendsWhoSaw, { FRIEND_PROFILE_MAX_AGE_MS } from './FriendsWhoSaw.vue';
 import { clubLinesFor } from '../assets/javascript/friendReviews.js';
 import DetailSection from './DetailSection.vue';
-import RatingFingerprint from './RatingFingerprint.vue';
+import ScoreFingerprint from './ScoreFingerprint.vue';
 import { criticRoleLabel, criticByline, criticsSummary } from '../assets/javascript/criticReviews.js';
 import { fetchCriticReviews, criticErrorMessage } from '../utils/criticReviewsRequest.js';
 import { cinemaScoreReading, CINEMASCORE_SITE } from '../assets/javascript/cinemaScore.js';
@@ -848,7 +848,7 @@ export default {
     ToggleableRating,
     FriendsWhoSaw,
     DetailSection,
-    RatingFingerprint
+    ScoreFingerprint
   },
   data () {
     return {
@@ -3068,7 +3068,33 @@ export default {
     /* The score tile hosts the three-way toggle; its number has to sit
        exactly where the other tiles' values sit. */
     .fact-score {
-      .rating-with-rank { display: block; }
+      overflow: hidden;
+      position: relative;
+
+      /* The meter fills the tile behind the number, dimmed, and a soft dark
+         pool under the number keeps it the brightest thing in the tile. */
+      :deep(.score-fingerprint) {
+        height: calc(100% - 10px);
+        left: 5px;
+        opacity: 0.7;
+        pointer-events: none;
+        position: absolute;
+        top: 5px;
+        width: calc(100% - 10px);
+      }
+
+      .rating-with-rank {
+        display: block;
+        position: relative; /* above the meter */
+        text-shadow: 0 0 3px #000, 0 0 6px #000, 0 0 12px #000;
+      }
+      .rating-with-rank::before {
+        background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.38) 45%, rgba(0, 0, 0, 0) 70%);
+        content: "";
+        inset: -6px -12px;
+        position: absolute;
+        z-index: -1;
+      }
       :deep(.toggleable-rating) {
         height: auto;
         min-width: 0;

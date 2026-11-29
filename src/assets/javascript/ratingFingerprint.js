@@ -94,6 +94,9 @@ export const criterionNorms = (entries) => {
   return norms;
 };
 
+/** Your usual, once per library array (every fingerprint on a page shares it). */
+export const libraryNorms = memoByIdentity((entries) => criterionNorms(entries));
+
 /**
  * One rating's print. Each ridge carries:
  *  - value / mean: the score given and your usual for that criterion

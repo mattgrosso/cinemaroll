@@ -76,7 +76,7 @@
 
 <script>
 import {
-  criterionNorms,
+  libraryNorms,
   fingerprintOf,
   fingerprintRows,
   fingerprintSentence,
@@ -86,12 +86,7 @@ import {
   latestRating
 } from '../assets/javascript/ratingFingerprint.js';
 import FingerprintMeter from './FingerprintMeter.vue';
-import { memoByIdentity } from '../utils/memoByIdentity.js';
 import { withoutShorts, includeShortsSetting } from '../assets/javascript/shorts.js';
-
-// One library, one set of norms: keyed on the (shorts-filtered) library
-// array's identity, so every movie page reuses them until a rating changes.
-const normsMemo = memoByIdentity((entries) => criterionNorms(entries));
 
 export const CLOSEST_COUNT = 4;
 
@@ -112,7 +107,7 @@ export default {
       return withoutShorts(this.$store.getters.allMediaAsArray, includeShortsSetting(this.$store.state));
     },
     norms () {
-      return normsMemo(this.library);
+      return libraryNorms(this.library);
     },
     weights () {
       return this.$store.state.weights;

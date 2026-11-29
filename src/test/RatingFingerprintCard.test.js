@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import RatingFingerprint from '@/components/RatingFingerprint.vue';
+import ScoreFingerprint from '@/components/ScoreFingerprint.vue';
 import MovieDetailSource from '@/components/MovieDetail.vue?raw';
 
 // The fingerprint on the movie page (Matt, 2026-11-29). Self-contained: it
@@ -114,16 +115,42 @@ describe('RatingFingerprint', () => {
   });
 });
 
-// Matt, 2026-11-29: "put it on the movie detail page somewhere near the score.
-// That layout's pretty full right now, though, so you got to be careful."
-describe('MovieDetail places the fingerprint right under the score strip', () => {
-  it('mounts it once, after the score strip and before the action tiles', () => {
-    const strip = MovieDetailSource.indexOf('class="fact-strip');
-    const print = MovieDetailSource.indexOf('<RatingFingerprint');
-    const actions = MovieDetailSource.indexOf('class="details-actions"');
-    expect(strip).toBeGreaterThan(-1);
-    expect(print).toBeGreaterThan(strip);
-    expect(actions).toBeGreaterThan(print);
-    expect(MovieDetailSource.split('<RatingFingerprint').length).toBe(2);
+// Matt, 2026-11-29, after a row under the score strip ("No, I hate that. I
+// really liked the 2x3 grid that we had there"): "the power of this little
+// fingerprint is that it is a visual glyph. We don't need text ... could it
+// maybe work as a background behind the score in that top right box?"
+describe('the fingerprint is the score tile\'s background, and nothing else on the page', () => {
+  const others = [film(2, [rating({ story: 9, imagery: 5 })]), film(3, [rating({ story: 5, imagery: 9 })]), film(4, [rating({ story: 6 })])];
+  const mountGlyph = (entry, library = [entry, ...others].filter(Boolean)) => mount(ScoreFingerprint, {
+    props: { entry },
+    global: { mocks: { $store: { state: { weights: WEIGHTS, settings: {} }, getters: { allMediaAsArray: library } } } }
+  });
+
+  it('is the latest viewing\'s meter with no words at all', () => {
+    const entry = film(1, [{ ...rating({ story: 3 }), date: '2019-05-01' }, { ...rating({ story: 10 }), date: '2024-05-01' }]);
+    const wrapper = mountGlyph(entry);
+    expect(wrapper.findAll('.fp-block')).toHaveLength(80);
+    expect(wrapper.text()).toBe('');
+    const story = wrapper.findAll('.fp-block--on').filter((b) => !b.classes().includes('fp-block--below'));
+    expect(story.length).toBeGreaterThan(0);
+    expect(wrapper.find('svg').attributes('preserveAspectRatio')).toBe('none');
+    expect(wrapper.find('svg').attributes('aria-hidden')).toBe('true');
+  });
+
+  it('draws nothing for a Letterboxd import or a film with no rating', () => {
+    expect(mountGlyph(film(1, [{ ...rating(), letterboxdStars: 4 }])).find('svg').exists()).toBe(false);
+    expect(mountGlyph({ movie: { id: 9 }, ratings: [] }).find('svg').exists()).toBe(false);
+    expect(mountGlyph(null).find('svg').exists()).toBe(false);
+  });
+
+  it('MovieDetail mounts it inside the score tile, and the strip is still three tiles', () => {
+    const strip = MovieDetailSource.slice(MovieDetailSource.indexOf('class="fact-strip'), MovieDetailSource.indexOf('class="details-actions"'));
+    expect(strip.split('class="fact ').length - 1).toBe(3);
+    const score = strip.slice(strip.indexOf('fact-score'));
+    expect(score).toContain('<ScoreFingerprint');
+    // No row, card or panel of its own anywhere on the page.
+    expect(MovieDetailSource).not.toContain('<RatingFingerprint');
+    // The tile's tap still belongs to the score toggle.
+    expect(MovieDetailSource).toMatch(/score-fingerprint\)[^}]*pointer-events: none/s);
   });
 });

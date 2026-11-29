@@ -868,3 +868,15 @@ shorter than before. 1.143.0 shipped every block grey (a fill attribute lost to 
 ghost-grey CSS rule; fixed in 1.143.1 with an inline style and a test), found only
 because the page was finally looked at signed in: `yarn mint-test-token`, local vite,
 headless Playwright.
+
+**Moved again an hour later (1.145.0): the glyph behind the score.** The row under the
+strip lasted one deploy. Matt: "No, I hate that. I really liked the 2x3 grid that we
+had there, and I don't want to fuck that up. I think the power of this little
+fingerprint is that it is a visual glyph. We don't need text ... Could it maybe work as
+a background behind the score in that top right box?" So `ScoreFingerprint.vue` draws
+the latest viewing's meter as the score tile's background (70% strength, stretched to
+the tile, a soft dark pool and a text shadow under the number), with no words and no
+tap of its own; the tile still cycles score / normalized / stars. The two rows of three
+tiles are untouched. `RatingFingerprint.vue` (breakdown, viewing switch, Closest
+fingerprints) is NOT mounted anywhere now; it stays in the repo until he says where,
+or whether, those belong. Lesson: do not add a row to the top of this page.
