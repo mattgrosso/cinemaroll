@@ -39,7 +39,7 @@ function mountPrint (entry, { library, includeShorts = false } = {}) {
 }
 
 describe('RatingFingerprint', () => {
-  it('draws the meter and a sentence, visible without opening anything', () => {
+  it('closed, it is one slim row: a small meter and a few words, nothing else', () => {
     const { wrapper } = mountPrint(film(1, [rating({ story: 10 })]));
     expect(wrapper.findAll('.fp-block')).toHaveLength(80);
     const lit = wrapper.findAll('.fp-block--on');
@@ -48,40 +48,54 @@ describe('RatingFingerprint', () => {
     // stylesheet's ghost grey beat it. The colour has to be an inline style.
     for (const block of lit) expect(block.attributes('style')).toMatch(/fill:/);
     expect(wrapper.find('.fp-block:not(.fp-block--on)').attributes('style')).toBeUndefined();
-    expect(wrapper.find('.fp-sentence').text()).toContain('Story above your usual');
+    expect(wrapper.findAll('.fp-meter')).toHaveLength(1);
+    expect(wrapper.find('.fp-brief').text()).toContain('Story above');
+    expect(wrapper.find('.fp-panel').exists()).toBe(false);
     expect(wrapper.find('.fp-rows').exists()).toBe(false);
+    expect(wrapper.find('.fp-match').exists()).toBe(false);
   });
 
-  it('tapping the print opens the plain-words breakdown', async () => {
+  it('tapping the row opens the big meter and the plain-words breakdown in place, and closes again', async () => {
     const { wrapper } = mountPrint(film(1, [rating({ story: 10 })]));
-    await wrapper.find('.fp-print-button').trigger('click');
+    await wrapper.find('.fp-row-button').trigger('click');
+    expect(wrapper.find('.fp-row-button').attributes('aria-expanded')).toBe('true');
+    expect(wrapper.findAll('.fp-meter')).toHaveLength(2);
+    expect(wrapper.find('.fp-sentence').text()).toContain('Story above your usual');
     const rows = wrapper.findAll('.fp-row');
     expect(rows).toHaveLength(8);
     expect(rows[0].text()).toContain('Story');
     expect(rows[0].text()).toContain('above your usual');
+    await wrapper.find('.fp-row-button').trigger('click');
+    expect(wrapper.find('.fp-panel').exists()).toBe(false);
   });
 
-  it('shows the latest viewing, and a rewatch can switch to the earlier print', async () => {
+  it('opens on the latest viewing, a rewatch can switch to the earlier print, and the closed row stays on the latest', async () => {
     const entry = film(1, [
       { ...rating({ story: 3 }), date: '2019-05-01' },
       { ...rating({ story: 10 }), date: '2024-05-01' }
     ]);
     const { wrapper } = mountPrint(entry);
+    expect(wrapper.find('.fp-brief').text()).toContain('Story above');
+    await wrapper.find('.fp-row-button').trigger('click');
     const buttons = wrapper.findAll('.fp-viewing');
     expect(buttons).toHaveLength(2);
     expect(buttons[1].classes()).toContain('selected');
     expect(wrapper.find('.fp-sentence').text()).toContain('Story above');
     await buttons[0].trigger('click');
     expect(wrapper.find('.fp-sentence').text()).toContain('Story below');
+    expect(wrapper.find('.fp-brief').text()).toContain('Story above');
   });
 
-  it('no switch for a single viewing', () => {
+  it('no switch for a single viewing', async () => {
     const { wrapper } = mountPrint(film(1, [rating()]));
+    await wrapper.find('.fp-row-button').trigger('click');
+    expect(wrapper.find('.fp-panel').exists()).toBe(true);
     expect(wrapper.find('.fp-viewings').exists()).toBe(false);
   });
 
   it('closest fingerprints: up to four other films, nearest first, tapping opens the film', async () => {
     const { wrapper, push } = mountPrint(film(1, [rating({ story: 9, imagery: 5 })]));
+    await wrapper.find('.fp-row-button').trigger('click');
     const matches = wrapper.findAll('.fp-match');
     expect(matches).toHaveLength(4);
     expect(matches[0].text()).toBe('Film 2');
@@ -90,22 +104,26 @@ describe('RatingFingerprint', () => {
     expect(push).toHaveBeenCalledWith('/movie/2');
   });
 
-  it('follows the shorts setting for the neighbours', () => {
+  it('follows the shorts setting for the neighbours', async () => {
     const entry = film(1, [rating({ story: 9, imagery: 5 })]);
     const short = film(7, [rating({ story: 9, imagery: 5 })], 12);
     const library = [entry, short, film(3, [rating({ story: 5, imagery: 9 })])];
-    expect(mountPrint(entry, { library }).wrapper.text()).not.toContain('Film 7');
-    expect(mountPrint(entry, { library: [...library], includeShorts: true }).wrapper.text()).toContain('Film 7');
+    const opened = async (options) => { const { wrapper } = mountPrint(entry, options); await wrapper.find('.fp-row-button').trigger('click'); return wrapper.text(); };
+    expect(await opened({ library })).not.toContain('Film 7');
+    expect(await opened({ library: [...library], includeShorts: true })).toContain('Film 7');
   });
 });
 
-describe('MovieDetail places the fingerprint under the viewings', () => {
-  it('mounts it after the viewings panel and before the club', () => {
-    const you = MovieDetailSource.indexOf('class="you-panel"');
+// Matt, 2026-11-29: "put it on the movie detail page somewhere near the score.
+// That layout's pretty full right now, though, so you got to be careful."
+describe('MovieDetail places the fingerprint right under the score strip', () => {
+  it('mounts it once, after the score strip and before the action tiles', () => {
+    const strip = MovieDetailSource.indexOf('class="fact-strip');
     const print = MovieDetailSource.indexOf('<RatingFingerprint');
-    const club = MovieDetailSource.indexOf('class="club-panel"');
-    expect(you).toBeGreaterThan(-1);
-    expect(print).toBeGreaterThan(you);
-    expect(club).toBeGreaterThan(print);
+    const actions = MovieDetailSource.indexOf('class="details-actions"');
+    expect(strip).toBeGreaterThan(-1);
+    expect(print).toBeGreaterThan(strip);
+    expect(actions).toBeGreaterThan(print);
+    expect(MovieDetailSource.split('<RatingFingerprint').length).toBe(2);
   });
 });

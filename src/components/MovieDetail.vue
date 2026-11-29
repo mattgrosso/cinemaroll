@@ -55,6 +55,11 @@
           </div>
         </div>
 
+        <!-- The fingerprint, right under the score it explains (Matt,
+             2026-11-29: "somewhere near the score"). One slim row until it
+             is tapped, because this part of the page is already full. -->
+        <RatingFingerprint v-if="getAllRatings(previousEntry)" :entry="previousEntry" />
+
         <!-- Letterboxd | Wikipedia | Add rating (Matt, 2026-09-30). Two-up
              when there is no Letterboxd account to show. The old
              .letterboxd-status-button class is NOT used here: the grid
@@ -193,9 +198,6 @@
           </div>
           </div>
         </div>
-        <!-- The fingerprint (Matt, 2026-11-29): this viewing against how you
-             usually rate. Here "for now" — it's self-contained so it can move. -->
-        <RatingFingerprint v-if="getAllRatings(previousEntry)" :entry="previousEntry" />
         <div v-if="clubFriends.length" class="club-panel">
           <FriendsWhoSaw :tmdbId="movie && movie.id" label="Club" compact />
         </div>

@@ -196,6 +196,26 @@ export const fingerprintSentence = (print) => {
     : `Stands out for ${phrase(strongest[0])}, and ${phrase(strongest[1])}.`;
 };
 
+/**
+ * The closed row's few words: what stood out, short enough for one line
+ * beside the small meter. "Story and Love above your usual", "Story above,
+ * Imagery below your usual", "Right on your usual".
+ */
+export const fingerprintBrief = (print) => {
+  if (!print) return '';
+  const strongest = [...print]
+    .filter((r) => Math.abs(r.pull) >= 0.005)
+    .sort((a, b) => Math.abs(b.pull) - Math.abs(a.pull))
+    .slice(0, 2);
+  if (!strongest.length) return 'Right on your usual';
+  const side = (r) => (r.diff > 0 ? 'above' : 'below');
+  const [a, b] = strongest;
+  if (!b) return `${a.label} ${side(a)} your usual`;
+  return side(a) === side(b)
+    ? `${a.label} and ${b.label} ${side(a)} your usual`
+    : `${a.label} ${side(a)}, ${b.label} ${side(b)} your usual`;
+};
+
 // ---- The drawing ---------------------------------------------------------
 //
 // A level meter (Matt, 2026-11-29, after seven mock-ups on his own films: "my

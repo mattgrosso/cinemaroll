@@ -7,6 +7,7 @@ import {
   METER_LEVELS,
   fingerprintRows,
   fingerprintSentence,
+  fingerprintBrief,
   closestFingerprints,
   libraryFingerprints,
   latestRating,
@@ -180,6 +181,14 @@ describe('the words', () => {
   it('names the two ridges that set it apart', () => {
     const sentence = fingerprintSentence(fingerprintOf(rating({ story: 10, imagery: 5 }), norms, weightOf));
     expect(sentence).toBe('Stands out for Story above your usual, and Imagery below your usual.');
+  });
+
+  it('the closed row gets a few words: same side joined, opposite sides split, or right on your usual', () => {
+    const brief = (over) => fingerprintBrief(fingerprintOf(rating(over), norms, weightOf));
+    expect(brief({ story: 10 })).toBe('Story above your usual');
+    expect(brief({ story: 10, love: 10 })).toMatch(/^(Love and Story|Story and Love) above your usual$/);
+    expect(brief({ story: 10, imagery: 0 })).toMatch(/^(Story above, Imagery below|Imagery below, Story above) your usual$/);
+    expect(fingerprintBrief(fingerprintOf({ ...rating() }, criterionNorms([{ ratings: [rating()] }]), weightOf))).toBe('Right on your usual');
   });
 
   it('says so when a rating sits on the norm everywhere', () => {

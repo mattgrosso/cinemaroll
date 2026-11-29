@@ -1,12 +1,25 @@
 <template>
   <!-- A rating's fingerprint (Matt, 2026-11-29): how one viewing departs from
-       how you usually rate, criterion by criterion. Self-contained on purpose
-       — "we'll probably put it somewhere else" — it needs only the library
-       entry; the norms and every other film's print come from the store and
-       are worked out once per library (ratingFingerprint.js). -->
-  <div v-if="print" class="rating-fingerprint">
-    <div class="fp-head">
-      <span class="fp-title">Fingerprint</span>
+       how you usually rate, criterion by criterion. It sits right under the
+       score strip ("put it on the movie detail page somewhere near the score
+       ... that layout's pretty full right now ... be careful"): closed it is
+       ONE slim row, a small meter and a few words, and everything else opens
+       in place on a tap. It needs only the library entry; the norms and
+       every other film's print come from the store, once per library. -->
+  <div v-if="print" class="rating-fingerprint" :class="{ 'rating-fingerprint--open': open }">
+    <button
+      type="button"
+      class="fp-row-button"
+      :aria-expanded="open"
+      :aria-label="`Fingerprint: ${sentence} ${open ? 'Hide the breakdown.' : 'Show the breakdown.'}`"
+      @click="open = !open"
+    >
+      <FingerprintMeter class="fp-mini" :print="latestPrint" />
+      <span class="fp-brief">{{ brief }}</span>
+      <i class="bi bi-chevron-down fp-chevron" aria-hidden="true"></i>
+    </button>
+
+    <div v-if="open" class="fp-panel">
       <div v-if="viewings.length > 1" class="fp-viewings" role="group" aria-label="Which viewing">
         <button
           v-for="(viewing, i) in viewings"
@@ -18,54 +31,44 @@
           @click="selected = i"
         >{{ viewing.label }}</button>
       </div>
-    </div>
-
-    <button
-      type="button"
-      class="fp-print-button"
-      :aria-expanded="open"
-      :aria-label="`${sentence} Tap for the breakdown.`"
-      @click="open = !open"
-    >
       <FingerprintMeter class="fp-svg" :print="print" />
-      <span class="fp-sentence">{{ sentence }}</span>
-      <span class="fp-hint">{{ open ? 'Hide the breakdown' : 'Tap for the breakdown' }}</span>
-    </button>
+      <p class="fp-sentence">{{ sentence }}</p>
 
-    <ul v-if="open" class="fp-rows">
-      <li v-for="row in rows" :key="row.key" class="fp-row" :class="`fp-row--${row.direction}`">
-        <span class="fp-row-label"><span class="fp-dot" :style="{ background: row.color }" aria-hidden="true"></span>{{ row.label }} <strong>{{ row.value }}</strong></span>
-        <span class="fp-row-words">{{ row.words }}</span>
-        <span class="fp-row-pull">{{ row.pull }}</span>
-      </li>
-      <li class="fp-legend">
-        Each column is one criterion, in its own colour. Blocks light above
-        the line where you rated it above your usual, and below the line where
-        you rated it below. Wider columns count for more. The last column is
-        what each difference is worth to the score.
-      </li>
-    </ul>
+      <ul class="fp-rows">
+        <li v-for="row in rows" :key="row.key" class="fp-row" :class="`fp-row--${row.direction}`">
+          <span class="fp-row-label"><span class="fp-dot" :style="{ background: row.color }" aria-hidden="true"></span>{{ row.label }} <strong>{{ row.value }}</strong></span>
+          <span class="fp-row-words">{{ row.words }}</span>
+          <span class="fp-row-pull">{{ row.pull }}</span>
+        </li>
+        <li class="fp-legend">
+          Each column is one criterion, in its own colour. Blocks light above
+          the line where you rated it above your usual, and below the line where
+          you rated it below. Wider columns count for more. The last column is
+          what each difference is worth to the score.
+        </li>
+      </ul>
 
-    <div v-if="closest.length" class="fp-closest">
-      <span class="fp-closest-title">Closest fingerprints</span>
-      <div class="fp-closest-row">
-        <button
-          v-for="match in closest"
-          :key="match.id"
-          type="button"
-          class="fp-match"
-          @click="openFilm(match.id)"
-        >
-          <img
-            v-if="posterFor(match.entry)"
-            :src="posterFor(match.entry)"
-            :alt="match.entry.movie.title"
-            class="fp-match-poster"
-            loading="lazy"
+      <div v-if="closest.length" class="fp-closest">
+        <span class="fp-closest-title">Closest fingerprints</span>
+        <div class="fp-closest-row">
+          <button
+            v-for="match in closest"
+            :key="match.id"
+            type="button"
+            class="fp-match"
+            @click="openFilm(match.id)"
           >
-          <span v-else class="fp-match-poster fp-match-blank"></span>
-          <span class="fp-match-title">{{ match.entry.movie.title }}</span>
-        </button>
+            <img
+              v-if="posterFor(match.entry)"
+              :src="posterFor(match.entry)"
+              :alt="match.entry.movie.title"
+              class="fp-match-poster"
+              loading="lazy"
+            >
+            <span v-else class="fp-match-poster fp-match-blank"></span>
+            <span class="fp-match-title">{{ match.entry.movie.title }}</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -77,6 +80,7 @@ import {
   fingerprintOf,
   fingerprintRows,
   fingerprintSentence,
+  fingerprintBrief,
   libraryFingerprints,
   closestFingerprints,
   latestRating
@@ -141,6 +145,16 @@ export default {
       if (!this.shownRating || !this.weights) return null;
       return fingerprintOf(this.shownRating, this.norms, (key) => this.weightOf(key));
     },
+    // The closed row always shows the LATEST viewing, whichever one the open
+    // panel is switched to: it is the film's score that sits above it.
+    latestPrint () {
+      const latest = latestRating(this.entry);
+      if (!latest || !this.weights) return this.print;
+      return fingerprintOf(latest, this.norms, (key) => this.weightOf(key));
+    },
+    brief () {
+      return fingerprintBrief(this.latestPrint);
+    },
     rows () {
       return fingerprintRows(this.print);
     },
@@ -177,23 +191,60 @@ export default {
 <style lang="scss" scoped>
 @import '@/assets/scss/detail-scale';
 
+/* The score strip's tile look, so it reads as that strip's fourth fact. */
 .rating-fingerprint {
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
   color: #fff;
-  margin-bottom: 6px;
+  margin: 0 0 8px;
+  overflow: hidden;
+}
+
+.fp-row-button {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: #fff;
+  display: flex;
+  gap: 10px;
+  min-height: 44px; /* touch target */
+  padding: 6px 10px;
+  text-align: left;
+  width: 100%;
+
+  &:active { background: rgba(255, 255, 255, 0.08); }
+}
+
+.fp-mini {
+  flex: none;
+  width: 52px;
+}
+
+.fp-brief {
+  flex: 1;
+  font-size: ds(0.8rem);
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.fp-chevron {
+  color: #ccc;
+  flex: none;
+  font-size: ds(0.8rem);
+  transition: transform 0.15s ease;
+}
+
+.rating-fingerprint--open .fp-chevron { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-chevron { transition: none; }
+}
+
+.fp-panel {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
   padding: 0.6rem;
 }
 
-.fp-head {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  justify-content: space-between;
-}
-
-.fp-title,
 .fp-closest-title {
   color: #6fb8ff;
   font-size: ds(0.62rem);
@@ -206,6 +257,8 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  justify-content: center;
+  margin-bottom: 0.5rem;
 }
 
 .fp-viewing {
@@ -228,28 +281,15 @@ export default {
   &.selected:active { background: #8cc6ff; }
 }
 
-.fp-print-button {
-  align-items: center;
-  background: none;
-  border: 0;
-  border-radius: 8px;
-  color: #fff;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0.4rem 0 0.2rem;
-  width: 100%;
-
-  &:active { background: rgba(255, 255, 255, 0.05); }
-}
-
 .fp-svg {
+  margin: 0 auto;
   max-width: 260px;
   width: 72%;
 }
 
+/* A small block, the meter's own shape (the round dots are gone with the rings). */
 .fp-dot {
-  border-radius: 50%;
+  border-radius: 2px;
   display: inline-block;
   height: 0.6em;
   margin-right: 0.35em;
@@ -261,13 +301,10 @@ export default {
   color: #fff;
   font-size: ds(0.85rem);
   line-height: 1.3;
+  margin: 0.4rem 0 0;
   text-align: center;
 }
 
-.fp-hint {
-  color: #ccc;
-  font-size: ds(0.7rem);
-}
 
 .fp-rows {
   list-style: none;

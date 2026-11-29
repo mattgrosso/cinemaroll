@@ -855,3 +855,16 @@ beside a title in a list. The mock-up scripts are in `scripts/scratch/fingerprin
 Found while drawing: the print read Overall WITH the tiebreak tweak, and 95 films
 carry a tweak over a point (as far as −7), so The Silence of the Lambs (Overall 9)
 drew as far below his usual. Print and norms read Overall as given (1.142.3).
+
+**Where it lives (same evening, 1.144.0).** Matt: "put it on the movie detail page
+somewhere near the score. That layout's pretty full right now, though, so you got to be
+careful." No list rows ("we don't really have a list view, and I don't want these
+sitting on top of posters"). It is one slim row directly under the score strip: a
+small meter, a few words (`fingerprintBrief`), a chevron. A fourth tile in the strip
+was ruled out: the score tile's "(normalized rating)" label already needs a third of a
+phone. The row opens in place to the viewing switch, the big meter, the breakdown and
+Closest fingerprints; the card under the viewings is gone, so the closed page is
+shorter than before. 1.143.0 shipped every block grey (a fill attribute lost to the
+ghost-grey CSS rule; fixed in 1.143.1 with an inline style and a test), found only
+because the page was finally looked at signed in: `yarn mint-test-token`, local vite,
+headless Playwright.
