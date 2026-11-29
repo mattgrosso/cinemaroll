@@ -193,6 +193,9 @@
           </div>
           </div>
         </div>
+        <!-- The fingerprint (Matt, 2026-11-29): this viewing against how you
+             usually rate. Here "for now" — it's self-contained so it can move. -->
+        <RatingFingerprint v-if="getAllRatings(previousEntry)" :entry="previousEntry" />
         <div v-if="clubFriends.length" class="club-panel">
           <FriendsWhoSaw :tmdbId="movie && movie.id" label="Club" compact />
         </div>
@@ -800,6 +803,7 @@ import ToggleableRating from './ToggleableRating.vue';
 import FriendsWhoSaw, { FRIEND_PROFILE_MAX_AGE_MS } from './FriendsWhoSaw.vue';
 import { clubLinesFor } from '../assets/javascript/friendReviews.js';
 import DetailSection from './DetailSection.vue';
+import RatingFingerprint from './RatingFingerprint.vue';
 import { criticRoleLabel, criticByline, criticsSummary } from '../assets/javascript/criticReviews.js';
 import { fetchCriticReviews, criticErrorMessage } from '../utils/criticReviewsRequest.js';
 import { cinemaScoreReading, CINEMASCORE_SITE } from '../assets/javascript/cinemaScore.js';
@@ -841,7 +845,8 @@ export default {
     NameRow,
     ToggleableRating,
     FriendsWhoSaw,
-    DetailSection
+    DetailSection,
+    RatingFingerprint
   },
   data () {
     return {

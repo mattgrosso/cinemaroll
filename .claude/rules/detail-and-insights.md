@@ -14,6 +14,8 @@ paths:
   - "src/assets/javascript/ratingCurvePlayback.js"
   - "src/components/FilmClubScreen.vue"
   - "src/assets/javascript/clubTitleSearch.js"
+  - "src/components/RatingFingerprint.vue"
+  - "src/assets/javascript/ratingFingerprint.js"
 ---
 
 # MovieDetail, Insights & Favorites rules
@@ -21,6 +23,19 @@ paths:
 Full narrative: `docs/history/ui-and-layout.md`, `docs/history/search-and-home.md`.
 
 ## MovieDetail
+
+- **The fingerprint (2026-11-29, Matt: "each of the categories, kind of like a fingerprint
+  for that movie").** `RatingFingerprint.vue` sits under the viewings panel, open by default,
+  and takes ONLY the library entry: Matt said the movie page is "for now", so keep it
+  self-contained enough to move. The print is the DIFFERENCE from your norm, never the raw
+  scores (the July radar of raw scores drew every good film as the same octagon and was
+  pulled). `ratingFingerprint.js`: norms = mean/sd per criterion over each film's latest
+  rating (Letterboxd imports excluded, shorts per the setting), memoized on the library
+  array; ridges Love-outermost, thickness = weight, bulge = z (clamped ±2), bright above
+  the norm, slate below; `pull` = weight × diff ÷ 10 (Stickiness's 0–5 scale halves it, as
+  in the score). Tap = plain-words rows; rewatches switch by date; "Closest fingerprints"
+  = four nearest by weight-scaled z distance. Tests: `fingerprintMath.test.js`,
+  `RatingFingerprintCard.test.js` (named apart: the disk is case-insensitive).
 
 - **Box office from Box Office Archive (2026-10-14).** The Box office tile reads the
   film's domestic run from Matt's own archive (`src/utils/boxOfficeArchiveRequest.js`:

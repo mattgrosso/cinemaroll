@@ -16,7 +16,7 @@ import { fileURLToPath } from 'url';
 const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
 const FILES = [
-  'MovieDetail', 'RateMovie', 'DetailSection', 'RatingSelect', 'ToggleableRating', 'FriendsWhoSaw',
+  'MovieDetail', 'RateMovie', 'DetailSection', 'RatingSelect', 'ToggleableRating', 'FriendsWhoSaw', 'RatingFingerprint',
 ];
 
 const scssBlocks = (src) => [...src.matchAll(/<style lang="scss"[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]);

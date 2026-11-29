@@ -823,3 +823,18 @@ bottom: top-right, under the status bar, as Thunder and Space Base already do (a
 top-half pinned thing is never slid and doesn't ride up). It sits under every pop-up
 (z-index 990) so a dialog's top-right close button stays reachable, and the Web
 screen's head got right padding for it. screenPin is unchanged (house module).
+
+
+## The rating fingerprint (2026-11-29)
+
+Matt, from the movie page: "if you think of each of the categories, kind of like a fingerprint
+for that movie, and even the adjustment for stickiness could be part of that fingerprint
+somehow... something cool." The July radar (docs/history/awards.md) had plotted raw
+scores; most good films score 7–9 everywhere, so every print looked alike. This one plots
+how a viewing departs from your own average, criterion by criterion: a hand-drawn whorl of
+eight ridges (Love outside, thickness by weight, out above your norm, in below, a shared
+wobble from all eight so no two films wobble alike, a small break per ridge). Tap for the
+plain-words breakdown with each difference's worth in score points; rewatches switch
+prints; "Closest fingerprints" finds the films that hit you the same way. Placed under the
+viewings "for now" (Matt wasn't sure where it belongs), so the component carries no
+MovieDetail dependencies.
