@@ -19,16 +19,23 @@ import { criterionValue } from './ratingMath.js';
 import { memoByIdentity } from '../../utils/memoByIdentity.js';
 
 // Outermost ridge first: heaviest weight on the outside, like the score.
+// Each criterion also owns a slice of the circle (its compass point, Love at
+// the top, then clockwise in this order) and a colour. Report 2026-11-29: "the
+// squiggles seem just totally arbitrary ... it would be neat if ... it had
+// significance", and "lean into color a little bit more". Every colour is at
+// least 3:1 against the dark panel even at the faded (below-your-usual) 60%.
 export const FINGERPRINT_CRITERIA = [
-  { key: 'love', label: 'Love' },
-  { key: 'overall', label: 'Overall' },
-  { key: 'stickiness', label: 'Stickiness' },
-  { key: 'story', label: 'Story' },
-  { key: 'direction', label: 'Direction' },
-  { key: 'imagery', label: 'Imagery' },
-  { key: 'performance', label: 'Performance' },
-  { key: 'soundtrack', label: 'Soundtrack' }
+  { key: 'love', label: 'Love', color: '#ff8597' },
+  { key: 'overall', label: 'Overall', color: '#ffd166' },
+  { key: 'stickiness', label: 'Stickiness', color: '#c4a3ff' },
+  { key: 'story', label: 'Story', color: '#7cc0ff' },
+  { key: 'direction', label: 'Direction', color: '#4dd9c0' },
+  { key: 'imagery', label: 'Imagery', color: '#a5e86b' },
+  { key: 'performance', label: 'Performance', color: '#ff9be3' },
+  { key: 'soundtrack', label: 'Soundtrack', color: '#ffaa66' }
 ];
+
+const colorOf = (key) => FINGERPRINT_CRITERIA.find((c) => c.key === key)?.color || '#ccc';
 
 // How far from the norm a ridge may travel, in standard deviations.
 export const Z_LIMIT = 2;
@@ -163,6 +170,7 @@ export const fingerprintRows = (print) => {
       return {
         key: ridge.key,
         label: ridge.label,
+        color: colorOf(ridge.key),
         value: ridge.value,
         words,
         pull: signed(ridge.pull, 2),
@@ -186,60 +194,86 @@ export const fingerprintSentence = (print) => {
 };
 
 // ---- The drawing ---------------------------------------------------------
-// A whorl in a 200×200 box: eight closed ridges, Love outermost. Each ridge's
-// radius moves out (above your norm) or in (below) by its z; the whole print
-// shares one wobble built from all eight z's, so no two films' prints wobble
-// alike; each ridge has a small break, as real ridges do, placed by its z.
+// A whorl in a 200×200 box: eight closed ridges, Love outermost. Nothing in it
+// is decoration (until 2026-11-29 the wobble was a made-up mix of waves):
+//  - each criterion owns a slice of the circle (`criterionAngle`), Love at the
+//    top and clockwise in FINGERPRINT_CRITERIA's order;
+//  - the whole print LEANS toward the slices rated above your usual and dents
+//    in at the ones below (`leanAt`), so a story-heavy film bulges at Story;
+//  - each ridge moves out (above your norm) or in (below) by its z, most
+//    strongly in its own slice;
+//  - each ridge's break sits in its own slice, a marker of where it points.
 
 export const VIEW = 200;
 const CENTER = VIEW / 2;
-const OUTER = 86;
+const OUTER = 76;
 const INNER = 18;
-const STEPS = 96;
+const STEPS = 120;
+// The coloured dot outside the print marking each criterion's slice.
+export const MARK_RADIUS = 95;
 
 const ridgeSpacing = (OUTER - INNER) / (FINGERPRINT_CRITERIA.length - 1);
 
-export const ridgeRadius = (index, z, wobble = 0) => {
-  const base = OUTER - index * ridgeSpacing;
-  return base + z * ridgeSpacing * 0.22 + wobble * (base / OUTER);
+/** The compass point (radians, SVG coordinates) of criterion `index`'s slice. */
+export const criterionAngle = (index) => -Math.PI / 2 + (index * Math.PI * 2) / FINGERPRINT_CRITERIA.length;
+
+// How much a criterion at angular distance `delta` shapes the line: 1 in its
+// own slice, about half at the neighbouring slices, nothing on the far side.
+const slice = (delta) => ((1 + Math.cos(delta)) / 2) ** 4;
+// The most the slices can add up to at any angle, so the lean stays in scale.
+const SLICE_TOTAL = FINGERPRINT_CRITERIA.reduce((sum, _, j) => sum + slice(criterionAngle(j) - criterionAngle(0)), 0);
+
+/** The print's lean at angle `theta`: −Z_LIMIT..Z_LIMIT, from the slices near it. */
+export const leanAt = (print, theta) => {
+  let lean = 0;
+  print.forEach((ridge, j) => {
+    lean += ridge.z * slice(theta - criterionAngle(j));
+  });
+  return lean / SLICE_TOTAL;
 };
 
-const wobbleAt = (print, theta) => {
-  let w = 0;
-  print.forEach((ridge, j) => {
-    w += ridge.z * Math.cos((j + 2) * theta + j * 0.9);
-  });
-  return (w / print.length) * ridgeSpacing * 0.55;
+/** A ridge's radius at `theta`: its lane, its own z (strongest in its slice) and the shared lean. */
+export const ridgeRadius = (index, z, theta, lean = 0) => {
+  const base = OUTER - index * ridgeSpacing;
+  const own = z * ridgeSpacing * (0.08 + 0.14 * slice(theta - criterionAngle(index)));
+  return base + own + lean * ridgeSpacing * 0.55 * (base / OUTER);
 };
 
 const fmt = (n) => n.toFixed(1);
 
 /**
- * SVG path data per ridge: [{ key, d, strokeWidth, up, strength }].
- * `up` says whether the ridge sits above your norm (drawn bright).
+ * SVG path data per ridge:
+ * [{ key, label, color, d, strokeWidth, up, strength, mark: { x, y } }].
+ * `up` says whether the ridge sits above your norm (drawn bright, else faded);
+ * `mark` is where its slice's coloured dot goes, outside the print.
  */
 export const fingerprintPaths = (print) => {
   if (!print) return [];
   const maxWeight = Math.max(...print.map((r) => r.weight), 0.0001);
   return print.map((ridge, index) => {
-    // The break: a slice about 20° wide, its angle set by the ridge's z.
-    const gapCentre = (index * 2.4 + ridge.z * 1.3) % (Math.PI * 2);
+    const home = criterionAngle(index);
+    // The break: a slice about 20° wide, centred on the ridge's own compass point.
     const gapHalf = 0.17;
-    const start = gapCentre + gapHalf;
+    const start = home + gapHalf;
     const sweep = Math.PI * 2 - gapHalf * 2;
     const points = [];
     for (let s = 0; s <= STEPS; s++) {
       const theta = start + (sweep * s) / STEPS;
-      const r = ridgeRadius(index, ridge.z, wobbleAt(print, theta));
+      const r = ridgeRadius(index, ridge.z, theta, leanAt(print, theta));
       points.push(`${fmt(CENTER + r * Math.cos(theta))},${fmt(CENTER + r * Math.sin(theta))}`);
     }
     return {
       key: ridge.key,
       label: ridge.label,
+      color: colorOf(ridge.key),
       d: `M${points.join('L')}`,
       strokeWidth: Number((1.2 + 3.6 * (ridge.weight / maxWeight)).toFixed(2)),
       up: ridge.z > 0,
-      strength: Math.min(1, Math.abs(ridge.z) / Z_LIMIT)
+      strength: Math.min(1, Math.abs(ridge.z) / Z_LIMIT),
+      mark: {
+        x: Number(fmt(CENTER + MARK_RADIUS * Math.cos(home))),
+        y: Number(fmt(CENTER + MARK_RADIUS * Math.sin(home)))
+      }
     };
   });
 };

@@ -34,7 +34,13 @@ Full narrative: `docs/history/ui-and-layout.md`, `docs/history/search-and-home.m
   array; ridges Love-outermost, thickness = weight, bulge = z (clamped ±2), bright above
   the norm, slate below; `pull` = weight × diff ÷ 10 (Stickiness's 0–5 scale halves it, as
   in the score). Tap = plain-words rows; rewatches switch by date; "Closest fingerprints"
-  = four nearest by weight-scaled z distance. Tests: `fingerprintMath.test.js`,
+  = four nearest by weight-scaled z distance. **The shape means something (report
+  2026-11-29: "the squiggles seem just totally arbitrary"):** each criterion owns a compass
+  point (`criterionAngle`, Love at the top, clockwise) and a colour (`FINGERPRINT_CRITERIA`,
+  each ≥3:1 on the panel even faded to 60%); the print leans toward slices rated above the
+  norm and dents at those below (`leanAt`), each ridge breaks in its own slice, and a dot
+  outside the print marks each slice. The rows carry the same dot as the legend. Never
+  bring back a decorative wobble. Tests: `fingerprintMath.test.js`,
   `RatingFingerprintCard.test.js` (named apart: the disk is case-insensitive).
 
 - **Box office from Box Office Archive (2026-10-14).** The Box office tile reads the

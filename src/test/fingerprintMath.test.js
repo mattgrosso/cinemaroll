@@ -8,6 +8,7 @@ import {
   closestFingerprints,
   libraryFingerprints,
   latestRating,
+  criterionAngle,
   FINGERPRINT_CRITERIA,
   Z_LIMIT
 } from '@/assets/javascript/ratingFingerprint.js';
@@ -112,6 +113,62 @@ describe('the drawing', () => {
     const before = fingerprintPaths(fingerprintOf(rating(), norms, weightOf));
     const after = fingerprintPaths(fingerprintOf(rating({ imagery: 9 }), norms, weightOf));
     expect(after.find((p) => p.key === 'imagery').d).not.toBe(before.find((p) => p.key === 'imagery').d);
+  });
+});
+
+describe('the shape means something (report 2026-11-29: "the squiggles seem just totally arbitrary")', () => {
+  const norms = criterionNorms(library);
+  const points = (d) => d.slice(1).split('L').map((pt) => {
+    const [x, y] = pt.split(',').map(Number);
+    return { r: Math.hypot(x - 100, y - 100), theta: Math.atan2(y - 100, x - 100) };
+  });
+  const angleGap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const index = (key) => FINGERPRINT_CRITERIA.findIndex((c) => c.key === key);
+
+  it.each(['story', 'imagery'])('a film rated above your usual only on %s leans toward its slice', (key) => {
+    const print = fingerprintOf(rating({ [key]: 10 }), norms, weightOf);
+    // The outermost ridge (Love, on its norm) is pushed out furthest at the high criterion's compass point.
+    const love = points(fingerprintPaths(print)[0].d);
+    const furthest = love.reduce((a, b) => (b.r > a.r ? b : a));
+    expect(angleGap(furthest.theta, criterionAngle(index(key)))).toBeLessThan(0.2);
+  });
+
+  it('dents in where you rated below your usual', () => {
+    const print = fingerprintOf(rating({ imagery: 4 }), norms, weightOf);
+    const love = points(fingerprintPaths(print)[0].d);
+    const nearest = love.reduce((a, b) => (b.r < a.r ? b : a));
+    expect(angleGap(nearest.theta, criterionAngle(index('imagery')))).toBeLessThan(0.2);
+  });
+
+  it('a rating on your usual everywhere is a set of plain circles', () => {
+    const love = points(fingerprintPaths(fingerprintOf(rating(), norms, weightOf))[0].d);
+    const radii = love.map((p) => p.r);
+    expect(Math.max(...radii) - Math.min(...radii)).toBeLessThan(0.2);
+  });
+
+  it('each ridge breaks at its own compass point, where its coloured mark sits', () => {
+    const paths = fingerprintPaths(fingerprintOf(rating({ story: 10 }), norms, weightOf));
+    paths.forEach((path, i) => {
+      const pts = points(path.d);
+      const home = criterionAngle(i);
+      expect(pts.every((p) => angleGap(p.theta, home) > 0.15)).toBe(true);
+      expect(angleGap(Math.atan2(path.mark.y - 100, path.mark.x - 100), home)).toBeLessThan(0.02);
+    });
+  });
+
+  it('gives every criterion its own colour, the same in the drawing and the rows', () => {
+    const print = fingerprintOf(rating({ story: 10 }), norms, weightOf);
+    const colors = fingerprintPaths(print).map((p) => p.color);
+    expect(new Set(colors).size).toBe(8);
+    expect(colors).toEqual(FINGERPRINT_CRITERIA.map((c) => c.color));
+    const story = fingerprintRows(print).find((r) => r.key === 'story');
+    expect(story.color).toBe(FINGERPRINT_CRITERIA[index('story')].color);
+  });
+
+  it('keeps every ridge inside its own lane and the box, even at the limits', () => {
+    const extreme = fingerprintOf(rating({ love: 5, overall: 0, stickiness: 5, story: 0, direction: 10, imagery: 0, performance: 10, soundtrack: 0 }), norms, weightOf);
+    const ridges = fingerprintPaths(extreme).map((p) => points(p.d));
+    for (const ridge of ridges) expect(Math.max(...ridge.map((p) => p.r))).toBeLessThan(92);
   });
 });
 

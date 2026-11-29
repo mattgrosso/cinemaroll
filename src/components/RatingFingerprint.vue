@@ -34,8 +34,20 @@
           class="fp-ridge"
           :class="ridge.up ? 'fp-ridge--up' : 'fp-ridge--down'"
           :d="ridge.d"
+          :stroke="ridge.color"
           :stroke-width="ridge.strokeWidth"
           :style="{ opacity: ridgeOpacity(ridge) }"
+        />
+        <!-- Each criterion's compass point: the print leans toward it when
+             you rated that criterion above your usual. -->
+        <circle
+          v-for="ridge in paths"
+          :key="`mark-${ridge.key}`"
+          class="fp-mark"
+          :cx="ridge.mark.x"
+          :cy="ridge.mark.y"
+          r="3"
+          :fill="ridge.color"
         />
         <circle :cx="view / 2" :cy="view / 2" r="3" class="fp-core" />
       </svg>
@@ -45,13 +57,16 @@
 
     <ul v-if="open" class="fp-rows">
       <li v-for="row in rows" :key="row.key" class="fp-row" :class="`fp-row--${row.direction}`">
-        <span class="fp-row-label">{{ row.label }} <strong>{{ row.value }}</strong></span>
+        <span class="fp-row-label"><span class="fp-dot" :style="{ background: row.color }" aria-hidden="true"></span>{{ row.label }} <strong>{{ row.value }}</strong></span>
         <span class="fp-row-words">{{ row.words }}</span>
         <span class="fp-row-pull">{{ row.pull }}</span>
       </li>
       <li class="fp-legend">
-        The last column is what each difference is worth to the score. Thicker
-        ridges count for more; bright ridges are above your usual, dim ones below.
+        Each colour is one criterion, and its dot marks its direction: the print
+        leans out toward what you rated above your usual and dips in where you
+        rated below. Thicker ridges count for more; bright ones are above your
+        usual, faded ones below. The last column is what each difference is
+        worth to the score.
       </li>
     </ul>
 
@@ -176,10 +191,10 @@ export default {
     weightOf (key) {
       return this.weights?.find((w) => w.name === key)?.weight ?? 0;
     },
-    // Bright above your norm, dim below, stronger the further out — but never
-    // so dim it vanishes against the dark panel.
+    // Bright above your norm, faded below — never under 60%, where every
+    // criterion's colour still clears 3:1 against the dark panel.
     ridgeOpacity (ridge) {
-      return ridge.up ? (0.75 + 0.25 * ridge.strength).toFixed(2) : (0.6 - 0.2 * ridge.strength).toFixed(2);
+      return ridge.up ? (0.85 + 0.15 * ridge.strength).toFixed(2) : (0.65 - 0.05 * ridge.strength).toFixed(2);
     },
     posterFor (entry) {
       const path = entry?.customPosterPath || entry?.movie?.poster_path;
@@ -273,12 +288,18 @@ export default {
   stroke-linejoin: round;
 }
 
-/* #6fb8ff on the near-black panel is ~9:1; the dim ridges are a lighter
-   slate (#8fa3b8, ~7:1 at full strength) at 40–60% so they read as quiet
-   but never disappear. */
-.fp-ridge--up { stroke: #6fb8ff; }
-.fp-ridge--down { stroke: #8fa3b8; }
-.fp-core { fill: #6fb8ff; }
+/* Each ridge's stroke is its criterion's colour (ratingFingerprint.js):
+   6.5–10.5:1 on the panel at full strength, 3.3:1 or better faded to 60%. */
+.fp-core { fill: #ccc; }
+
+.fp-dot {
+  border-radius: 50%;
+  display: inline-block;
+  height: 0.6em;
+  margin-right: 0.35em;
+  vertical-align: 0.05em;
+  width: 0.6em;
+}
 
 .fp-sentence {
   color: #fff;
