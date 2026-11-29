@@ -43,7 +43,11 @@
             <span class="fact-value">{{prettifyRuntime(result)}}</span>
             <span class="fact-label">runtime</span>
           </div>
-          <div class="fact fact-score" :class="{ 'fact-score--glyph': scoreView === 'glyph' }">
+          <!-- The WHOLE tile cycles the score, not only the number (report,
+               2026-11-29: "tapping the glyph doesn't bring me back to my
+               rating"). On the glyph step the control is an empty line a
+               few pixels wide, so a tap on the tile missed it. -->
+          <div class="fact fact-score" :class="{ 'fact-score--glyph': scoreView === 'glyph' }" @click="cycleScoreView">
             <!-- The fingerprint is this tile's background, a glyph with no
                  words (Matt, 2026-11-29). The two rows of three tiles stay
                  exactly as they were: a row of its own under the strip was
@@ -51,6 +55,7 @@
             <ScoreFingerprint :entry="previousEntry" />
             <span class="rating-with-rank">
               <ToggleableRating
+                ref="scoreToggle"
                 :rating="ratingForMedia(result)"
                 :normalizedRating="normalizedRatingForMedia(result)"
                 :rankLabel="ordinalRank || ''"
@@ -1498,6 +1503,18 @@ export default {
     },
   },
   methods: {
+    // A tap anywhere on the score tile. A tap on the control itself is
+    // already handled there (and bubbles up to here): don't step twice.
+    // Asked of the event's PATH, not of where its target is now: the control
+    // has just swapped the tapped number for the next view, so the target is
+    // already out of the page and `contains` says no (it stepped two at a time).
+    cycleScoreView (event) {
+      const toggle = this.$refs.scoreToggle;
+      if (!toggle) return;
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+      if (toggle.$el && path.includes(toggle.$el)) return;
+      toggle.cycleVisibleRatingType();
+    },
     trackLetterboxdOpen () {
       trackEvent('letterboxd-open');
     },
@@ -3087,6 +3104,7 @@ export default {
     /* The score tile hosts the three-way toggle; its number has to sit
        exactly where the other tiles' values sit. */
     .fact-score {
+      cursor: pointer;
       overflow: hidden;
       position: relative;
 

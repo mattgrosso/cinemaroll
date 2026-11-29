@@ -201,6 +201,8 @@ export default {
     /* Two lines in every view: the value, then its parenthetical — or an
        empty line of the same height, so nothing jumps while tapping. */
     &.stacked {
+      .glyph-only { min-width: 3em; }
+
       .rating,
       .normalized-rating,
       .stars,

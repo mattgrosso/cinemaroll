@@ -890,3 +890,13 @@ under the poster). And: "add another one to the end of that cycle that's just, i
 it so you can see the glyph": the score tile's tap cycle is score, normalized, stars,
 then the glyph alone at full strength (`ToggleableRating`'s `glyphStep`, on only when
 the film has a print; the Rate screen and the grid keep three steps).
+
+**The glyph step trapped you (fixed 1.146.1).** Matt: "It works until I get to the glyph,
+but then tapping the glyph doesn't bring me back to my rating." On that step the control
+is an empty line a few pixels wide, and only the control took taps. The whole score tile
+is the tap target now (`cycleScoreView`). First attempt stepped two at a time: the
+control swaps the tapped number out before the tap bubbles to the tile, so
+`contains(event.target)` said the tap came from outside; it asks `composedPath()`
+instead. I had shipped the step having tapped four times and never the fifth. The check
+that caught both: eight taps each at the tile's centre, its corner and on the number,
+reading the step after every tap.

@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import RatingFingerprint from '@/components/RatingFingerprint.vue';
 import ScoreFingerprint from '@/components/ScoreFingerprint.vue';
 import ToggleableRating from '@/components/ToggleableRating.vue';
+import MovieDetail from '@/components/MovieDetail.vue';
 import MovieDetailSource from '@/components/MovieDetail.vue?raw';
 
 // The fingerprint on the movie page (Matt, 2026-11-29). Self-contained: it
@@ -179,6 +180,33 @@ describe('the score tile\'s tap cycle ends on the glyph alone', () => {
     for (let i = 0; i < 3; i++) await wrapper.trigger('click');
     await wrapper.setProps({ glyphStep: false });
     expect(last(wrapper)).toBe('rating');
+  });
+
+  // Report, 2026-11-29: "It works until I get to the glyph, but then tapping
+  // the glyph doesn't bring me back to my rating." The fifth tap landed on the
+  // tile, outside the (now empty) control, and the tile had no handler.
+  it('a fifth tap comes back to the score', async () => {
+    const wrapper = mountToggle({ glyphStep: true });
+    for (let i = 0; i < 4; i++) await wrapper.trigger('click');
+    expect(last(wrapper)).toBe('rating');
+    expect(wrapper.text()).toContain('8.4');
+  });
+
+  it('the whole score tile is the tap target, and a tap on the control is not counted twice', () => {
+    expect(MovieDetailSource).toMatch(/class="fact fact-score"[^>]*@click="cycleScoreView"/);
+    const cycled = vi.fn();
+    const inside = document.createElement('span');
+    const el = document.createElement('div'); el.appendChild(inside);
+    const self = { $refs: { scoreToggle: { $el: el, cycleVisibleRatingType: cycled } } };
+    const cycleScoreView = MovieDetail.methods.cycleScoreView;
+    cycleScoreView.call(self, { target: document.createElement('div'), composedPath: () => [document.body] });
+    expect(cycled).toHaveBeenCalledTimes(1);
+    // The tapped number has already been swapped out of the page by the time
+    // the tap reaches the tile (it stepped two at a time): the path still says
+    // the tap came through the control.
+    el.removeChild(inside);
+    cycleScoreView.call(self, { target: inside, composedPath: () => [inside, el, document.body] });
+    expect(cycled).toHaveBeenCalledTimes(1);
   });
 
   it('MovieDetail offers the step only when the film has a print, and lights the glyph fully on it', () => {
