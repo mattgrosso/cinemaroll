@@ -397,6 +397,16 @@ pure "anything new?" check) and the Newsletter is a link row at the top of **Set
 means choosing a tab on purpose. `?tab=<key>` opens a tab; a remembered key for a tab
 that no longer exists falls back to Overview.
 
+**Your score on a Showtimes card (2026-11-29).** A board film already in the library gets a
+"You 9.12 · seen 3×" pill beside IMAX/new/tickets; it is a button to `/movie/<id>`, so the
+tags row sits OUTSIDE the ticket link (pointer-events off, the pill alone on). Matching is
+`showtimesLibrary.js`, on the device, no lookups of its own: the poster lookup's TMDB id if
+it has one, else `titleKey` plus event words stripped ("70th Anniversary", "Manhunter: The
+Final Cut", "w/"), and a known year must agree within one so a remake never borrows the
+original's score; no year means only a title the library holds once, and a card whose year
+lookup is still out waits. `showtimesLibrary.test.js`. The Showtimes push could use the same
+match (not done).
+
 **Every section reads `filteredEntriesWithFlatKeywordsAdded`** (shorts by the setting,
 via `shorts.js`), and the stats sections' `library` and FunFactsRow do the same. Only
 `coverage` (the calendar-gaps grid) reads shorts on purpose. Before 2026-09-29 the fun

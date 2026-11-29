@@ -84,9 +84,10 @@ function writeStore (store) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch { /* private mode or full */ }
 }
 
-const NONE = Object.freeze({ poster: null, year: null });
+const NONE = Object.freeze({ poster: null, year: null, id: null });
 
-/** -> { poster, year } from TMDB, both null on a miss. */
+/** -> { poster, year, id } from TMDB, all null on a miss. The id lets
+ * Showtimes match a listing to a film in the library (2026-11-29). */
 export async function lookupFilm (title, year = null) {
   const q = posterQuery(title, year);
   if (!q.query) return NONE;
@@ -99,7 +100,7 @@ export async function lookupFilm (title, year = null) {
   // Rows written before the year was kept ('year' in cached) are looked up
   // again once, so the caption gets its year without waiting a month.
   if (cached && 'year' in cached && Number(cached.at) > Date.now() - TTL_MS) {
-    const hit = { poster: cached.url || null, year: Number.isInteger(cached.year) ? cached.year : null };
+    const hit = { poster: cached.url || null, year: Number.isInteger(cached.year) ? cached.year : null, id: Number.isInteger(cached.id) ? cached.id : null };
     memory.set(key, hit);
     return hit;
   }
@@ -129,7 +130,8 @@ export async function lookupFilm (title, year = null) {
       const released = (best && /^(\d{4})/.exec(best.release_date || '') || [])[1];
       return {
         poster: best && best.poster_path ? `${POSTER_BASE}${best.poster_path}` : null,
-        year: released ? Number(released) : null
+        year: released ? Number(released) : null,
+        id: best && Number.isInteger(best.id) ? best.id : null
       };
     } catch (error) {
       // TMDB asking us to slow down (even after the retry) or a connection
@@ -145,7 +147,7 @@ export async function lookupFilm (title, year = null) {
     if (!hit) return NONE;
     memory.set(key, hit);
     const next = readStore();
-    next[key] = { url: hit.poster, year: hit.year, at: Date.now() };
+    next[key] = { url: hit.poster, year: hit.year, id: hit.id, at: Date.now() };
     writeStore(next);
     return hit;
   });

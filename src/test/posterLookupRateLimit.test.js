@@ -13,7 +13,7 @@ const answer = (status, results = [], headers = {}) => ({
   headers: { get: (name) => headers[name] ?? null },
   json: async () => ({ results })
 });
-const FOUND = [{ poster_path: '/p.jpg', release_date: '1978-10-25' }];
+const FOUND = [{ id: 948, poster_path: '/p.jpg', release_date: '1978-10-25' }];
 
 let lookupFilm;
 let fetchMock;
@@ -42,7 +42,7 @@ describe('poster lookup under TMDB rate limiting', () => {
     await vi.advanceTimersByTimeAsync(1000);
     const hit = await pending;
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(hit).toEqual({ poster: 'https://image.tmdb.org/t/p/w342/p.jpg', year: 1978 });
+    expect(hit).toEqual({ poster: 'https://image.tmdb.org/t/p/w342/p.jpg', year: 1978, id: 948 });
     expect(log.error).not.toHaveBeenCalled();
   });
 
@@ -51,7 +51,7 @@ describe('poster lookup under TMDB rate limiting', () => {
     fetchMock.mockResolvedValue(answer(429));
     const pending = lookupFilm('Halloween', 1978);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(await pending).toEqual({ poster: null, year: null });
+    expect(await pending).toEqual({ poster: null, year: null, id: null });
     expect(JSON.parse(localStorage.getItem('showtimesPosters') || '{}')).toEqual({});
     // A 429 is TMDB asking us to slow down, not our bug.
     expect(log.warn).toHaveBeenCalled();

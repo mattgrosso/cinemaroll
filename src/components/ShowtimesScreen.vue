@@ -76,13 +76,6 @@
                 @error="posterFailed(item)"
               >
               <div v-else class="st-poster st-poster-blank"><span>{{ item.title }}</span></div>
-              <div class="st-tags">
-                <span v-if="item.imax" class="st-tag">IMAX</span>
-                <span v-if="isNew(item)" class="st-tag new">new</span>
-                <span v-if="item.tickets" class="st-tag tickets"><i class="bi bi-ticket-perforated-fill"></i> tickets</span>
-                <span v-if="item.waiting" class="st-tag remind"><i class="bi bi-bell-fill"></i> {{ remindLabel(item.reminder) }}</span>
-                <span v-else-if="item.reminded" class="st-tag reminded">reminded</span>
-              </div>
               <div class="st-swipe-hint left" :style="hintStyle(theater, item, 'left')"><i class="bi bi-bell-fill"></i> Remind me</div>
               <div class="st-swipe-hint right" :style="hintStyle(theater, item, 'right')"><i class="bi bi-x-lg"></i> Dismiss</div>
               <div class="st-caption">
@@ -91,6 +84,26 @@
                 <span v-if="item.coveredBy" class="st-caption-also">Also at {{ nameOf(item.coveredBy) }}</span>
               </div>
             </a>
+            <!-- The tags sit beside the link, not in it, so "yours" can be a
+                 button to the film's own page (2026-11-29); the plain tags let
+                 taps through to the poster. -->
+            <div class="st-tags">
+              <span v-if="item.imax" class="st-tag">IMAX</span>
+              <span v-if="isNew(item)" class="st-tag new">new</span>
+              <span v-if="item.tickets" class="st-tag tickets"><i class="bi bi-ticket-perforated-fill"></i> tickets</span>
+              <span v-if="item.waiting" class="st-tag remind"><i class="bi bi-bell-fill"></i> {{ remindLabel(item.reminder) }}</span>
+              <span v-else-if="item.reminded" class="st-tag reminded">reminded</span>
+              <button
+                v-if="yours[cardId(theater, item)]"
+                type="button"
+                class="st-tag st-yours"
+                :aria-label="yours[cardId(theater, item)].aria"
+                @touchstart.stop
+                @click.stop="openYours(theater, item)"
+              >
+                You <strong>{{ yours[cardId(theater, item)].score }}</strong><template v-if="yours[cardId(theater, item)].seen"> · {{ yours[cardId(theater, item)].seen }}</template>
+              </button>
+            </div>
             <button
               v-if="item.tickets"
               type="button"
@@ -165,6 +178,9 @@ import { theaterHref, opensInNewTab } from '../assets/javascript/theaterLinks.js
 import { boardSections, nameList } from '../assets/javascript/showtimesBoard.js';
 import { SHOWTIMES_SEEN_KEY, dismissedFilms, dismissedAtRank, titleKey } from '../assets/javascript/showtimesUnread.js';
 import { isTicketsMark, filmCopies, ticketFilms } from '../assets/javascript/showtimesTickets.js';
+import { libraryTitleIndex, matchListing, viewingsLabel } from '../assets/javascript/showtimesLibrary.js';
+import { getRating } from '../assets/javascript/GetRating.js';
+import { formatScore } from '../assets/javascript/formatScore.js';
 
 // Matt, 2026-09-28: "it would also be great if I could see this somewhere on
 // Cinemaroll, besides just the push notification … a page … that would show
@@ -286,7 +302,36 @@ export default {
         return { ...t, listings, shown };
       });
     },
-    sections () { return boardSections(this.theaters); }
+    sections () { return boardSections(this.theaters); },
+    // Films on the board you've already logged (2026-11-29): your score and,
+    // for a rewatch, how often - keyed by card. The library index is built
+    // once per library (memoByIdentity on the getter's array); scoring runs
+    // only for the few films that match.
+    library () { return libraryTitleIndex(this.$store.getters?.allMoviesAsArray || []); },
+    yours () {
+      const out = {};
+      this.theaters.forEach((theater) => theater.listings.forEach((item) => {
+        const key = this.posterKey(item);
+        const hit = this.lookedUp[key];
+        const year = this.yearFor(item);
+        // A title with no year yet waits for its lookup, so a remake can't
+        // flash the original's score while TMDB answers.
+        if (year == null && key in this.lookedUp && hit === null) return;
+        const entry = matchListing(this.library, { title: item.title, year, tmdbId: hit?.id ?? null });
+        const id = entry?.movie?.id;
+        if (id == null) return;
+        const score = formatScore(getRating(entry)?.calculatedTotal, '');
+        if (!score) return;
+        const seen = viewingsLabel(entry.ratings.length);
+        out[this.cardId(theater, item)] = {
+          id,
+          score,
+          seen,
+          aria: `Open ${entry.movie.title}: you gave it ${score}${seen ? `, ${seen.replace('×', ' times')}` : ''}`
+        };
+      }));
+      return out;
+    }
   },
   watch: {
     onlyUnique (value) {
@@ -354,11 +399,18 @@ export default {
         this.lookedUp = { ...this.lookedUp, [key]: null };
         lookupFilm(item.title, item.year)
           .then((hit) => {
-            if (hit && (hit.poster || hit.year)) this.lookedUp = { ...this.lookedUp, [key]: hit };
+            // Misses are kept too ({} rather than null), so "still asking"
+            // and "asked, nothing found" read differently (the library tag waits
+            // on the first).
+            this.lookedUp = { ...this.lookedUp, [key]: hit || {} };
             return hit;
           })
           .catch(() => null);
       }));
+    },
+    openYours (theater, item) {
+      const mine = this.yours[this.cardId(theater, item)];
+      if (mine) this.$router.push(`/movie/${mine.id}`);
     },
     when (item) {
       const label = showtimeLabel(item.firstShowTime);
@@ -792,10 +844,15 @@ export default {
 }
 
 .st-tags {
+  align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   left: 0.3rem;
+  /* Taps on the plain tags reach the poster's link underneath. */
+  pointer-events: none;
   position: absolute;
+  right: 3rem;
   top: 0.3rem;
 }
 
@@ -812,6 +869,27 @@ export default {
   &.remind { background: #0d6efd; color: #fff; }
   &.reminded { background: rgba(13, 110, 253, 0.35); color: #cfe2ff; }
   &.tickets { background: #146c43; color: #fff; }
+}
+
+/* Your score on a film you've logged: a button to its page. The pill stays
+   tag-sized; its hit area is grown to 40px around it. */
+.st-yours {
+  border: 0;
+  color: #eee;
+  line-height: 1.4;
+  pointer-events: auto;
+  position: relative;
+  text-transform: none;
+
+  strong { color: #ffd700; }
+
+  &::after {
+    content: '';
+    inset: -0.6rem -0.4rem;
+    position: absolute;
+  }
+
+  &:active { background: rgba(255, 215, 0, 0.3); }
 }
 
 /* What a swipe is about to do, fading in with the drag. */
