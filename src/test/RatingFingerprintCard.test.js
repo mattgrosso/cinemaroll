@@ -42,7 +42,12 @@ describe('RatingFingerprint', () => {
   it('draws the meter and a sentence, visible without opening anything', () => {
     const { wrapper } = mountPrint(film(1, [rating({ story: 10 })]));
     expect(wrapper.findAll('.fp-block')).toHaveLength(80);
-    expect(wrapper.findAll('.fp-block--on').length).toBeGreaterThan(0);
+    const lit = wrapper.findAll('.fp-block--on');
+    expect(lit.length).toBeGreaterThan(0);
+    // 1.143.0 shipped every block grey: the colour was a fill ATTRIBUTE and the
+    // stylesheet's ghost grey beat it. The colour has to be an inline style.
+    for (const block of lit) expect(block.attributes('style')).toMatch(/fill:/);
+    expect(wrapper.find('.fp-block:not(.fp-block--on)').attributes('style')).toBeUndefined();
     expect(wrapper.find('.fp-sentence').text()).toContain('Story above your usual');
     expect(wrapper.find('.fp-rows').exists()).toBe(false);
   });

@@ -20,7 +20,7 @@
       :width="block.width"
       :height="block.height"
       rx="1.5"
-      :fill="block.on ? block.color : null"
+      :style="block.on ? { fill: block.color } : null"
     />
     <line class="fp-meter-line" x1="0" :x2="meter.width" :y1="meter.mid" :y2="meter.mid" />
   </svg>
@@ -49,7 +49,9 @@ export default {
   width: 100%;
 }
 
-/* Unlit slots: a neutral grey that holds on any dark panel. */
+/* Unlit slots: a neutral grey that holds on any dark panel. A lit block's
+   colour is an inline STYLE, not a fill attribute: this rule beats an
+   attribute, and 1.143.0 shipped every block grey because of it. */
 .fp-block { fill: rgba(128, 128, 128, 0.2); }
 .fp-block--on { fill-opacity: 1; }
 /* Below your usual: the same colour, dimmer (still 3:1 on the panel at 60%). */
