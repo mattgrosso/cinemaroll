@@ -31,6 +31,15 @@
            stars jump around"). -->
       <span v-if="stacked" class="sub-line-spacer" aria-hidden="true"/>
     </div>
+    <!-- The glyph step (Matt, 2026-11-29: "add another one to the end of that
+         cycle that's just, it clears it so you can see the glyph"). Nothing
+         is drawn here: two empty lines of the usual heights hold the tile's
+         size while the fingerprint behind it shows on its own. -->
+    <div v-else-if="visibleRatingType === 'glyph'" class="glyph-only">
+      <h3 class="m-0" aria-hidden="true">&nbsp;</h3>
+      <span class="visually-hidden">Fingerprint only. Tap for the score.</span>
+      <span v-if="stacked" class="sub-line-spacer" aria-hidden="true"/>
+    </div>
   </div>
 </template>
 
@@ -65,6 +74,13 @@ export default {
     stacked: {
       type: Boolean,
       default: false
+    },
+    // A fourth step after the stars that shows nothing, for a tile with a
+    // fingerprint behind it. Off everywhere else: an empty step with nothing
+    // behind it would look broken.
+    glyphStep: {
+      type: Boolean,
+      default: false
     }
   },
   data () {
@@ -78,6 +94,11 @@ export default {
   watch: {
     visibleRatingType (type) {
       this.$emit('typeChanged', type);
+    },
+    // The fingerprint went away (a rating deleted, another film): never
+    // strand the tile on an empty step.
+    glyphStep (on) {
+      if (!on && this.visibleRatingType === 'glyph') this.visibleRatingType = 'rating';
     }
   },
   computed: {
@@ -119,6 +140,9 @@ export default {
           this.visibleRatingType = 'stars';
           break;
         case 'stars':
+          this.visibleRatingType = this.glyphStep ? 'glyph' : 'rating';
+          break;
+        case 'glyph':
           this.visibleRatingType = 'rating';
           break;
       }
@@ -179,7 +203,8 @@ export default {
     &.stacked {
       .rating,
       .normalized-rating,
-      .stars {
+      .stars,
+      .glyph-only {
         align-items: center;
         display: flex;
         flex-direction: column;

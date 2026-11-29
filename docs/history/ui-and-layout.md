@@ -880,3 +880,13 @@ tap of its own; the tile still cycles score / normalized / stars. The two rows o
 tiles are untouched. `RatingFingerprint.vue` (breakdown, viewing switch, Closest
 fingerprints) is NOT mounted anywhere now; it stays in the repo until he says where,
 or whether, those belong. Lesson: do not add a row to the top of this page.
+
+**The detail and the glyph step (1.146.0, same night).** Matt: "we could put more detail
+about the glyph further down in a pane somewhere ... and I like the idea of like closest
+glyphs". So a folded **Fingerprint** row sits at the foot of the page, just above Best
+since (closed: the few words from `fingerprintBrief`; open: the rewatch switch, the big
+meter, the breakdown, and Closest fingerprints, each match now with its own small glyph
+under the poster). And: "add another one to the end of that cycle that's just, it clears
+it so you can see the glyph": the score tile's tap cycle is score, normalized, stars,
+then the glyph alone at full strength (`ToggleableRating`'s `glyphStep`, on only when
+the film has a print; the Rate screen and the grid keep three steps).

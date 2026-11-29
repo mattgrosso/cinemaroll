@@ -43,7 +43,7 @@
             <span class="fact-value">{{prettifyRuntime(result)}}</span>
             <span class="fact-label">runtime</span>
           </div>
-          <div class="fact fact-score">
+          <div class="fact fact-score" :class="{ 'fact-score--glyph': scoreView === 'glyph' }">
             <!-- The fingerprint is this tile's background, a glyph with no
                  words (Matt, 2026-11-29). The two rows of three tiles stay
                  exactly as they were: a row of its own under the strip was
@@ -54,7 +54,9 @@
                 :rating="ratingForMedia(result)"
                 :normalizedRating="normalizedRatingForMedia(result)"
                 :rankLabel="ordinalRank || ''"
+                :glyphStep="!!fingerprintSummary"
                 stacked
+                @typeChanged="scoreView = $event"
               />
             </span>
           </div>
@@ -704,6 +706,13 @@
                (2026-10-04, same night): alone on a line under Letterboxd and
                Tags it looked lopsided — "move the best since message lower" —
                so it's a plain row at the foot of the page, above Artwork. -->
+        <!-- The fingerprint in full (Matt, 2026-11-29: "more detail about the
+             glyph further down in a pane somewhere ... closest glyphs"). The
+             glyph itself is the score tile's background; this folded row
+             holds the breakdown, the rewatch switch and the closest films. -->
+        <DetailSection v-if="fingerprintSummary" id="fingerprint" label="Fingerprint" tone="you" :summary="fingerprintSummary">
+          <RatingFingerprint :entry="previousEntry" />
+        </DetailSection>
         <DetailSection v-if="lastHigherRatedMovie" id="best-since" label="Best since" tone="you" :summary="bestSinceSummary">
           <button type="button" class="best-since-row" @click="navigateToMovie(lastHigherRatedMovie.movie.id)">
             <img
@@ -806,6 +815,9 @@ import FriendsWhoSaw, { FRIEND_PROFILE_MAX_AGE_MS } from './FriendsWhoSaw.vue';
 import { clubLinesFor } from '../assets/javascript/friendReviews.js';
 import DetailSection from './DetailSection.vue';
 import ScoreFingerprint from './ScoreFingerprint.vue';
+import RatingFingerprint from './RatingFingerprint.vue';
+import { entryFingerprint } from '../assets/javascript/entryFingerprint.js';
+import { fingerprintBrief } from '../assets/javascript/ratingFingerprint.js';
 import { criticRoleLabel, criticByline, criticsSummary } from '../assets/javascript/criticReviews.js';
 import { fetchCriticReviews, criticErrorMessage } from '../utils/criticReviewsRequest.js';
 import { cinemaScoreReading, CINEMASCORE_SITE } from '../assets/javascript/cinemaScore.js';
@@ -848,13 +860,15 @@ export default {
     ToggleableRating,
     FriendsWhoSaw,
     DetailSection,
-    ScoreFingerprint
+    ScoreFingerprint,
+    RatingFingerprint
   },
   data () {
     return {
       movie: null,
       result: null, // Will be constructed from movie data
       previousEntry: null,
+      scoreView: 'rating', // which step of the score tile's tap cycle is showing
       letterboxdReviews: [],
       letterboxdFilmStats: null,
       showLetterboxdReviews: false,
@@ -1458,6 +1472,11 @@ export default {
     },
 
     // The Best since tile's folded line: "E.T., 6 years".
+    // The Fingerprint row's closed line; empty (no row) when the film has no
+    // print, e.g. a Letterboxd import.
+    fingerprintSummary () {
+      return fingerprintBrief(entryFingerprint(this.previousEntry, this.$store));
+    },
     bestSinceSummary () {
       if (!this.lastHigherRatedMovie) return '';
       return `${this.lastHigherRatedMovie.movie.title}, ${this.bestSinceSpan}`;
@@ -3088,6 +3107,15 @@ export default {
         position: relative; /* above the meter */
         text-shadow: 0 0 3px #000, 0 0 6px #000, 0 0 12px #000;
       }
+      /* The cycle's last step: the number steps aside and the glyph is the
+         whole tile, at full strength. */
+      &.fact-score--glyph :deep(.score-fingerprint) { opacity: 1; }
+      &.fact-score--glyph .rating-with-rank::before { display: none; }
+      :deep(.score-fingerprint) { transition: opacity 0.15s ease; }
+      @media (prefers-reduced-motion: reduce) {
+        :deep(.score-fingerprint) { transition: none; }
+      }
+
       .rating-with-rank::before {
         background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.38) 45%, rgba(0, 0, 0, 0) 70%);
         content: "";

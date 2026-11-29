@@ -9,8 +9,7 @@
 
 <script>
 import FingerprintMeter from './FingerprintMeter.vue';
-import { fingerprintOf, latestRating, libraryNorms, isImportedRating } from '../assets/javascript/ratingFingerprint.js';
-import { withoutShorts, includeShortsSetting } from '../assets/javascript/shorts.js';
+import { entryFingerprint } from '../assets/javascript/entryFingerprint.js';
 
 export default {
   name: 'ScoreFingerprint',
@@ -20,12 +19,7 @@ export default {
   },
   computed: {
     print () {
-      const rating = latestRating(this.entry);
-      const weights = this.$store.state.weights;
-      // A Letterboxd import scores every criterion alike: it has no shape.
-      if (!rating || !weights || isImportedRating(rating)) return null;
-      const library = withoutShorts(this.$store.getters.allMediaAsArray, includeShortsSetting(this.$store.state));
-      return fingerprintOf(rating, libraryNorms(library), (key) => weights.find((w) => w.name === key)?.weight ?? 0);
+      return entryFingerprint(this.entry, this.$store);
     }
   }
 };

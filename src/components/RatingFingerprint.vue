@@ -1,25 +1,12 @@
 <template>
-  <!-- A rating's fingerprint (Matt, 2026-11-29): how one viewing departs from
-       how you usually rate, criterion by criterion. It sits right under the
-       score strip ("put it on the movie detail page somewhere near the score
-       ... that layout's pretty full right now ... be careful"): closed it is
-       ONE slim row, a small meter and a few words, and everything else opens
-       in place on a tap. It needs only the library entry; the norms and
-       every other film's print come from the store, once per library. -->
-  <div v-if="print" class="rating-fingerprint" :class="{ 'rating-fingerprint--open': open }">
-    <button
-      type="button"
-      class="fp-row-button"
-      :aria-expanded="open"
-      :aria-label="`Fingerprint: ${sentence} ${open ? 'Hide the breakdown.' : 'Show the breakdown.'}`"
-      @click="open = !open"
-    >
-      <FingerprintMeter class="fp-mini" :print="latestPrint" />
-      <span class="fp-brief">{{ brief }}</span>
-      <i class="bi bi-chevron-down fp-chevron" aria-hidden="true"></i>
-    </button>
-
-    <div v-if="open" class="fp-panel">
+  <!-- The fingerprint in full (Matt, 2026-11-29): how one viewing departs from
+       how you usually rate. The glyph itself lives behind the score
+       (ScoreFingerprint); this is the detail, the body of the folded
+       Fingerprint row near the foot of the movie page ("more detail about
+       the glyph further down in a pane somewhere ... and I like the idea of
+       like closest glyphs"). It needs only the library entry. -->
+  <div v-if="print" class="rating-fingerprint">
+    <div class="fp-panel">
       <div v-if="viewings.length > 1" class="fp-viewings" role="group" aria-label="Which viewing">
         <button
           v-for="(viewing, i) in viewings"
@@ -66,6 +53,7 @@
               loading="lazy"
             >
             <span v-else class="fp-match-poster fp-match-blank"></span>
+            <FingerprintMeter class="fp-match-print" :print="match.print" />
             <span class="fp-match-title">{{ match.entry.movie.title }}</span>
           </button>
         </div>
@@ -80,7 +68,6 @@ import {
   fingerprintOf,
   fingerprintRows,
   fingerprintSentence,
-  fingerprintBrief,
   libraryFingerprints,
   closestFingerprints,
   latestRating
@@ -98,8 +85,7 @@ export default {
   },
   data () {
     return {
-      selected: null, // index into `viewings`; null = the latest
-      open: false
+      selected: null // index into `viewings`; null = the latest
     };
   },
   computed: {
@@ -140,16 +126,6 @@ export default {
       if (!this.shownRating || !this.weights) return null;
       return fingerprintOf(this.shownRating, this.norms, (key) => this.weightOf(key));
     },
-    // The closed row always shows the LATEST viewing, whichever one the open
-    // panel is switched to: it is the film's score that sits above it.
-    latestPrint () {
-      const latest = latestRating(this.entry);
-      if (!latest || !this.weights) return this.print;
-      return fingerprintOf(latest, this.norms, (key) => this.weightOf(key));
-    },
-    brief () {
-      return fingerprintBrief(this.latestPrint);
-    },
     rows () {
       return fingerprintRows(this.print);
     },
@@ -165,7 +141,6 @@ export default {
     // A new film on the same page instance starts on its latest viewing.
     'entry.movie.id' () {
       this.selected = null;
-      this.open = false;
     }
   },
   methods: {
@@ -186,59 +161,9 @@ export default {
 <style lang="scss" scoped>
 @import '@/assets/scss/detail-scale';
 
-/* The score strip's tile look, so it reads as that strip's fourth fact. */
-.rating-fingerprint {
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 6px;
-  color: #fff;
-  margin: 0 0 8px;
-  overflow: hidden;
-}
+.rating-fingerprint { color: #fff; }
 
-.fp-row-button {
-  align-items: center;
-  background: none;
-  border: 0;
-  color: #fff;
-  display: flex;
-  gap: 10px;
-  min-height: 44px; /* touch target */
-  padding: 6px 10px;
-  text-align: left;
-  width: 100%;
-
-  &:active { background: rgba(255, 255, 255, 0.08); }
-}
-
-.fp-mini {
-  flex: none;
-  width: 52px;
-}
-
-.fp-brief {
-  flex: 1;
-  font-size: ds(0.8rem);
-  line-height: 1.25;
-  min-width: 0;
-}
-
-.fp-chevron {
-  color: #ccc;
-  flex: none;
-  font-size: ds(0.8rem);
-  transition: transform 0.15s ease;
-}
-
-.rating-fingerprint--open .fp-chevron { transform: rotate(180deg); }
-
-@media (prefers-reduced-motion: reduce) {
-  .fp-chevron { transition: none; }
-}
-
-.fp-panel {
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 0.6rem;
-}
+.fp-panel { padding: 0.2rem 0 0; }
 
 .fp-closest-title {
   color: #6fb8ff;
@@ -370,6 +295,8 @@ export default {
   object-fit: cover;
   width: 100%;
 }
+
+.fp-match-print { opacity: 0.9; }
 
 .fp-match-blank { background: rgba(255, 255, 255, 0.08); }
 
