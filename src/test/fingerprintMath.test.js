@@ -214,3 +214,21 @@ describe('closest fingerprints', () => {
     expect(libraryFingerprints(library, norms, WEIGHTS)).toBe(libraryFingerprints(library, norms, WEIGHTS));
   });
 });
+
+// Found 2026-11-29 on the real library: 95 films carry a tiebreak tweak of more
+// than a point on Overall (as far as -7), and the print read it as the rating.
+describe('the tiebreak tweak stays out of the print', () => {
+  it('reads Overall as given, whatever the tweak', () => {
+    const entries = [rating({ overall: 5 }), rating({ overall: 7 }), rating({ overall: 9 })].map((r) => ({ ratings: [r] }));
+    const norms = criterionNorms(entries);
+    const plain = fingerprintOf(rating({ overall: 9 }), norms, weightOf).find((r) => r.key === 'overall');
+    const tweaked = fingerprintOf(rating({ overall: 9, tweakValue: -6.9 }), norms, weightOf).find((r) => r.key === 'overall');
+    expect(tweaked.value).toBe(9);
+    expect(tweaked.z).toBeCloseTo(plain.z, 6);
+    expect(tweaked.z).toBeGreaterThan(0);
+  });
+  it('keeps tweaks out of your usual Overall too', () => {
+    const entries = [rating({ overall: 8, tweakValue: -7 }), rating({ overall: 8 })].map((r) => ({ ratings: [r] }));
+    expect(criterionNorms(entries).overall.mean).toBe(8);
+  });
+});

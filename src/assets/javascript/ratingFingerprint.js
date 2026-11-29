@@ -57,8 +57,12 @@ export const latestRating = (entry) => {
   return latest || null;
 };
 
+// Overall is read WITHOUT the tiebreak tweak. The tweak rides on Overall in the
+// score to order near-ties, and after years of re-ranking it reaches -7 on some
+// films (The Silence of the Lambs: Overall 9, tweak -6.9), which drew a film
+// rated 9 as far below your usual Overall. The print is about what you gave.
 const valueOf = (rating, key) => {
-  const value = criterionValue(rating, key);
+  const value = key === 'overall' ? parseFloat(rating.overall) : criterionValue(rating, key);
   return Number.isFinite(value) ? value : null;
 };
 
