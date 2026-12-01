@@ -1,5 +1,8 @@
 <template>
   <div class="cinema-roll">
+    <!-- The thin line pinned at the top of the installed app that keeps the
+         top edge from going fuzzy; see .top-strip in the styles below. -->
+    <div class="top-strip" @click.stop="scrollToTop"></div>
     <!-- Invisible scroll-to-top trigger area -->
     <div class="scroll-to-top-trigger" @click.stop="scrollToTop"></div>
     <AppHeader/>
@@ -443,6 +446,46 @@ export default {
      anything without a notch. safeTop.test.js holds the screens to it. */
   :root {
     --safe-top: env(safe-area-inset-top, 0px);
+  }
+
+  /* The fuzzy top edge (2026-12-01). iOS 26+ blurs whatever scrolls up under
+     the status bar of an installed web app. If a real element is pinned
+     across the top of the page, iOS instead paints the status bar solid in
+     that element's colour and cuts the page off cleanly below it.
+     Measured in the simulator, not guessed (~/code/sticky-lab, edge.html and
+     EdgeTests; iOS 26.5), after three guesses on Matt's phone went wrong:
+       - it must be a real element: a ::before does nothing;
+       - opaque, full width, at least 6px tall (4px does nothing; nearly
+         transparent ones work at some heights and not others);
+       - nothing may lie over it, not even something invisible: the tap-to-top
+         area did, which is why the first try here failed;
+       - env(safe-area-inset-top) is 0 in the installed app (the page starts
+         below the status bar), so "as tall as the inset" is no strip at all.
+     8px in the page's own colour: the status bar looks as it always did, and
+     the banner gives up 8px, not 30 (Matt: "your black bar is just covering
+     the top bit of the banner image. No good"). */
+  .top-strip {
+    display: none;
+  }
+
+  @media (display-mode: standalone) {
+    .top-strip {
+      background-color: #212529;
+      display: block;
+      height: 8px;
+      left: 0;
+      position: fixed;
+      right: 0;
+      top: 0;
+      /* Over the page and its back links, under the bug button (990) and
+         every pop-up (1000+). */
+      z-index: 980;
+    }
+
+    /* The invisible tap-to-top area starts below the strip, never over it. */
+    .scroll-to-top-trigger {
+      top: 8px !important;
+    }
   }
 
   body {
