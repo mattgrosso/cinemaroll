@@ -466,13 +466,6 @@ export default {
   }
 
   @media (display-mode: standalone) {
-    :root {
-      --safe-top: calc(env(safe-area-inset-top, 0px) + 30px);
-      /* For the few things pinned at a bare `top: 0` (the awards nominees
-         bar): the 30px on its own. */
-      --top-strip-extra: 30px;
-    }
-
     /* 1.146.2 left the invisible scroll-to-top tap area lying over the strip
        and iOS ignored the strip: content showed, fuzzy, above it (Matt: "That
        looks terrible"). The same happened on Meal Hat when the strip could not
@@ -486,7 +479,12 @@ export default {
       background-color: #000;
       cursor: pointer;
       display: block;
-      height: var(--safe-top);
+      /* Only as tall as the status bar: the part of the banner behind the
+         clock. 1.146.3 ran it 30px further down, over the visible banner
+         (Matt: "just covering the top bit of the banner image. No good"). A
+         status-bar-only strip failed on Meal Hat, but that one was a
+         ::before that could not be hit; a real one this size is untested. */
+      height: env(safe-area-inset-top, 0px);
       left: 0;
       position: fixed;
       right: 0;
