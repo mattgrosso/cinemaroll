@@ -2,7 +2,7 @@
   <div class="cinema-roll">
     <!-- The black strip pinned at the top of the installed app; see
          .top-strip in the styles below. -->
-    <div class="top-strip"></div>
+    <div class="top-strip" @click.stop="scrollToTop"></div>
     <!-- Invisible scroll-to-top trigger area -->
     <div class="scroll-to-top-trigger" @click.stop="scrollToTop"></div>
     <AppHeader/>
@@ -473,8 +473,18 @@ export default {
       --top-strip-extra: 30px;
     }
 
+    /* 1.146.2 left the invisible scroll-to-top tap area lying over the strip
+       and iOS ignored the strip: content showed, fuzzy, above it (Matt: "That
+       looks terrible"). The same happened on Meal Hat when the strip could not
+       be hit. So in the installed app the strip IS the tap-to-top area and the
+       invisible one is off: nothing may lie over the strip. */
+    .scroll-to-top-trigger {
+      display: none !important;
+    }
+
     .top-strip {
       background-color: #000;
+      cursor: pointer;
       display: block;
       height: var(--safe-top);
       left: 0;
