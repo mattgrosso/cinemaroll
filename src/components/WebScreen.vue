@@ -905,7 +905,8 @@ export default {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  height: 100dvh;
+  /* Less the line pinned at the top of the installed app (App.vue). */
+  height: calc(100dvh - var(--top-strip, 0px));
   padding: 0;
 
   .web-head {

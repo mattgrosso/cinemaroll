@@ -468,11 +468,26 @@ export default {
     display: none;
   }
 
+  /* The strip's height. The whole page starts this far down, so the strip
+     covers nothing (Matt, 2026-12-01: "instead of the new bar covering it,
+     it just moves it down"). 0 outside the installed app. */
+  :root {
+    --top-strip: 0px;
+  }
+
   @media (display-mode: standalone) {
+    :root {
+      --top-strip: 8px;
+    }
+
+    .cinema-roll {
+      padding-top: var(--top-strip);
+    }
+
     .top-strip {
       background-color: #212529;
       display: block;
-      height: 8px;
+      height: var(--top-strip);
       left: 0;
       position: fixed;
       right: 0;
@@ -484,7 +499,7 @@ export default {
 
     /* The invisible tap-to-top area starts below the strip, never over it. */
     .scroll-to-top-trigger {
-      top: 8px !important;
+      top: var(--top-strip) !important;
     }
   }
 
