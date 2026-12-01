@@ -3032,7 +3032,8 @@ export default {
         margin: 0 -1rem;
         padding: 12px 1rem 8px;
         position: sticky;
-        top: 0;
+        /* 30px lower in the installed app, clear of App.vue's .top-strip. */
+        top: var(--top-strip-extra, 0px);
         z-index: 10;
 
         /* Was `.category-header h5`, styling a wrapper that no longer exists

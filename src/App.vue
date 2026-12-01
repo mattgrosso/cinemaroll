@@ -1,5 +1,8 @@
 <template>
   <div class="cinema-roll">
+    <!-- The black strip pinned at the top of the installed app; see
+         .top-strip in the styles below. -->
+    <div class="top-strip"></div>
     <!-- Invisible scroll-to-top trigger area -->
     <div class="scroll-to-top-trigger" @click.stop="scrollToTop"></div>
     <AppHeader/>
@@ -443,6 +446,45 @@ export default {
      anything without a notch. safeTop.test.js holds the screens to it. */
   :root {
     --safe-top: env(safe-area-inset-top, 0px);
+  }
+
+  /* The fuzzy top edge (2026-12-01). iOS 26+ fades whatever passes under the
+     top edge of an installed web app, and the fade reaches about 30px below
+     the status bar. A solid element pinned there cures it: iOS takes the
+     edge's colour from it and the page scrolls under it instead (proved on
+     Next Seat Over, Movie Hat and Meal Hat; Matt: "No fuzzies").
+     Here the strip is black and lies OVER the top of the banner, so no screen
+     loses height (Matt: "I don't want to lose height"). Everything pinned to
+     the top already hangs off --safe-top, so widening --safe-top by the same
+     30px moves the back links and the bug button out from under the strip.
+     Two things that did NOT work on Meal Hat, so don't simplify to them: a
+     strip only as tall as the status bar, and a ::before or anything with
+     pointer-events: none (iOS ignores those). Installed app only: in a
+     browser tab there is no fade. */
+  .top-strip {
+    display: none;
+  }
+
+  @media (display-mode: standalone) {
+    :root {
+      --safe-top: calc(env(safe-area-inset-top, 0px) + 30px);
+      /* For the few things pinned at a bare `top: 0` (the awards nominees
+         bar): the 30px on its own. */
+      --top-strip-extra: 30px;
+    }
+
+    .top-strip {
+      background-color: #000;
+      display: block;
+      height: var(--safe-top);
+      left: 0;
+      position: fixed;
+      right: 0;
+      top: 0;
+      /* Over the page and its back links, under the bug button (990) and
+         every pop-up (1000+). */
+      z-index: 980;
+    }
   }
 
   body {
