@@ -501,6 +501,12 @@ export default {
     .scroll-to-top-trigger {
       top: var(--top-strip) !important;
     }
+
+    /* The bug button sat flush against the line (Matt, 2026-12-01: "it needs
+       to come down just a few pixels (like 5 pxs)"). */
+    .bug-report-trigger {
+      top: calc(0.5rem + var(--safe-top, 0px) + 5px) !important;
+    }
   }
 
   body {
