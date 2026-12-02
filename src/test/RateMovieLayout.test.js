@@ -263,3 +263,21 @@ describe('RateMovie tags', () => {
     expect(w.vm.selectedViewingTags).toEqual([])
   })
 })
+
+// Bug report 2026-12-02: on a re-rating the pinned neighbours strip came loose
+// and drifted up the screen. iOS's phantom keyboard hangs sticky things from a
+// shrunken visible view; screenPin slides back only what carries
+// data-pin-bottom, and the strip didn't. Unpinned, it scrolls with the page,
+// so it must NOT carry the marker or screenPin would push it off its place.
+describe('RateMovie neighbours strip and screenPin', () => {
+  it('is marked for screenPin while pinned, and not once unpinned', async () => {
+    const w = mountWith(film, [entry(1, 'Nine', 9), entry(2, 'Three', 3)])
+    const strip = () => w.find('.neighbors')
+    expect(strip().attributes()).toHaveProperty('data-pin-bottom')
+    await w.find('.hide-neighbors').trigger('click')
+    expect(strip().classes()).toContain('unstuck')
+    expect(strip().attributes()).not.toHaveProperty('data-pin-bottom')
+    await w.find('.hide-neighbors').trigger('click')
+    expect(strip().attributes()).toHaveProperty('data-pin-bottom')
+  })
+})

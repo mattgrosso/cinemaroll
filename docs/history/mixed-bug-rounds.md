@@ -951,3 +951,16 @@ suggestions are TMDB's `/movie/popular`, which mixes in upcoming films.
 next page (up to five) when a page has nothing left. Known gap: TMDB's primary
 release date, so a film out abroad but not yet in the US can still appear.
 `releasedSuggestions.test.js`.
+
+## The Rate screen's neighbours strip drifted up the page (2026-12-02)
+
+Matt, re-rating Moonrise Kingdom on his iPhone (installed): the pinned strip at the
+bottom of the Rate screen "broke free of its bottom mooring and started drifting up and
+down … a problem we've been having a lot recently". The report's screenPin scene: the
+phantom keyboard up seven times that session (visible view 511 of 812, band ~300), cured
+each time by "regrow". screenPin was already sliding the bug button back, but only
+things marked as pinned, and the strip (`position: sticky; bottom: 0`) never was. It
+now carries `data-pin-bottom` while its pin is on, and drops it when unpinned (it then
+scrolls with the page and a slide would misplace it). screenPin itself unchanged.
+`RateMovieLayout.test.js` guards the marker; it fails without the fix. Rule added to
+`.claude/rules/vue-ui.md`.

@@ -271,8 +271,18 @@
       </DetailSection>
 
       <!-- Three above, this film, three below, by rating. Last, so the sticky
-           strip has the whole form to ride along over. -->
-      <div v-if="movieToRate" ref="neighbors" class="neighbors" :class="{ unstuck: !neighborsPinned }">
+           strip has the whole form to ride along over.
+           data-pin-bottom (2026-12-02): while pinned, screenPin slides it back
+           down when iOS's phantom keyboard hangs it from a shrunken view (it
+           drifted up the screen on a re-rating). Off when unpinned: then it
+           scrolls with the page and must not be moved. -->
+      <div
+        v-if="movieToRate"
+        ref="neighbors"
+        class="neighbors"
+        :class="{ unstuck: !neighborsPinned }"
+        :data-pin-bottom="neighborsPinned ? '' : null"
+      >
         <!-- Cover Flow (2026-10-02): the film being rated faces you in the
              middle, and its neighbours turn closer to edge-on the further out
              they sit. Every poster is positioned from the centre, so the film

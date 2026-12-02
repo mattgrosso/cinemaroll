@@ -293,6 +293,15 @@ joins `screenTopGap.test.js`. Games keep their own padding (their banner differs
   Every pop-up must sit ABOVE 990 — the Wikipedia pop-up (`InsetBrowserModal`) was still at
   z-index 5 and its X hid under the button (report, 2026-11-27); now 1000, teleported to
   body. A new overlay with a top-right close needs the same; `InsetBrowserModal.test.js`.
+- **Anything fixed or sticky to the bottom of the SCREEN carries `data-pin-bottom`.**
+  iOS's phantom keyboard (visible view ~511 of 812, no keyboard up) hangs such things
+  from the shrunken view, so they drift up mid-screen. `src/utils/screenPin.js` (house
+  module, unchanged per app) slides back only `.bug-trigger` and `[data-pin-bottom]`.
+  The Rate screen's neighbours strip lacked it and drifted on a re-rating (2026-12-02).
+  A thing that can be unpinned (that strip's pin button) carries the marker ONLY while
+  pinned; bind it as `:data-pin-bottom="pinned ? '' : null"`. Things pinned inside a
+  scrolling panel (`position: absolute` sheets) don't need it. Short-lived toasts were
+  left without it.
 
 ## Mid-drag state and animation
 
