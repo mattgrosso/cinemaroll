@@ -44,6 +44,7 @@ import debounce from 'lodash/debounce';
 import RatingChangeRibbon from './RatingChangeRibbon.vue';
 import PickMedia from './PickMedia.vue';
 import { makePlaceholderId } from '../utils/placeholderId.js';
+import { ratableSuggestions } from '../assets/javascript/releasedSuggestions.js';
 
 export default {
   components: {
@@ -110,21 +111,24 @@ export default {
   },
   methods: {
     async fetchSuggestions () {
-      // Fetch popular movies from TMDB
+      // Popular movies from TMDB, minus films already rated and films not
+      // out yet (releasedSuggestions.js; TMDB's popular list includes
+      // upcoming films). A page with nothing left moves on to the next one,
+      // a few pages at most.
       try {
-        const resp = await axios.get(`https://api.themoviedb.org/3/movie/popular?api_key=${process.env.VUE_APP_TMDB_API_KEY}&language=en-US&page=${this.suggestionsPage}`);
-        if (resp.data && resp.data.results && resp.data.results.length) {
-          // Get IDs of already rated movies
-          const ratedIds = this.$store.getters.allMoviesAsArray.map(m => m.movie.id);
-          // Filter out already rated
-          const filtered = resp.data.results.filter(movie => !ratedIds.includes(movie.id));
-          // Shuffle the filtered array
+        const ratedIds = this.$store.getters.allMoviesAsArray.map(m => m.movie.id);
+        for (let tries = 0; tries < 5; tries++) {
+          const resp = await axios.get(`https://api.themoviedb.org/3/movie/popular?api_key=${process.env.VUE_APP_TMDB_API_KEY}&language=en-US&page=${this.suggestionsPage}`);
+          if (!resp.data || !resp.data.results || !resp.data.results.length) break;
+          this.suggestionsPage = this.suggestionsPage >= resp.data.total_pages ? 1 : this.suggestionsPage + 1;
+          const filtered = ratableSuggestions(resp.data.results, ratedIds);
+          if (!filtered.length) continue;
           for (let i = filtered.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [filtered[i], filtered[j]] = [filtered[j], filtered[i]];
           }
           this.suggestions = filtered.slice(0, 3);
-          this.suggestionsPage = this.suggestionsPage >= resp.data.total_pages ? 1 : this.suggestionsPage + 1;
+          break;
         }
       } catch {
         this.suggestions = [];

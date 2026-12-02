@@ -941,3 +941,13 @@ gain a "Review" toggle, styled like "Show your review(s)", and a friend who revi
 film without rating it in their app now gets a line too. Limit: Letterboxd's feed holds
 only the last ~50 diary entries, so older reviews of a typed-in friend never arrive —
 the member's review pages are behind Cloudflare's challenge, and no headless browser.
+
+## Rate suggestions offered unreleased films (2026-12-02)
+
+Natalie: "Suggest more movies to rate" offered Avengers: Doomsday, not out yet. The
+suggestions are TMDB's `/movie/popular`, which mixes in upcoming films.
+`releasedSuggestions.js` keeps only films with a release date of today or earlier
+(local day) and drops undated ones; `NewRatingSearch.fetchSuggestions` moves on to the
+next page (up to five) when a page has nothing left. Known gap: TMDB's primary
+release date, so a film out abroad but not yet in the US can still appear.
+`releasedSuggestions.test.js`.
