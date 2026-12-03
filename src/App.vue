@@ -507,6 +507,14 @@ export default {
     .bug-report-trigger {
       top: calc(0.5rem + var(--safe-top, 0px) + 5px) !important;
     }
+
+    /* The top-left back link (BackLink: Insights, games, ...) is placed from
+       the very top of the page, so the line sat over its top edge (Matt,
+       2026-12-03: "move it down a little bit just like we did with the bug
+       button"). Clear the line, then the same 5px. */
+    .back-link {
+      top: calc(6px + var(--safe-top, 0px) + var(--top-strip) + 5px) !important;
+    }
   }
 
   body {

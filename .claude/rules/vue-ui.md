@@ -331,3 +331,6 @@ and iOS now blurs that band. Anything pinned to the very top of a screen (back
 buttons on the headerless movie and Rate pages, BackLink over the header banner,
 the Web screen's head) adds `var(--safe-top, 0px)` (defined in App.vue; 0 in
 Safari). Backdrops may still fill in behind the island. `safeTop.test.js` lists them.
+In the installed app the 8px top line (`--top-strip`, App.vue) also lies over the
+page top: BackLink and the bug button get the line's height + 5px in App.vue's
+standalone block (2026-12-03). A new top-pinned thing measured from the page top does too.

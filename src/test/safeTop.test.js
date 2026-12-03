@@ -44,3 +44,16 @@ describe('things pinned to the top clear the status bar', () => {
     expect(line).toMatch(/var\(--safe-top, 0px\)/);
   });
 });
+
+// Bug report 2026-12-03 (installed app): the top-left back link sat touching
+// the thin line pinned across the top (App.vue's .top-strip). In the installed
+// app it clears the line, then 5px more, as the bug button does.
+describe('the back link clears the top line in the installed app', () => {
+  it('App.vue moves .back-link below --top-strip in standalone mode', () => {
+    const app = read('../App.vue');
+    const standalone = app.slice(app.indexOf('@media (display-mode: standalone)'));
+    const body = ruleBody(standalone, '.back-link');
+    expect(body).not.toBeNull();
+    expect(body).toMatch(/top:\s*calc\(6px \+ var\(--safe-top, 0px\) \+ var\(--top-strip\) \+ 5px\)\s*!important/);
+  });
+});
