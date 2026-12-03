@@ -67,6 +67,22 @@ describe('the locations lookup after a rating', () => {
     })
   })
 
+  // Sentry, 2026-12-03: Wikidata's gateway answered 502 after a rating.
+  it.each([502, 504])('retries once, then only warns, when Wikidata\'s gateway answers %i', async (status) => {
+    locations.fetchLocationsForIds.mockRejectedValue(Object.assign(new Error(`Wikidata query failed: ${status}`), { status }))
+    await storeLocationsForRating(dbEntry(), { retryDelayMs: 0 })
+    expect(locations.fetchLocationsForIds).toHaveBeenCalledTimes(2)
+    expect(error).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('still reports a 500 with its status', async () => {
+    locations.fetchLocationsForIds.mockRejectedValue(Object.assign(new Error('Wikidata query failed: 500'), { status: 500 }))
+    await storeLocationsForRating(dbEntry(), { retryDelayMs: 0 })
+    expect(locations.fetchLocationsForIds).toHaveBeenCalledTimes(1)
+    expect(error).toHaveBeenCalledTimes(1)
+  })
+
   it('still reports Wikidata answering with an error', async () => {
     locations.fetchLocationsForIds.mockRejectedValue(new Error('Wikidata query failed: 500'))
     await storeLocationsForRating(dbEntry())

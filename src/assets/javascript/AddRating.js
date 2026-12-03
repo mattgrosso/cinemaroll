@@ -214,9 +214,12 @@ const CARRIED_OVER_MOVIE_FIELDS = ['locations', 'periods'];
 // never delay or fail an actual rating. Anything missed here is picked up by
 // the backfill, since a movie only counts as "checked" once `locations` is
 // actually written.
-// Wikidata's public endpoint rate-limits (429) and sheds load (503). Neither
-// is our bug, so it gets one quiet retry and then a warning, not a Sentry error.
-const isWikidataBusy = (error) => error?.status === 429 || error?.status === 503;
+// Wikidata's public endpoint rate-limits (429) and sheds load (503), and its
+// gateway answers 502/504 when the query service behind it is overloaded
+// (Sentry, 2026-12-03: a 502 after a rating). None of these is our bug, so
+// each gets one quiet retry and then a warning, not a Sentry error.
+const WIKIDATA_BUSY_STATUSES = new Set([429, 502, 503, 504]);
+const isWikidataBusy = (error) => WIKIDATA_BUSY_STATUSES.has(error?.status);
 const WIKIDATA_RETRY_MS = 5000;
 
 const lookUp = async (fetchFn, tmdbId, retryDelayMs) => {

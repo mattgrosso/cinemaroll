@@ -162,7 +162,9 @@ queued); a refusal stays an error, and `flushPendingWrites` errors once when a
 queued write reaches `QUEUED_WRITE_REPORT_AFTER` (5) failures (Sentry, 2026-10-09).
 The same split applies to any optional lookup with a fallback (the
 post-rating Wikidata locations lookup, keywords): `isStallError` → warn,
-anything else → error. Third-party lookups get their own `AbortSignal.timeout`
+anything else → error. Wikidata busy answers (429, 502, 503, 504: rate limit or an
+overloaded gateway) get one retry after 5s, then warn (`isWikidataBusy` in
+`AddRating.js`; 502 reached Sentry 2026-12-03 because only 429/503 were listed). Third-party lookups get their own `AbortSignal.timeout`
 rather than `fetchWithTimeout`, so a slow outside service doesn't flip the app
 offline (Wikidata: 20s, `LOOKUP_TIMEOUT_MS`).
 **A failed lookup is not a miss (Sentry, 2026-10-27).** The Showtimes poster
