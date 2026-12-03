@@ -67,7 +67,10 @@ export function allViewings (entries, getAllRatingsFn, { includeShorts = false }
         day: dayKey(at),
         score: Number.isFinite(rating?.calculatedTotal) ? rating.calculatedTotal : null,
         runtime: Number.isFinite(movie.runtime) ? movie.runtime : null,
-        releaseYear: releaseYearOf(movie)
+        releaseYear: releaseYearOf(movie),
+        // The rating itself, for Wrapped's cards that read its criteria,
+        // Stickiness and medium (wrapped.js).
+        rating
       });
     });
   });

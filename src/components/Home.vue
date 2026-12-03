@@ -815,7 +815,7 @@
               <SettingsSection title="Newsletter" hint="This week's issue, and turning it on or off" to="/newsletter"/>
               <!-- The occasional keepsakes, beside the newsletter they resemble
                    (moved from the Insights directory, 2026-10-24). -->
-              <SettingsSection title="Year in Review" hint="Your year in films, as a recap" to="/year-in-review"/>
+              <SettingsSection title="Wrapped" hint="Your year in films, card by card" to="/year-in-review"/>
               <SettingsSection title="Library Poster" hint="Your whole library as one printable poster" to="/library-poster"/>
               <!-- Here, not in the header (Matt, 2026-11-14: "I like our
                    headers the way they are"). -->

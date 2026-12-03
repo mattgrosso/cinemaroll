@@ -874,3 +874,23 @@ helpers and the calendar fetch (`fetchArchiveCalendar`) all went; nothing on the
 page asks for `calendar/<year>.json` now. `MovieDetailBoxOffice.test.js` keeps a
 calendar in its mock so the line would show if anything fetched it again. A film
 too new for the archive shows only TMDB's worldwide number, without an opening rank.
+
+## Wrapped (Year in Review, 2026-12-02)
+
+Report: "we have a lot of really fun data … be creative", then "revamp [Year in Review]
+and turn it into a better wrapped". `/year-in-review` (Settings row "Wrapped") opens on
+`WrappedDeck.vue`: full-screen cards, one finding each, tap the left third to go back,
+anywhere else to go on; the last card's "See the full page" closes it onto the old page,
+which keeps a "Play <year> Wrapped" button. It autoplays ONCE per mount, when the year's
+cards first exist (the library lands after mount). `?year=` picks the year. Every fact is
+pure in `wrapped.js` and null when there isn't enough to say something true (that card
+then doesn't show): the year's fingerprint against `libraryNorms` (imports left out),
+the highest Stickiness actually GIVEN (unset is not 1), where stories were set (narrative
+locations only) and when (`movieBuckets`), theater trips (`rating.medium`), box office
+via `movieMoney` (waits for the archive index, never TMDB beside it), hidden gem
+(top quarter of the year, fewest Letterboxd ratings, under 20K), Film Club twin (closest
+mean gap over ≥5 shared films from published `ratings`), your awards' Best Picture for
+films of that year, and a rule-based personality (same year, same words). Viewings now
+carry their raw `rating` (`allViewings`). The deck is z-index 1050 (over the bug button)
+and pads with `--safe-top`. Tests: `wrappedCards.test.js`, `YearInReview.test.js`.
+Offered later: a share image of a card.

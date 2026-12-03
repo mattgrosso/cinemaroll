@@ -6,8 +6,23 @@
 
     <div class="page-header">
       <h2 class="page-title">{{ selectedYear }}</h2>
-      <p class="page-subtitle">Year in Review</p>
+      <p class="page-subtitle">Wrapped</p>
+      <!-- Wrapped (2026-12-02): the year as tap-through cards opens first;
+           this page is everything, and the cards' last one comes back here. -->
+      <button
+        v-if="wrappedCards.length"
+        type="button"
+        class="yir-play"
+        @click="showDeck = true"
+      ><i class="bi bi-play-fill"></i> Play {{ selectedYear }} Wrapped</button>
     </div>
+
+    <WrappedDeck
+      v-if="showDeck && wrappedCards.length"
+      :cards="wrappedCards"
+      :year="selectedYear"
+      @close="showDeck = false"
+    />
 
     <!-- The same year strip the Awards screen and Home use. A <select> hid the
          other years behind a tap; this shows them. -->
@@ -345,6 +360,22 @@
 
 <script>
 import BackLink from './games/BackLink.vue';
+import WrappedDeck from './WrappedDeck.vue';
+import { libraryNorms } from '../assets/javascript/ratingFingerprint.js';
+import { awardNameWithThe } from '../assets/javascript/personalAwards.js';
+import {
+  yearFingerprint,
+  stuckHardest,
+  placesOnScreen,
+  erasOnScreen,
+  theaterTrips,
+  boxOfficeYear,
+  hiddenGem,
+  clubTwin,
+  awardsBestPicture,
+  filmPersonality,
+  wrappedCards
+} from '../assets/javascript/wrapped.js';
 import { getAllRatings } from '../assets/javascript/GetRating.js';
 import {
   allViewings,
@@ -366,15 +397,27 @@ const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
 
 export default {
   name: 'YearInReview',
-  components: { BackLink },
+  components: { BackLink, WrappedDeck },
   data () {
     return {
       selectedYear: new Date().getFullYear(),
       actorDetails: {},
-      monthNames: MONTH_NAMES
+      monthNames: MONTH_NAMES,
+      showDeck: false,
+      autoplayed: false
     };
   },
   watch: {
+    // The cards play once on arrival. The library lands after mount, so this
+    // waits for the first year that has anything in it.
+    'wrappedCards.length': {
+      immediate: true,
+      handler (count) {
+        if (!count || this.autoplayed) return;
+        this.autoplayed = true;
+        this.showDeck = true;
+      }
+    },
     // Driven by the names themselves, not by mounted() or by selectedYear.
     // The library arrives asynchronously, so a fetch fired from mounted()
     // asks for the top actors of an empty list and never retries — which is
@@ -390,9 +433,16 @@ export default {
   },
   mounted () {
     this.$store.dispatch?.('ensureLetterboxdData');
+    // Wrapped's money, club and awards cards; each stays hidden until its data lands.
+    this.$store.dispatch?.('ensureBoxOfficeIndex');
+    this.$store.dispatch?.('ensureClubData', { maxAgeMs: 30 * 60 * 1000 });
+    this.$store.dispatch?.('ensurePersonalAwards');
     // Default to the most recent year that actually has something in it,
     // rather than to a possibly-empty current year.
-    if (this.availableYears.length && !this.availableYears.includes(this.selectedYear)) {
+    const asked = Number(this.$route?.query?.year);
+    if (this.availableYears.includes(asked)) {
+      this.selectedYear = asked;
+    } else if (this.availableYears.length && !this.availableYears.includes(this.selectedYear)) {
       this.selectedYear = this.availableYears[0];
     }
     this.$nextTick(() => {
@@ -546,6 +596,77 @@ export default {
     topActorNames () {
       return this.topActors.slice(0, 6).map((actor) => actor.name);
     },
+    // ---- Wrapped (wrapped.js does the working out) ----
+    wrappedCards () {
+      if (!this.viewings.length) return [];
+      const state = this.$store.state || {};
+      const getters = this.$store.getters || {};
+      const library = getters.allMediaAsArray || [];
+      const best = superlatives(this.viewings).best || null;
+      const discoveries = this.mix.firstTime.length
+        ? { count: this.mix.firstTime.length, share: this.discoveryShare, best: this.bestDiscoveries[0] || null }
+        : null;
+      const theater = theaterTrips(this.viewings);
+      const awards = state.settings?.personalAwards || state.personalAwards || null;
+      const genreLean = this.signature.find((signal) => signal.facet === 'genre');
+      const actor = this.topActors[0]?.count >= 3 ? this.topActors[0] : null;
+      return wrappedCards({
+        year: this.selectedYear,
+        inProgress: this.selectedYear === new Date().getFullYear(),
+        viewings: this.viewings,
+        days: this.calendar.watchedDays,
+        minutes: this.totalMinutes,
+        comparison: this.comparison,
+        ends: this.ends,
+        months: monthlyBests(this.viewings),
+        rhythm: this.rhythm,
+        weekday: this.weekday,
+        signature: this.signature,
+        fingerprint: yearFingerprint(this.viewings, libraryNorms(library)),
+        sticky: stuckHardest(this.viewings),
+        places: placesOnScreen(this.viewings),
+        eras: erasOnScreen(this.viewings),
+        theater,
+        boxOffice: boxOfficeYear(this.viewings, state.boxOfficeIndex),
+        best,
+        discoveries,
+        crowd: this.crowd.ready ? this.crowd : null,
+        gem: hiddenGem(this.viewings, state.letterboxdFilms),
+        actor,
+        director: this.topDirectors[0] || null,
+        twin: clubTwin(this.viewings, getters.filmClubFriends),
+        awards: awardsBestPicture(awards, this.selectedYear, library),
+        awardsName: awards ? awardNameWithThe(state.settings?.personalAwardName) : null,
+        personality: filmPersonality({
+          viewings: this.viewings,
+          year: this.selectedYear,
+          firstTimeCount: this.mix.firstTime.length,
+          theater,
+          longestStreak: this.rhythm?.longest?.length || 0,
+          currentShare: this.spread?.currentShare || 0,
+          topGenre: genreLean?.value || this.topGenre,
+          averageDelta: this.averageDelta
+        })
+      });
+    },
+    topGenre () {
+      const counts = {};
+      this.viewings.forEach((viewing) => {
+        (viewing.movie.genres || []).forEach((genre) => {
+          if (genre?.name) counts[genre.name] = (counts[genre.name] || 0) + 1;
+        });
+      });
+      return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    },
+    averageDelta () {
+      const mean = (list) => {
+        const scored = list.filter((viewing) => viewing.score !== null);
+        return scored.length ? scored.reduce((sum, viewing) => sum + viewing.score, 0) / scored.length : null;
+      };
+      const year = mean(this.viewings);
+      const all = mean(this.everyViewing);
+      return year === null || all === null ? null : year - all;
+    },
     topDirectors () {
       const counts = {};
       this.viewings.forEach((viewing) => {
@@ -660,6 +781,20 @@ export default {
   letter-spacing: 0.02em;
   margin: 0;
 }
+
+.yir-play {
+  background: #ffc107;
+  border: none;
+  border-radius: 999px;
+  color: #1a1a1a;
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin-top: 0.75rem;
+  min-height: 40px;
+  padding: 0.45rem 1.1rem;
+}
+
+.yir-play:active { transform: scale(0.96); }
 
 .page-subtitle {
   color: #d6ccec;

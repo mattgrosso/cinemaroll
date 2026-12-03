@@ -245,7 +245,7 @@ const routes = [
     meta: {
       // Back-link identity: what this screen is called, and where back
       // goes when there is no history to go back to.
-      title: 'Year in Review',
+      title: 'Wrapped',
       parent: '/',
       requiresLogin: true
     },

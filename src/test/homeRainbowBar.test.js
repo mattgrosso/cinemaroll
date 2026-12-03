@@ -35,10 +35,10 @@ describe('the rainbow bar', () => {
     expect(css).not.toMatch(/\.results-actions-button[\s\S]{0,2000}&:nth-child\(1\) \{\s*background-color/);
   });
 
-  it('Year in Review and Library Poster are Settings rows beside the Newsletter', () => {
+  it('Wrapped (Year in Review) and Library Poster are Settings rows beside the Newsletter', () => {
     const text = source();
     const newsletter = text.indexOf('<SettingsSection title="Newsletter"');
-    const year = text.indexOf('<SettingsSection title="Year in Review"');
+    const year = text.indexOf('<SettingsSection title="Wrapped"');
     const poster = text.indexOf('<SettingsSection title="Library Poster"');
     expect(newsletter).toBeGreaterThan(-1);
     expect(year).toBeGreaterThan(newsletter);

@@ -340,3 +340,55 @@ describe('YearInReview', () => {
     })
   })
 })
+
+// Wrapped (report 2026-12-02): the screen opens on tap-through cards, the
+// last of which hands over to the full page.
+describe('YearInReview as Wrapped', () => {
+  beforeEach(() => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ results: [] }) })
+  })
+
+  const library = () => [1, 2, 3, 4, 5, 6].map((id) => entry(id, { year: 2023, month: id, calculatedTotal: 5 + id / 2 }))
+
+  it('plays the cards once the library arrives, intro first', async () => {
+    const wrapper = factory(library())
+    await wrapper.vm.$nextTick()
+    const deck = wrapper.find('.wrapped')
+    expect(deck.exists()).toBe(true)
+    expect(deck.find('.wrapped-big').text()).toBe('2023')
+    expect(deck.find('.wrapped-headline').text()).toBe('6 films on 6 days.')
+  })
+
+  it('a tap on the right goes on, a tap on the left third goes back', async () => {
+    const wrapper = factory(library())
+    await wrapper.vm.$nextTick()
+    const card = () => wrapper.find('.wrapped-card')
+    card().element.getBoundingClientRect = () => ({ left: 0, width: 300 })
+    await card().trigger('click', { clientX: 250 })
+    expect(wrapper.find('.wrapped-kicker').text()).not.toBe('Your year in film')
+    card().element.getBoundingClientRect = () => ({ left: 0, width: 300 })
+    await card().trigger('click', { clientX: 20 })
+    expect(wrapper.find('.wrapped-kicker').text()).toBe('Your year in film')
+  })
+
+  it('the last card opens the full page, and Play brings the cards back', async () => {
+    const wrapper = factory(library())
+    await wrapper.vm.$nextTick()
+    const steps = wrapper.findAll('.wrapped-progress-step').length
+    for (let i = 0; i < steps; i += 1) await wrapper.find('.wrapped-card').trigger('click')
+    const full = wrapper.findAll('.wrapped-button').find((b) => b.text() === 'See the full page')
+    expect(full).toBeTruthy()
+    await full.trigger('click')
+    expect(wrapper.find('.wrapped').exists()).toBe(false)
+    expect(wrapper.find('.yir-section').exists()).toBe(true)
+    await wrapper.find('.yir-play').trigger('click')
+    expect(wrapper.find('.wrapped').exists()).toBe(true)
+  })
+
+  it('the close button leaves the cards for the page', async () => {
+    const wrapper = factory(library())
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.wrapped-close').trigger('click')
+    expect(wrapper.find('.wrapped').exists()).toBe(false)
+  })
+})
