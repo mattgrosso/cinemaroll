@@ -211,8 +211,12 @@ only after their evening copy is written.
   show the six most-voted posters (and filtered by COUNTRY code against a language).
   `posterOptions.js` (`orderPosterOptions`, tested) keeps them all: the reader's
   language (`iso_639_1`) and text-free posters first by votes, then the rest by votes.
-  The grid shows 6, then 18 more per "Show more", w185 images with `loading="lazy"`, and
-  scrolls inside its panel (26rem). Backdrops still take the top six.
+  The grid shows 6, then 18 more each time a 1px marker under it comes within 800px of
+  the screen (IntersectionObserver, re-observed after every page), w185 images with
+  `loading="lazy"`. **It grows with the page, no inner scroll box** (report 2026-12-04: the
+  old "Show more" inside a 26rem box "awkwardly stacked" them). Each tile's 2:3
+  `aspect-ratio` sets its size and the img is absolutely laid over it, so a row has its
+  full height before the picture loads. Backdrops still take the top six.
 
 ## Letterboxd
 

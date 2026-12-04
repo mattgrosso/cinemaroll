@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { shallowMount } from '@vue/test-utils'
+import { shallowMount, flushPromises } from '@vue/test-utils'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import MovieDetail from '@/components/MovieDetail.vue'
@@ -596,40 +596,64 @@ describe('MovieDetail', () => {
       expect(warmImageCacheMock).toHaveBeenCalledWith(['https://image.tmdb.org/t/p/w342/new-poster.jpg'])
     })
 
-    it('the poster picker offers every poster, six first, eighteen more per Show more, small and lazy', async () => {
-      const axios = (await import('axios')).default
-      const posters = Array.from({ length: 30 }, (_, i) => ({
-        file_path: `/p${i}.jpg`, iso_639_1: i === 29 ? 'fr' : 'en', vote_count: 100 - i
-      }))
-      axios.get.mockImplementationOnce(() => Promise.resolve({ data: { posters } }))
-      await wrapper.vm.loadPosterOptions()
-      await wrapper.setData({ showPosterOptions: true })
+    it('the poster picker offers every poster, six first, eighteen more each time the marker under the grid nears the screen', async () => {
+      // Report 2026-12-04: "Show more" crammed them into a small scrolling
+      // box. The grid grows with the page and loads more as you scroll.
+      const observers = []
+      global.IntersectionObserver = class {
+        constructor (cb) { this.cb = cb; this.targets = []; this.live = true; observers.push(this) }
+        observe (el) { this.targets.push(el) }
+        disconnect () { this.live = false }
+        fire () { this.cb(this.targets.map(target => ({ target, isIntersecting: true }))) }
+      }
+      const current = () => observers.filter(o => o.live && o.targets.length).pop()
+      try {
+        const axios = (await import('axios')).default
+        const posters = Array.from({ length: 30 }, (_, i) => ({
+          file_path: `/p${i}.jpg`, iso_639_1: i === 29 ? 'fr' : 'en', vote_count: 100 - i
+        }))
+        axios.get.mockImplementationOnce(() => Promise.resolve({ data: { posters } }))
+        await wrapper.vm.loadPosterOptions()
+        await wrapper.setData({ showPosterOptions: true })
+        await flushPromises()
 
-      expect(wrapper.vm.posterOptions).toHaveLength(30)
-      let imgs = wrapper.findAll('.poster-option img')
-      expect(imgs).toHaveLength(6)
-      expect(imgs[0].attributes('src')).toBe('https://image.tmdb.org/t/p/w185/p0.jpg')
-      expect(imgs[0].attributes('loading')).toBe('lazy')
-      expect(wrapper.find('.poster-options-count').text()).toBe('30 posters')
+        expect(wrapper.vm.posterOptions).toHaveLength(30)
+        let imgs = wrapper.findAll('.poster-option img')
+        expect(imgs).toHaveLength(6)
+        expect(imgs[0].attributes('src')).toBe('https://image.tmdb.org/t/p/w185/p0.jpg')
+        expect(imgs[0].attributes('loading')).toBe('lazy')
+        expect(wrapper.find('.poster-options-count').text()).toBe('30 posters')
+        expect(wrapper.find('.poster-options-more').exists()).toBe(false)
 
-      const more = wrapper.find('.poster-options-more')
-      expect(more.text()).toContain('24 left')
-      await more.trigger('click')
-      expect(wrapper.findAll('.poster-option img')).toHaveLength(24)
-      await wrapper.find('.poster-options-more').trigger('click')
-      imgs = wrapper.findAll('.poster-option img')
-      expect(imgs).toHaveLength(30)
-      expect(imgs[29].attributes('src')).toContain('/p29.jpg')
-      expect(wrapper.find('.poster-options-more').exists()).toBe(false)
+        const sentinel = wrapper.find('.poster-options-sentinel')
+        expect(sentinel.exists()).toBe(true)
+        expect(current().targets[0]).toBe(sentinel.element)
+
+        current().fire()
+        await flushPromises()
+        expect(wrapper.findAll('.poster-option img')).toHaveLength(24)
+
+        current().fire()
+        await flushPromises()
+        imgs = wrapper.findAll('.poster-option img')
+        expect(imgs).toHaveLength(30)
+        expect(imgs[29].attributes('src')).toContain('/p29.jpg')
+        expect(wrapper.find('.poster-options-sentinel').exists()).toBe(false)
+        expect(current()).toBeUndefined()
+      } finally {
+        delete global.IntersectionObserver
+      }
     })
 
-    it('the poster grid scrolls inside its panel and has no hover-only feedback', () => {
+    it('the poster grid grows with the page, tiles hold their shape before the picture loads, no hover-only feedback', () => {
       const src = readFileSync(resolve(__dirname, '../components/MovieDetail.vue'), 'utf8')
       const grid = src.match(/\.poster-options-grid \{[^}]*\}/g).join('\n')
-      expect(grid).toMatch(/overflow-y: auto/)
-      expect(grid).toMatch(/max-height:/)
+      expect(grid).not.toMatch(/overflow-y:/)
+      expect(grid).not.toMatch(/max-height:/)
       const option = src.match(/\.poster-option,\n\.backdrop-option \{[\s\S]*?\n\}/)[0]
       expect(option).not.toMatch(/:hover/)
+      expect(option).toMatch(/img \{[^}]*position: absolute;[^}]*inset: 0;/)
+      expect(src).toMatch(/\.poster-option \{\s*aspect-ratio: 2\/3;/)
     })
 
     it('selectBackdrop persists the choice and warms the offline image cache for it', async () => {

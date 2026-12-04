@@ -766,13 +766,15 @@
                        decoding="async"
                        :alt="`Poster option ${index + 1}`">
                 </div>
-                <button v-if="morePosterOptions > 0"
-                        type="button"
-                        class="btn btn-sm btn-secondary poster-options-more"
-                        @click="showMorePosters">
-                  Show more ({{ morePosterOptions }} left)
-                </button>
               </div>
+              <!-- The grid grows with the page; this marker under the last
+                   row brings the next posters in as it nears the screen
+                   (report 2026-12-04: "Show more" in a small scrolling box
+                   stacked them awkwardly). -->
+              <div v-if="morePosterOptions > 0"
+                   ref="posterSentinel"
+                   class="poster-options-sentinel"
+                   aria-hidden="true"></div>
             </template>
           </div>
 
@@ -931,8 +933,15 @@ export default {
     this.$store.commit('setShowHeader', true);
     window.removeEventListener('pageshow', this.clearBackSpinner);
     document.removeEventListener('visibilitychange', this.clearBackSpinner);
+    this.stopPosterSentinel();
   },
   watch: {
+    shownPosterOptions () {
+      this.$nextTick(this.watchPosterSentinel);
+    },
+    showPosterOptions () {
+      this.$nextTick(this.watchPosterSentinel);
+    },
     'movie.id': {
       immediate: true,
       handler (id) {
@@ -2503,6 +2512,32 @@ export default {
       this.postersShown += POSTER_PAGE_STEP;
     },
 
+    // Re-observed after every page of posters: a fresh observe reports at
+    // once, so a marker still near the screen keeps bringing more in.
+    watchPosterSentinel () {
+      this.stopPosterSentinel();
+      const sentinel = this.$refs.posterSentinel;
+      if (!this.showPosterOptions || !sentinel) return;
+      if (typeof IntersectionObserver === 'undefined') {
+        this.postersShown = this.posterOptions.length;
+        return;
+      }
+      this.posterObserver = new IntersectionObserver((entries) => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          this.stopPosterSentinel();
+          this.showMorePosters();
+        }
+      }, { rootMargin: '0px 0px 800px 0px' });
+      this.posterObserver.observe(sentinel);
+    },
+
+    stopPosterSentinel () {
+      if (this.posterObserver) {
+        this.posterObserver.disconnect();
+        this.posterObserver = null;
+      }
+    },
+
     isSelectedPoster (posterPath) {
       const customPoster = this.result?.customPosterPath;
       return customPoster === posterPath || (!customPoster && posterPath === this.movie?.poster_path);
@@ -3898,12 +3933,13 @@ export default {
     grid-template-columns: repeat(3, 1fr);
     align-content: start;
     min-height: 0;
-    // Every poster TMDB has (232 for Raiders): the grid scrolls inside the
-    // panel rather than growing the page.
-    max-height: 26rem;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    box-shadow: inset 0 -10px 10px -10px rgba(0, 0, 0, 0.6);
+    // Every poster TMDB has (232 for Raiders): the grid grows with the page
+    // and the sentinel below it loads the next ones as you scroll. It used
+    // to scroll inside a 26rem box, where the rows looked stacked.
+  }
+
+  .poster-options-sentinel {
+    height: 1px;
   }
 
   .poster-options-count {
@@ -3911,12 +3947,6 @@ export default {
     font-size: ds(0.78rem);
     text-align: center;
     margin: 0 0 0.4rem;
-  }
-
-  .poster-options-more {
-    grid-column: 1 / -1;
-    min-height: 40px;
-    margin: 0.25rem 0 0.5rem;
   }
 
   .backdrop-options-grid {
@@ -3942,7 +3972,13 @@ export default {
     border-color: #ccc;
   }
 
+  // The tile's aspect-ratio alone sets its size; the picture is laid over
+  // it, so a row is its full height before (or without) the image loading.
+  min-width: 0;
+
   img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
