@@ -380,6 +380,7 @@ import { isImportedViewing, passesAlreadyPast } from "../assets/javascript/stick
 import { importedViewings } from "../assets/javascript/importedQueue.js";
 import { queueImportedRating } from "../utils/rateImported.js";
 import { getRating, getAllRatings } from "../assets/javascript/GetRating.js";
+import { withoutShorts, includeShortsSetting } from "../assets/javascript/shorts.js";
 import { ratingBreakdown } from "../assets/javascript/ratingMath.js";
 import ErrorLogService from "../services/ErrorLogService.js";
 import { postToAi, describeAiFailure } from '../utils/aiRequest.js';
@@ -648,11 +649,10 @@ export default {
       };
     },
     numberOfMoviesAfterRating () {
-      if (this.previousEntry) {
-        return this.$store.getters.allMoviesAsArray.length;
-      } else {
-        return this.$store.getters.allMoviesAsArray.length + 1;
-      }
+      // The ranked library holds this film's old entry on a re-rating
+      // (unless it's a short with shorts off); otherwise the film is extra.
+      const library = this.rankingLibrary;
+      return this.previousEntry && library.includes(this.previousEntry) ? library.length : library.length + 1;
     },
     movieIndex () {
       return this.indexIfSortedIntoArray(this.movieAsRatedOnPage, this.allMoviesRanked);
@@ -741,12 +741,16 @@ export default {
     coverFlowLayout () {
       return coverFlowLayout(this.stageWidth);
     },
+    // Shorts by the setting, like every overall rank (store's rankedLibrary;
+    // report 2026-12-05: "#1,510 of 1,550" counted 40 hidden shorts).
+    rankingLibrary () {
+      return withoutShorts(this.$store.getters.allMoviesAsArray, includeShortsSetting(this.$store.state));
+    },
     allMoviesRanked () {
-      const movies = [...this.$store.getters.allMoviesAsArray];
-      return movies.sort(this.sortByRating);
+      return [...this.rankingLibrary].sort(this.sortByRating);
     },
     moviesRankedFromYear () {
-      const moviesFromYear = this.$store.getters.allMoviesAsArray.filter((movie) => {
+      const moviesFromYear = this.rankingLibrary.filter((movie) => {
         return this.movieYear(movie.movie) === this.movieYear(this.movieToRate);
       })
 

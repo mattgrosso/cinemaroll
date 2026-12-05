@@ -813,6 +813,7 @@ describe('MovieDetail — rank rides only with the precise score', () => {
         allMoviesAsArray: [],
         allMediaAsArray: [makeResult()],
         allMediaSortedByRating: [{ dbKey: 'other' }, makeResult()],
+        overallRankByDbKey: new Map([['other', 1], [makeResult().dbKey, 2]]),
         customLists: []
       },
       commit: vi.fn(),

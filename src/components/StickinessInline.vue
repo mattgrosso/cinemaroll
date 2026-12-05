@@ -103,6 +103,7 @@
 import { getRating } from "../assets/javascript/GetRating.js";
 import { stickinessCandidates } from "../assets/javascript/stickinessCandidates.js";
 import cloneDeep from 'lodash/cloneDeep';
+import { withoutShorts, includeShortsSetting } from '../assets/javascript/shorts.js';
 
 export default {
   name: "StickinessInline",
@@ -165,9 +166,13 @@ export default {
       const count = this.resultsThatNeedStickiness.length;
       return `${count} movie${count === 1 ? '' : 's'} ${count === 1 ? 'is' : 'are'} ready for a stickiness score.`;
     },
+    // Shorts by the setting, like every overall rank (store's rankedLibrary;
+    // report 2026-12-05: ranks counted hidden shorts).
+    rankingLibrary () {
+      return withoutShorts(this.$store.getters.allMoviesAsArray, includeShortsSetting(this.$store.state));
+    },
     allMoviesRanked () {
-      const movies = [...this.$store.getters.allMoviesAsArray];
-      return movies.sort(this.sortByRating);
+      return [...this.rankingLibrary].sort(this.sortByRating);
     },
     resultsThatNeedStickiness () {
       return stickinessCandidates(this.allEntriesWithFlatKeywordsAdded, {
@@ -195,14 +200,16 @@ export default {
     },
     rankWithoutStickiness () {
       if (!this.firstStickinessResult) return null;
-      return this.allMoviesRanked.findIndex((movie) => movie.dbKey === this.firstStickinessResult.dbKey) + 1;
+      const index = this.allMoviesRanked.findIndex((movie) => movie.dbKey === this.firstStickinessResult.dbKey);
+      return index === -1 ? null : index + 1;
     },
     rankWithStickiness () {
       if (!this.stickinessRating || !this.firstStickinessResult) return null;
       const tempResult = cloneDeep(this.firstStickinessResult);
       tempResult.ratings[this.mostRecentRatingIndex].stickiness = parseFloat(this.stickinessRating);
-      const movies = [...this.$store.getters.allMoviesAsArray];
+      const movies = [...this.rankingLibrary];
       const movieIndex = movies.findIndex((movie) => movie.dbKey === this.firstStickinessResult.dbKey);
+      if (movieIndex === -1) return null;
       movies[movieIndex] = tempResult;
       const sortedMovies = movies.sort(this.sortByRating);
       return sortedMovies.findIndex((movie) => movie.dbKey === tempResult.dbKey) + 1;

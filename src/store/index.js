@@ -50,7 +50,7 @@ import { showtimesWaiting, readShowtimesSeenAt, resolveShowtimesSeenAt, SHOWTIME
 import { deviceLabel, mergeLogs, worthLogging, readSwPushLog } from "../assets/javascript/badgeLog.js";
 import { ticketsMark } from "../assets/javascript/showtimesTickets.js";
 import { buildNewsletterProfile, buildPeopleList } from "../assets/javascript/newsletterProfile.js";
-import { includeShortsSetting } from "../assets/javascript/shorts.js";
+import { includeShortsSetting, withoutShorts } from "../assets/javascript/shorts.js";
 const PEOPLE_PUBLISH_EVERY_MS = 6 * 60 * 60 * 1000;
 let peoplePublishedAt = 0;
 // The newsletter profile now carries the reader's last fortnight (its "From
@@ -841,11 +841,19 @@ export default createStore({
         .sort((a, b) => b.score - a.score)
         .map((d) => d.media);
     },
+    // The library as ranked: best first, shorts by the setting. Report
+    // 2026-12-05: Home showed 1,509 films with shorts off, but the worst one
+    // read "1,549th" — the rank counted 40 hidden shorts. Every overall rank
+    // (poster cards, the movie page, Stickiness, the Rate page) reads this.
+    rankedLibrary: (state, getters) => {
+      return withoutShorts(getters.allMediaSortedByRating, includeShortsSetting(state));
+    },
     // dbKey -> 1-based overall rank, so a grid of 120 cards asks a Map
-    // instead of each running findIndex over the whole library.
+    // instead of each running findIndex over the whole library. A short with
+    // shorts off has no rank (absent from the map).
     overallRankByDbKey: (state, getters) => {
       const ranks = new Map();
-      getters.allMediaSortedByRating.forEach((media, index) => ranks.set(media.dbKey, index + 1));
+      getters.rankedLibrary.forEach((media, index) => ranks.set(media.dbKey, index + 1));
       return ranks;
     },
     allMediaRatingsArray: (state, getters) => {

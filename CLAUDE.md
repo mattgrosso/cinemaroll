@@ -191,7 +191,8 @@ every screen that summarises the library — `src/assets/javascript/shorts.js` i
 the cached filter. Deliberate exceptions: Insights' calendar-gaps grid (a short still
 means you watched something that day), and per-film tools (rating, Stickiness, Film Club,
 award lookups). New library-wide stats go through `withoutShorts`. Tiebreaks follow
-the setting too (2026-10-01).
+the setting too (2026-10-01). So does every overall rank (2026-12-05): the store's `rankedLibrary`
+/ `overallRankByDbKey` drop shorts by the setting, so the worst film's rank equals the film count.
 
 **Usage counts (2026-10-14).** `src/utils/usage.js` is the house module (one anonymous
 ping per open, shared across Matt's apps; don't fork it). What Cinema Roll counts beyond

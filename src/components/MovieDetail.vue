@@ -1124,12 +1124,14 @@ export default {
     overallRank () {
       // Optional-chained: test mounts (and early lifecycle) may lack the
       // getter; the badge simply doesn't render then.
-      const ranked = this.$store?.getters?.allMediaSortedByRating || [];
-      const rank = ranked.findIndex((media) => media.dbKey === this.result?.dbKey) + 1;
+      // Shorts by the setting (store's rankedLibrary), so a short with
+      // shorts off has no rank rather than one counting hidden films.
+      const rank = this.$store?.getters?.overallRankByDbKey?.get?.(this.result?.dbKey);
       return rank > 0 ? rank : null;
     },
     ordinalRank () {
       const n = this.overallRank;
+      if (!n) return '';
       const suffix = (n % 10 === 1 && n % 100 !== 11) ? 'st' : (n % 10 === 2 && n % 100 !== 12) ? 'nd' : (n % 10 === 3 && n % 100 !== 13) ? 'rd' : 'th';
       return `${n}${suffix}`;
     },
