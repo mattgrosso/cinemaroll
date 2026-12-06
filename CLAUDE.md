@@ -338,6 +338,12 @@ the hashed categories, so the posters didn't re-tell old boards. A year is held 
 year, midnight Eastern (`awardsReleaseAt`): a Cinema Roll board is told then, as of then (or its later touch);
 a Movie Log board is cached `held` and `releaseAwardYears` tells it once on the first check after (and holds
 any told before the rule).
+**Told as an article** (Matt, 2026-12-06, on Natalie's 1998 Roses: "really ugly … make it into an interesting
+article"): `awardsArticle` (both Cinema Roll and Movie Log boards) opens on a paragraph built from the board (who took
+the top prize over whom, which film won most, how many films won), then the top prize's poster alone and large (TMDB
+w500) with its nominees, then three headings (`awardGroup`: Directing and acting, Writing and craft, And the rest),
+each with a poster row of its own winners (only with two or more posters: Feeds draws a lone one page-wide) and its
+categories. The item carries a `summary` for the card. No model.
 
 ## Stories from the log for Newsprinted (2026-10-28)
 `aws-lambda/logPaper.js` (tests beside it) turns Matt's own log into short

@@ -148,6 +148,90 @@ function boardHtml (categories) {
     return `<p>${head}${nominated}</p>`;
   }).join('');
 }
+// --- an awards story as an article (Matt, 2026-12-06, on Natalie's 1998 Roses:
+// "really ugly … make it into an interesting article"): a paragraph built from the
+// board, Best Picture's poster large with its nominees, then the rest under three
+// headings, each with its own winners' posters. Nothing but the board: no model.
+const plain = (html) => String(html || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const AWARD_GROUPS = [['acting', 'Directing and acting'], ['craft', 'Writing and craft'], ['rest', 'And the rest']];
+/** Which part of the story a category goes in: picture, acting, craft or rest. Pure. */
+function awardGroup (label) {
+  const rank = houseCategoryRank(label);
+  if (rank === -1) return 'picture';
+  if (rank >= 1 && rank <= 5) return 'acting';
+  if (rank >= 6 && rank <= 11) return 'craft';
+  if (rank >= HOUSE_ORDER.length && labelKind(label) === 'person') return 'acting';
+  return 'rest';
+}
+// TMDB serves bigger sizes under the same name; the lone poster is drawn wide.
+const bigPoster = (url) => String(url || '').replace(/^(https:\/\/image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w500/');
+
+/**
+ * The story's body and card summary from a board. `categories` is
+ * [{ label, winners: [html], nominees: [html] }] in the house order, `picks`
+ * [{ label, film, person (escaped), posterUrl }] one a winner. Pure.
+ */
+function awardsArticle ({ categories, picks = [], completed = true }) {
+  const pickOf = (label) => picks.find((p) => p.label === label) || null;
+  const picture = categories.find((c) => awardGroup(c.label) === 'picture' && c.winners.length) || null;
+  const pictureFilm = picture ? (pickOf(picture.label)?.film || plain(picture.winners[0])) : null;
+  const pictureRest = picture ? picture.nominees.filter((n) => !picture.winners.includes(n)) : [];
+
+  // Wins by film, in board order for ties.
+  const wins = new Map();
+  for (const p of picks) {
+    if (!p.film) continue;
+    const w = wins.get(p.film) || [];
+    w.push(p.label);
+    wins.set(p.film, w);
+  }
+  const ranked = [...wins].sort((x, y) => y[1].length - x[1].length);
+  const most = ranked.length ? ranked[0][1].length : 0;
+  const leaders = ranked.filter(([, l]) => l.length === most);
+  const decided = categories.filter((c) => c.winners.length).length;
+
+  const said = [];
+  if (picture) said.push(`${esc(picture.label)} goes to <i>${esc(pictureFilm)}</i>${pictureRest.length ? `, ahead of ${andList(pictureRest)}` : ''}.`);
+  if (most >= 2 && leaders.length === 1) {
+    const [film, labels] = leaders[0];
+    const others = film === pictureFilm ? labels.filter((l) => awardGroup(l) !== 'picture') : labels;
+    said.push(film === pictureFilm
+      ? `It wins the most, ${most} in all, adding ${andList(others.map(esc))}.`
+      : `<i>${esc(film)}</i> wins the most, ${most} in all: ${andList(labels.map(esc))}.`);
+  } else if (most >= 2) {
+    said.push(`${andList(leaders.map(([f]) => `<i>${esc(f)}</i>`))} win the most, ${most} each.`);
+  }
+  if (wins.size > 1 && decided > 1) said.push(`In all, ${wins.size} films take something home across ${decided} categories.`);
+  if (!completed) said.push('The board isn\'t finished yet.');
+
+  const acting = picks.filter((p) => p.person && awardGroup(p.label) === 'acting' && /act(or|ress)/i.test(p.label)).map((p) => plain(p.person));
+  const summaryBits = [];
+  if (pictureFilm) summaryBits.push(most >= 2 && leaders.length === 1 && leaders[0][0] === pictureFilm ? `${pictureFilm} takes ${picture.label} and ${most} awards in all.` : `${pictureFilm} takes ${picture.label}.`);
+  else if (most >= 2 && leaders.length === 1) summaryBits.push(`${leaders[0][0]} wins the most, ${most} in all.`);
+  if (acting.length) summaryBits.push(`${andList([...new Set(acting)])} win${acting.length === 1 ? 's' : ''} for acting.`);
+  if (!summaryBits.length && decided) summaryBits.push(`${wins.size || decided} winners across ${decided} categories.`);
+
+  let html = said.length ? `<p>${said.join(' ')}</p>` : '';
+  if (picture) {
+    const poster = pickOf(picture.label)?.posterUrl;
+    if (poster && /^https:\/\//.test(poster)) html += `<figure><img src="${esc(bigPoster(poster))}" alt="${esc(pictureFilm)}" loading="lazy"><figcaption><b>${esc(picture.label)}</b> · ${picture.winners.join(', ')}</figcaption></figure>`;
+    else html += `<p><b>${esc(picture.label)}</b> · ${picture.winners.join(', ')}</p>`;
+    if (pictureRest.length) html += `<p><small>Also nominated: ${pictureRest.join(', ')}</small></p>`;
+  }
+  const otherPictureCats = categories.filter((c) => awardGroup(c.label) === 'picture' && c !== picture);
+  for (const [group, heading] of AWARD_GROUPS) {
+    const cats = [...(group === 'rest' ? otherPictureCats : []), ...categories.filter((c) => awardGroup(c.label) === group)];
+    if (!cats.length) continue;
+    const labels = new Set(cats.map((c) => c.label));
+    const groupPicks = picks.filter((p) => labels.has(p.label));
+    // A row needs two posters: Feeds draws a lone one the width of the page.
+    const posters = new Set(groupPicks.map((p) => p.posterUrl).filter((u) => u && /^https:\/\//.test(u)));
+    html += `<h3>${heading}</h3>${posters.size >= 2 ? posterGrid(groupPicks) : ''}${boardHtml(cats)}`;
+  }
+  return { html, summary: summaryBits.join(' ') };
+}
+
 const movieUrl = (tmdbId) => (Number.isFinite(Number(tmdbId)) && Number(tmdbId) > 0 ? `https://www.cinemaroll.org/movie/${Number(tmdbId)}` : 'https://www.cinemaroll.org/film-club');
 
 /** A friend's Cinema Roll log entries rated since `since`: one item per viewing. Pure. */
@@ -264,11 +348,13 @@ function awardsItem ({ key, name, year, board, awardsName, now = Date.now() }, t
   }
   if (!categories.length) return null;
   const image = (pictureId != null && posterOf(pictureId)) || picks.map((p) => p.posterUrl).find(Boolean) || undefined;
+  const story = awardsArticle({ categories, picks, completed: Boolean(board.completed) });
   return {
     id: `awards-${key}-${year}-${at}`,
     url: `https://www.cinemaroll.org/awards?year=${encodeURIComponent(year)}`,
     title: `${firstName(name)}'s ${year} ${ceremonyWord(awardsName)}${picture ? `: ${picture} for Best Picture` : ''}${board.completed ? '' : ' (so far)'}`,
-    content_html: posterGrid(picks) + boardHtml(categories),
+    content_html: story.html,
+    ...(story.summary ? { summary: story.summary } : {}),
     image,
     date_published: iso(at)
   };
@@ -405,12 +491,14 @@ function externalAwardItems ({ id, name, years }, since, posterOf = () => null) 
     const categories = y.categories.map((c) => ({ label: c.label, winners: c.winners || [], nominees: c.nominees || [] }));
     const best = categories.find((c) => houseCategoryRank(c.label) === -1 && c.winners.length);
     const picks = (Array.isArray(y.picks) ? y.picks : []).map((p) => ({ ...p, posterUrl: posterOf(p.tmdbId) }));
-    const picture = best ? best.winners[0].replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"') : null;
+    const picture = best ? plain(best.winners[0]) : null;
+    const story = awardsArticle({ categories, picks });
     out.push({
       id: `external-awards-${id}-${slot}-${at}`,
       url: 'https://www.cinemaroll.org/awards',
       title: `${firstName(name)}'s ${y.year} ${ceremonyWord(y.ceremony)}${picture ? `: ${picture} for ${best.label}` : ''}`,
-      content_html: posterGrid(picks) + boardHtml(categories),
+      content_html: story.html,
+      ...(story.summary ? { summary: story.summary } : {}),
       image: picks.map((p) => p.posterUrl).find(Boolean) || undefined,
       date_published: iso(at)
     });
@@ -533,4 +621,4 @@ async function buildClubFeed ({ topKey, db, readExternal, titleOf, now = Date.no
   };
 }
 
-module.exports = { buildClubFeed, logItems, reviewItems, awardsItem, boardMovieIds, externalItems, externalBoards, externalAwardYears, externalAwardItems, releaseAwardYears, awardsReleaseAt, posterGrid, categoryMatchKey, houseCategoryRank, CATEGORIES, WINDOW_DAYS };
+module.exports = { buildClubFeed, logItems, reviewItems, awardsItem, boardMovieIds, externalItems, externalBoards, externalAwardYears, externalAwardItems, releaseAwardYears, awardsReleaseAt, posterGrid, awardsArticle, awardGroup, categoryMatchKey, houseCategoryRank, CATEGORIES, WINDOW_DAYS };

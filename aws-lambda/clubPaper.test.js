@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardsItem, boardMovieIds, buildClubFeed, CATEGORIES, categoryMatchKey, externalAwardItems, externalAwardYears, externalBoards, externalItems, releaseAwardYears, awardsReleaseAt, posterGrid, houseCategoryRank, logItems, reviewItems } from './clubPaper.js';
+import { awardGroup, awardsItem, boardMovieIds, buildClubFeed, CATEGORIES, categoryMatchKey, externalAwardItems, externalAwardYears, externalBoards, externalItems, releaseAwardYears, awardsReleaseAt, posterGrid, houseCategoryRank, logItems, reviewItems } from './clubPaper.js';
 import { PERSONAL_AWARD_CATEGORIES } from '../src/assets/javascript/personalAwardsCategories.js';
 import { categoryMatchKey as appMatchKey, houseCategoryRank as appRank } from '../src/assets/javascript/awardsShare.js';
 
@@ -33,7 +33,10 @@ describe('club paper items', () => {
     const board = { lastUpdated: Date.parse('2026-10-10T00:00:00Z'), completed: false, categories: { bestPicture: { winner: { movieId: 745, type: 'movie' } }, bestActor: { winner: { id: 'Bruce Willis', name: 'Bruce Willis', movieId: 745, type: 'person' } }, bestScore: { noNominees: true } } };
     const item = awardsItem({ key: 'nat', name: 'Natalie', year: '1999', board }, (id) => (id === 745 ? 'The Sixth Sense' : null));
     expect(item.title).toBe("Natalie's 1999 awards: The Sixth Sense for Best Picture (so far)");
-    expect(item.content_html).toBe('<p><b>Best Picture</b> · The Sixth Sense</p><p><b>Best Actor</b> · Bruce Willis <i>(The Sixth Sense)</i></p>');
+    expect(item.content_html).toBe('<p>Best Picture goes to <i>The Sixth Sense</i>. It wins the most, 2 in all, adding Best Actor. The board isn\'t finished yet.</p>' +
+      '<p><b>Best Picture</b> · The Sixth Sense</p>' +
+      '<h3>Directing and acting</h3><p><b>Best Actor</b> · Bruce Willis <i>(The Sixth Sense)</i></p>');
+    expect(item.summary).toBe('The Sixth Sense takes Best Picture and 2 awards in all. Bruce Willis wins for acting.');
     expect(awardsItem({ key: 'n', name: 'N', year: '1', board: { lastUpdated: 1, categories: {} } }, () => null)).toBeNull();
   });
 
@@ -54,10 +57,11 @@ describe('club paper items', () => {
     const item = awardsItem({ key: 'nat', name: 'Natalie Grosso', year: '1999', board, awardsName: 'The Roses' }, (id) => titles[id] || null);
     expect(item.title).toBe("Natalie's 1999 Roses: The Sixth Sense for Best Picture");
     expect(item.content_html).toBe(
-      '<p><b>Best Picture</b> · The Sixth Sense<br><small>Also nominated: Magnolia</small></p>' +
-      '<p><b>Best Actress</b> · Toni Collette <i>(The Sixth Sense)</i><br><small>Also nominated: Hilary Swank <i>(Boys Don&#39;t Cry)</i></small></p>'.replace('&#39;', "'") +
-      '<p><b>Best Screenplay or Writing</b> · Magnolia</p>' +
-      '<p><b>Biggest Scare</b> · The Sixth Sense</p>' +
+      '<p>Best Picture goes to <i>The Sixth Sense</i>, ahead of Magnolia. It wins the most, 3 in all, adding Best Actress and Biggest Scare. In all, 2 films take something home across 4 categories.</p>' +
+      '<p><b>Best Picture</b> · The Sixth Sense</p><p><small>Also nominated: Magnolia</small></p>' +
+      '<h3>Directing and acting</h3><p><b>Best Actress</b> · Toni Collette <i>(The Sixth Sense)</i><br><small>Also nominated: Hilary Swank <i>(Boys Don&#39;t Cry)</i></small></p>'.replace('&#39;', "'") +
+      '<h3>Writing and craft</h3><p><b>Best Screenplay or Writing</b> · Magnolia</p>' +
+      '<h3>And the rest</h3><p><b>Biggest Scare</b> · The Sixth Sense</p>' +
       '<p><b>Best Dog</b><br><small>Nominees: Magnolia</small></p>'
     );
     expect(awardsItem({ key: 'n', name: 'N', year: '1', board: { ...board }, awardsName: 'Oscar' }, () => 'X').title).toBe("N's 1 awards: X for Best Picture");
@@ -93,7 +97,10 @@ describe('club paper items', () => {
     const items = externalAwardItems({ id: 'ext-1', name: 'Brian Goegan', years: first }, T + 50);
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("Brian's 2016 Brians: Arrival for Best Film");
-    expect(items[0].content_html).toBe('<p><b>Best Film</b> · Arrival<br><small>Also nominated: Moonlight</small></p><p><b>Best Actress</b> · Amy Adams <i>(Arrival)</i></p>');
+    expect(items[0].content_html).toBe('<p>Best Film goes to <i>Arrival</i>, ahead of Moonlight. It wins the most, 2 in all, adding Best Actress.</p>' +
+      '<p><b>Best Film</b> · Arrival</p><p><small>Also nominated: Moonlight</small></p>' +
+      '<h3>Directing and acting</h3><p><b>Best Actress</b> · Amy Adams <i>(Arrival)</i></p>');
+    expect(items[0].summary).toBe('Arrival takes Best Film and 2 awards in all. Amy Adams wins for acting.');
 
     // Nothing moved: nothing new. 2015 changes: told, 2016 keeps its old story.
     const same = externalAwardYears(boards, first, T + 200);
@@ -140,7 +147,7 @@ describe('club paper items', () => {
     expect(items).toHaveLength(1);
     expect(items[0].title).toBe("Knox's 2026 Ollies: Project Hail Mary for Best Picture");
     expect(items[0].image).toBe('https://image.tmdb.org/t/p/w342/phm.jpg');
-    expect(items[0].content_html.startsWith('<div><figure><img src="https://image.tmdb.org/t/p/w342/phm.jpg"')).toBe(true);
+    expect(items[0].content_html).toContain('<figure><img src="https://image.tmdb.org/t/p/w500/phm.jpg" alt="Project Hail Mary"');
     // A fresh read after the March tells a held board (its hash unchanged) once, then not again.
     const fresh = externalAwardYears(externalBoards(movies, null), held, mar);
     expect(fresh[slot].at).toBe(mar);
@@ -157,20 +164,28 @@ describe('club paper items', () => {
     const posters = { 745: 'https://image.tmdb.org/t/p/w342/ss.jpg', 2: 'https://image.tmdb.org/t/p/w342/m.jpg', 3: 'https://image.tmdb.org/t/p/w342/b.jpg' };
     const item = awardsItem({ key: 'nat', name: 'Natalie', year: '1999', board }, (id) => titles[id], (id) => posters[id]);
     expect(item.image).toBe(posters[745]);
-    const grid = item.content_html.slice(0, item.content_html.indexOf('</div>') + 6);
-    expect(grid).toBe('<div>' +
-      '<figure><img src="https://image.tmdb.org/t/p/w342/ss.jpg" alt="The Sixth Sense" loading="lazy"><figcaption><b>Best Picture</b><br><b>Best Actor</b><br>Bruce Willis</figcaption></figure>' +
+    // Best Picture's poster alone and large; each group's winners in a row of their own.
+    expect(item.content_html).toContain('<figure><img src="https://image.tmdb.org/t/p/w500/ss.jpg" alt="The Sixth Sense" loading="lazy"><figcaption><b>Best Picture</b> · The Sixth Sense</figcaption></figure>');
+    expect(item.content_html).toContain('<h3>Directing and acting</h3><div>' +
+      '<figure><img src="https://image.tmdb.org/t/p/w342/ss.jpg" alt="The Sixth Sense" loading="lazy"><figcaption><b>Best Actor</b><br>Bruce Willis</figcaption></figure>' +
       '<figure><img src="https://image.tmdb.org/t/p/w342/b.jpg" alt="Boys Don\'t Cry" loading="lazy"><figcaption><b>Best Actress</b><br>Hilary Swank</figcaption></figure>' +
-      '<figure><img src="https://image.tmdb.org/t/p/w342/m.jpg" alt="Magnolia" loading="lazy"><figcaption><b>Best Screenplay or Writing</b></figcaption></figure>' +
       '</div>');
+    // A group with one poster has no row (Feeds would draw it the page's width).
+    expect(item.content_html).toContain('<h3>Writing and craft</h3><p>');
+    expect(item.content_html).not.toContain('m.jpg');
     // Nominees stay names in the text, never posters.
     const nominated = { ...board, categories: { ...board.categories, bestScreenplay: { winner: { movieId: 2 }, nominees: { a: { movieId: 9 } } } } };
     const withNominee = awardsItem({ key: 'nat', name: 'Natalie', year: '1999', board: nominated }, (id) => ({ ...titles, 9: 'Election' })[id], (id) => ({ ...posters, 9: 'https://image.tmdb.org/t/p/w342/e.jpg' })[id]);
     expect(withNominee.content_html).not.toContain('e.jpg');
     expect(withNominee.content_html).toContain('Also nominated: Election');
-    // No posters known: the story is the list alone, as before.
-    expect(awardsItem({ key: 'nat', name: 'Natalie', year: '1999', board }, (id) => titles[id]).content_html.startsWith('<p>')).toBe(true);
+    // No posters known: words alone.
+    expect(awardsItem({ key: 'nat', name: 'Natalie', year: '1999', board }, (id) => titles[id]).content_html).not.toContain('<img');
     expect(posterGrid([{ label: 'Best Picture', posterUrl: 'javascript:alert(1)' }])).toBe('');
+  });
+
+  it('categories fall into the story\'s parts', () => {
+    expect(['Best Picture', 'Best Film', 'Best Director', 'Best Supporting Actress', 'Best Casting', 'Best Original Score', 'Best Animated Feature', 'Most Important Movie', 'Best Dog', 'Breakthrough Performance']
+      .map(awardGroup)).toEqual(['picture', 'picture', 'acting', 'acting', 'craft', 'craft', 'rest', 'rest', 'rest', 'acting']);
   });
 
   it('a Movie Log friend\'s watches in the window become logs', () => {
