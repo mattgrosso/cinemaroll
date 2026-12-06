@@ -50,6 +50,29 @@
 // that is not a positive, finite height is now no view at all (`realView`):
 // no phantom, no cure.
 //
+// A BOTTOM THAT ISN'T THERE (2026-12-04, Hello Again, iOS 18.7 / Safari
+// 27.2, installed: "the elements that we are trying to have position sticky
+// at the bottom of the page just slid up the screen with me until I opened
+// the keyboard"). The visible view said -62 tall, junk, so since Movie Hat
+// nothing was done at all - and the bug button sat 267px down an 812px page,
+// riding up as the page scrolled. So we stop trusting iOS's numbers for this
+// and measure the fault itself: a hidden, empty thing pinned `bottom: 0`
+// (the probe) shows where iOS is really hanging bottom-pinned things right
+// now. If that is well above the page's bottom (`driftFor`), everything hung
+// from the bottom slides down by the difference - looked at again on every
+// scroll, since this one moves with the page. The cures run too, once when
+// it starts and then at most every 30 seconds while it lasts (`CURE_AGAIN`),
+// never while a text box has the keyboard: Movie Hat's bouncing came from
+// curing every second.
+//
+// A REMEMBERED PAGE TALLER THAN THE SCREEN (2026-12-06, iNat ID, iOS 18.7
+// / Safari 27.2, installed: Carrie's review buttons vanished). The page was
+// once read as 1045 tall on an 874 screen - iOS junk again - and kept as the
+// page's full height, so from then on an 812 page looked 233 short and every
+// bottom-pinned thing was slid 233px off the bottom of the screen. A page is
+// never remembered taller than the screen it is on (`looksWhole`), and one
+// already remembered that way is thrown out (`gapFor`, and `apply` forgets it).
+//
 // A pinned thing inside another pinned thing (a bug button in a pinned tab
 // bar) rides along with its parent and is not slid again.
 //
@@ -69,6 +92,7 @@ const STORE = 'house:screenPin:tallest'
 const PINNED = '.bug-trigger, .bug-report-trigger, [data-pin-bottom]'
 const STILL = 300 // the cures wait until the page hasn't scrolled for this long
 const CURE_WAIT = 400 // each cure gets this long to work
+const CURE_AGAIN = 30000 // while a fault lasts, the cures run again no sooner than this
 
 const isStandalone = () => window.navigator.standalone === true ||
   window.matchMedia?.('(display-mode: standalone)').matches === true
@@ -106,6 +130,7 @@ export function fixedWindow ({ screenWidth = 0, screenHeight = 0 }) {
  */
 export function gapFor ({ tallest = 0, height, screenHeight = 0, standalone = true }) {
   if (!standalone || !height) return 0
+  if (screenHeight && tallest > screenHeight) tallest = 0 // junk, never the real page
   let full = Math.max(tallest, height)
   if (!tallest && screenHeight && height < screenHeight * SHORT) full = screenHeight - STATUS_BAR
   const gap = full - height
@@ -114,6 +139,7 @@ export function gapFor ({ tallest = 0, height, screenHeight = 0, standalone = tr
 
 /** Should this height be remembered as the page's full height? */
 export function looksWhole ({ height, screenHeight = 0, standalone = true }) {
+  if (screenHeight && height > screenHeight) return false // taller than the screen: junk
   return !(standalone && screenHeight && height < screenHeight * SHORT)
 }
 
@@ -135,6 +161,28 @@ export function phantomBand ({ innerHeight, vvHeight, vvTop = 0, scale = 1, typi
 }
 
 /**
+ * A bottom that isn't there: how far above the page's bottom iOS is hanging
+ * bottom-pinned things, from the probe's top (where `bottom: 0` lands now).
+ * No probe reading (0, not laid out, junk), a text box typing or a pinch
+ * zoom: 0. Pure, for the tests.
+ */
+export function driftFor ({ innerHeight, probeTop, typingNow = false, scale = 1 }) {
+  if (typingNow || scale > 1.01) return 0
+  if (typeof probeTop !== 'number' || !Number.isFinite(probeTop) || probeTop <= 0) return 0
+  const drift = Math.round(innerHeight - probeTop)
+  return drift >= STUCK_MIN ? drift : 0
+}
+
+/**
+ * Is this thing hung from the bottom (not pinned to the top)? Its unslid top
+ * is in the lower half of the view things are hung in now: the page, less
+ * any drift. Pure, for the tests.
+ */
+export function hungFromBottom ({ top, slid = 0, innerHeight, drift = 0 }) {
+  return top - slid > (innerHeight - drift) / 2
+}
+
+/**
  * How far one pinned thing slides. `gap` (a short page) always applies: the
  * real screen goes on below the page. `band` (a phantom keyboard) applies
  * only when WebKit really did hang the thing from the shrunken view - its
@@ -143,7 +191,9 @@ export function phantomBand ({ innerHeight, vvHeight, vvTop = 0, scale = 1, typi
  * ID's bug button vanished that way on Carrie's phone (2026-11-03).
  * `bottom` is the thing's bottom as drawn now, `slid` what it is slid by now.
  */
-export function slideFor ({ bottom, slid = 0, gap = 0, band = 0, vvTop = 0, vvHeight = 0 }) {
+export function slideFor ({ bottom, slid = 0, gap = 0, band = 0, vvTop = 0, vvHeight = 0, drift = 0 }) {
+  // Measured beats reported: if the probe shows where things really hang, that's the slide.
+  if (drift) return gap + drift
   const base = bottom - slid
   const hung = band && vvHeight ? base <= vvTop + vvHeight + 2 : false
   return gap + (hung ? band : 0)
@@ -156,7 +206,9 @@ let last = null
 let scrolledAt = 0
 let curing = false
 let heldCure = null
-const report = { gap: 0, stuckSeen: 0, lastStuck: null, phantom: 0, phantomSeen: 0, lastPhantom: null, lastCure: null, leftAlone: 0, lastLeftAlone: null, atTap: null }
+let curedAt = 0
+let probe = null
+const report = { gap: 0, stuckSeen: 0, lastStuck: null, phantom: 0, phantomSeen: 0, lastPhantom: null, drift: 0, driftSeen: 0, lastDrift: null, lastCure: null, leftAlone: 0, lastLeftAlone: null, atTap: null }
 
 function read () {
   try { tallest = JSON.parse(window.localStorage.getItem(STORE) || '{}') || {} } catch { tallest = {} }
@@ -187,6 +239,24 @@ function phantomNow () {
   return phantomBand({ innerHeight: window.innerHeight, vvHeight: vv.height, vvTop: vv.offsetTop || 0, scale: vv.scale || 1, typingNow: typing() })
 }
 
+/** The probe: an empty, unseen thing pinned `bottom: 0`. Its top is where iOS hangs the bottom now. */
+function probeTop () {
+  if (!document.body) return 0
+  if (!probe || !probe.isConnected) {
+    probe = document.createElement('div')
+    probe.dataset.screenPinProbe = '1'
+    probe.setAttribute('aria-hidden', 'true')
+    probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0;visibility:hidden;pointer-events:none'
+    document.body.appendChild(probe)
+  }
+  return probe.getBoundingClientRect().top
+}
+function driftNow () {
+  return driftFor({ innerHeight: window.innerHeight, probeTop: probeTop(), typingNow: typing(), scale: window.visualViewport?.scale || 1 })
+}
+/** Something is out of place that a cure might clear. */
+const faultNow = () => phantomNow() || driftNow()
+
 function apply () {
   const root = document.documentElement
   const standalone = isStandalone()
@@ -195,6 +265,7 @@ function apply () {
   const { screenHeight, fixed } = screenNow()
   let gap = 0
   if (standalone && fixed && !typing()) {
+    if (screenHeight && tallest[width] > screenHeight) { delete tallest[width]; keep() }
     if (height > (tallest[width] || 0) && looksWhole({ height, screenHeight, standalone })) { tallest[width] = height; keep() }
     gap = gapFor({ tallest: tallest[width] || 0, height, screenHeight, standalone })
   }
@@ -207,7 +278,14 @@ function apply () {
     setTimeout(cure, 0)
   }
   report.phantom = band
-  const total = gap + band
+  const drift = driftNow()
+  if (drift && !report.drift) {
+    report.driftSeen += 1
+    report.lastDrift = { drift, page: height, scrollY: Math.round(window.scrollY), at: new Date().toISOString() }
+    setTimeout(cure, 0)
+  }
+  report.drift = drift
+  const total = gap + (drift || band)
   const value = `${total}px`
   if (value !== last) { last = value; root.style.setProperty('--screen-pin-gap', value) }
   // Only things hung from the bottom move: a bug button some app pins to the
@@ -216,10 +294,12 @@ function apply () {
   for (const el of document.querySelectorAll(PINNED)) {
     if (el.parentElement?.closest(PINNED)) { if (el.style.translate) el.style.translate = ''; continue }
     const rect = el.getBoundingClientRect()
-    const px = total && rect.top > height / 2
-      ? slideFor({ bottom: rect.bottom, slid: slidBy(el), gap, band, vvTop: vv?.offsetTop || 0, vvHeight: vv?.height || 0 })
+    const slid = slidBy(el)
+    const low = drift ? hungFromBottom({ top: rect.top, slid, innerHeight: height, drift }) : rect.top > height / 2
+    const px = total && low
+      ? slideFor({ bottom: rect.bottom, slid, gap, band, vvTop: vv?.offsetTop || 0, vvHeight: vv?.height || 0, drift })
       : 0
-    if (band && total && rect.top > height / 2 && px === gap) {
+    if (band && !drift && total && low && px === gap) {
       report.leftAlone += 1
       report.lastLeftAlone = scene(el)
     }
@@ -244,6 +324,8 @@ function scene (el) {
     vv: vv ? { h: n(vv.height), top: n(vv.offsetTop || 0), scale: vv.scale || 1 } : null,
     gap: report.gap,
     band: report.phantom,
+    drift: report.drift,
+    probe: probe ? n(probe.getBoundingClientRect().top) : null,
     el: r ? { top: n(r.top), bottom: n(r.bottom), slid: slidBy(el) } : null,
     focus: document.activeElement?.tagName || null,
     typing: typing(),
@@ -282,17 +364,21 @@ function regrow () {
 const CURES = [['let go', letGo], ['hidden box', hiddenBox], ['regrow', regrow]]
 
 function cure () {
-  if (curing || !phantomNow()) return
+  if (curing || typing() || !faultNow()) return
+  // Once when a fault starts, then no more often than CURE_AGAIN while it lasts.
+  if (curedAt && Date.now() - curedAt < CURE_AGAIN) return
   // Never mid-scroll: the cures re-ask the scroll position, which would stop a flick dead.
   const since = Date.now() - scrolledAt
   if (since < STILL) { if (!heldCure) heldCure = setTimeout(() => { heldCure = null; cure() }, STILL - since + 20); return }
   curing = true
+  curedAt = Date.now()
   const started = Date.now()
   const step = (i) => {
-    if (!phantomNow()) {
+    if (!faultNow()) {
       report.lastCure = { worked: i === 0 ? 'gone by itself' : CURES[i - 1][0], ms: Date.now() - started, at: new Date().toISOString() }
       curing = false; apply(); return
     }
+    if (typing()) { curing = false; apply(); return } // someone started typing: hands off
     if (i === CURES.length) {
       report.lastCure = { worked: 'none', at: new Date().toISOString() }
       curing = false; apply(); return
@@ -312,7 +398,12 @@ export function watchScreenPin () {
   apply()
   window.addEventListener('resize', apply)
   window.addEventListener('orientationchange', () => setTimeout(apply, 300))
-  window.addEventListener('scroll', () => { scrolledAt = Date.now() }, { passive: true })
+  // A drifted bottom moves with the page, so look again on scroll (once a frame at most).
+  let frame = 0
+  window.addEventListener('scroll', () => {
+    scrolledAt = Date.now()
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; apply() })
+  }, { passive: true })
   // Before anything a tap opens (the bug report box, its keyboard) can change the picture.
   document.addEventListener('pointerdown', (e) => {
     const el = e.target?.closest?.(PINNED)
@@ -326,7 +417,7 @@ export function watchScreenPin () {
   window.addEventListener('pageshow', settle)
   // iOS cuts and restores the page without always firing an event, so look
   // once a second too (a few reads; nothing is written unless it changed).
-  setInterval(() => { if (!document.hidden) { apply(); if (report.phantom && !curing) cure() } }, 1000)
+  setInterval(() => { if (!document.hidden) { apply(); if ((report.phantom || report.drift) && !curing) cure() } }, 1000)
 }
 
 watchScreenPin()
