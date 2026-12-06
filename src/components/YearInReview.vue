@@ -10,15 +10,19 @@
       <!-- Wrapped (2026-12-02): the year as tap-through cards opens first;
            this page is everything, and the cards' last one comes back here. -->
       <button
-        v-if="wrappedCards.length"
+        v-if="wrappedOpen && wrappedCards.length"
         type="button"
         class="yir-play"
         @click="showDeck = true"
       ><i class="bi bi-play-fill"></i> Play {{ selectedYear }} Wrapped</button>
+      <!-- A year still under way keeps its cards back (report 2026-12-05). -->
+      <p v-else-if="!wrappedOpen" class="yir-held">
+        {{ selectedYear }} Wrapped opens {{ opensLabel(selectedYear) }}
+      </p>
     </div>
 
     <WrappedDeck
-      v-if="showDeck && wrappedCards.length"
+      v-if="showDeck && wrappedOpen && wrappedCards.length"
       :cards="wrappedCards"
       :year="selectedYear"
       @close="showDeck = false"
@@ -34,7 +38,7 @@
         class="btn btn-sm yir-year-pill"
         :class="year === selectedYear ? 'btn-primary selected' : 'btn-outline-secondary'"
         @click="selectedYear = year"
-      >{{ year }}</button>
+      >{{ year }}<span v-if="!isOpen(year)" class="yir-pill-held"> · opens {{ opensLabel(year) }}</span></button>
     </div>
 
     <div class="page-content">
@@ -374,7 +378,9 @@ import {
   clubTwin,
   awardsBestPicture,
   filmPersonality,
-  wrappedCards
+  wrappedCards,
+  wrappedIsOpen,
+  wrappedOpensLabel
 } from '../assets/javascript/wrapped.js';
 import { getAllRatings } from '../assets/javascript/GetRating.js';
 import {
@@ -410,7 +416,9 @@ export default {
   watch: {
     // The cards play once on arrival. The library lands after mount, so this
     // waits for the first year that has anything in it.
-    'wrappedCards.length': {
+    // Only an OPEN year autoplays: a year still under way is held until
+    // Dec 31 (report 2026-12-05), and the screen opens on the latest open year.
+    autoplayCount: {
       immediate: true,
       handler (count) {
         if (!count || this.autoplayed) return;
@@ -442,8 +450,10 @@ export default {
     const asked = Number(this.$route?.query?.year);
     if (this.availableYears.includes(asked)) {
       this.selectedYear = asked;
-    } else if (this.availableYears.length && !this.availableYears.includes(this.selectedYear)) {
-      this.selectedYear = this.availableYears[0];
+    } else if (this.availableYears.length) {
+      // The newest year whose Wrapped is open; a year still under way only
+      // when it's the only year there is.
+      this.selectedYear = this.availableYears.find((year) => wrappedIsOpen(year)) ?? this.availableYears[0];
     }
     this.$nextTick(() => {
       const root = document.querySelector('.year-in-review');
@@ -597,6 +607,12 @@ export default {
       return this.topActors.slice(0, 6).map((actor) => actor.name);
     },
     // ---- Wrapped (wrapped.js does the working out) ----
+    wrappedOpen () {
+      return wrappedIsOpen(this.selectedYear);
+    },
+    autoplayCount () {
+      return this.wrappedOpen ? this.wrappedCards.length : 0;
+    },
     wrappedCards () {
       if (!this.viewings.length) return [];
       const state = this.$store.state || {};
@@ -685,6 +701,12 @@ export default {
     }
   },
   methods: {
+    isOpen (year) {
+      return wrappedIsOpen(year);
+    },
+    opensLabel (year) {
+      return wrappedOpensLabel(year);
+    },
     goToMovie (movie) {
       this.$router.push(`/movie/${movie.id}`);
     },
@@ -795,6 +817,17 @@ export default {
 }
 
 .yir-play:active { transform: scale(0.96); }
+
+/* On the page's dark panel; #d6ccec matches the subtitle (well over 7:1). */
+.yir-held {
+  color: #d6ccec;
+  font-size: 0.85rem;
+  margin: 0.75rem 0 0;
+}
+
+.yir-pill-held {
+  font-weight: 400;
+}
 
 .page-subtitle {
   color: #d6ccec;

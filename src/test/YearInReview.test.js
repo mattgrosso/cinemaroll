@@ -392,3 +392,46 @@ describe('YearInReview as Wrapped', () => {
     expect(wrapper.find('.wrapped').exists()).toBe(false)
   })
 })
+
+// Report 2026-12-05: on Dec 5 the screen autoplayed the year still under way.
+describe('YearInReview holds a year until Dec 31', () => {
+  beforeEach(() => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ results: [] }) })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 5, 22, 45))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  const both = () => [
+    ...[1, 2, 3, 4, 5, 6].map((id) => entry(id, { year: 2025, month: id, calculatedTotal: 5 + id / 2 })),
+    ...[7, 8, 9, 10, 11, 12].map((id) => entry(id, { year: 2026, month: id - 6, calculatedTotal: 5 + id / 4 }))
+  ]
+
+  it('opens on last year and plays its cards, not this year\'s', async () => {
+    const wrapper = factory(both())
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.selectedYear).toBe(2025)
+    expect(wrapper.find('.wrapped').exists()).toBe(true)
+    expect(wrapper.find('.wrapped-big').text()).toBe('2025')
+  })
+
+  it('the year under way has no Play button and says when it opens', async () => {
+    const wrapper = factory(both())
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.wrapped-close').trigger('click')
+    const pill = wrapper.findAll('.yir-year-pill').find((b) => b.text().startsWith('2026'))
+    expect(pill.text()).toContain('opens Dec 31')
+    await pill.trigger('click')
+    expect(wrapper.find('.yir-play').exists()).toBe(false)
+    expect(wrapper.find('.yir-held').text()).toBe('2026 Wrapped opens Dec 31')
+    expect(wrapper.find('.wrapped').exists()).toBe(false)
+  })
+
+  it('a library with only this year never autoplays', async () => {
+    const wrapper = factory(both().slice(6))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.selectedYear).toBe(2026)
+    expect(wrapper.find('.wrapped').exists()).toBe(false)
+    expect(wrapper.find('.yir-held').exists()).toBe(true)
+  })
+})

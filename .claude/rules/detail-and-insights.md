@@ -897,4 +897,9 @@ mean gap over ≥5 shared films from published `ratings`), your awards' Best Pic
 films of that year, and a rule-based personality (same year, same words). Viewings now
 carry their raw `rating` (`allViewings`). The deck is z-index 1050 (over the bug button)
 and pads with `--safe-top`. Tests: `wrappedCards.test.js`, `YearInReview.test.js`.
+**Held until Dec 31** (report 2026-12-05, Natalie on Dec 5: "I shouldn't have been able to
+see" it): `wrappedIsOpen(year)` in `wrapped.js` is the one rule (start of Dec 31, local).
+A year still under way never autoplays and has no Play button (a "<year> Wrapped opens
+Dec 31" line instead, and the pill says so); the screen opens on the newest OPEN year.
+Its full page of numbers stays reachable from the pill. Tests pin the clock to Dec 5.
 Offered later: a share image of a card.

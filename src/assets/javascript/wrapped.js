@@ -18,6 +18,27 @@ import { expandNomineeFromMinimal } from './personalAwards.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+/**
+ * When a year's Wrapped opens: the start of December 31 of that year, local
+ * time (report 2026-12-05, Natalie on Dec 5: "I shouldn't have been able to
+ * see" Wrapped). Before then the year is still happening; its cards don't
+ * autoplay, there's no Play button, and the screen opens on the latest year
+ * that IS open. The full page of numbers stays reachable from the year pill.
+ */
+export function wrappedReleaseAt (year) {
+  return new Date(Number(year), 11, 31, 0, 0, 0, 0);
+}
+
+export function wrappedIsOpen (year, now = Date.now()) {
+  return Number(now) >= wrappedReleaseAt(year).getTime();
+}
+
+/** "Dec 31", for the pill and the note on a year still held. */
+export function wrappedOpensLabel (year) {
+  const at = wrappedReleaseAt(year);
+  return `${MONTHS[at.getMonth()].slice(0, 3)} ${at.getDate()}`;
+}
+
 /** The latest viewing of each film in the list (a rewatch counts once). */
 export function latestPerFilm (viewings) {
   const byFilm = new Map();
