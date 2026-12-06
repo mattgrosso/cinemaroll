@@ -266,6 +266,11 @@ joins `screenTopGap.test.js`. Games keep their own padding (their banner differs
   the finger around half a second in. Any hold gesture on a poster needs `draggable="false"`
   on the `<a>` and `<img>`, `-webkit-user-drag: none`, and should act on the hold itself,
   not the release (Showtimes' Got tickets, 2026-11-03: "it kinda like zooms in the photo").
+- **A full-screen overlay must hold the page behind it.** `position: fixed; inset: 0`
+  does not stop iOS scrolling the document underneath. Use the
+  `backgroundScrollLock` mixin (lock on open/mount; it releases on unmount) and give
+  inner scrollers `overscroll-behavior: contain`. Wrapped shipped without it and the
+  Settings page scrolled behind the cards (report, 2026-12-06; `wrappedScrollLock.test.js`).
 - **Touch targets: 40px minimum.** Anything smaller gets reported as "the button doesn't
   work."
 - **`transform` only during drag** — combining it with `filter`/shadow left visual trails

@@ -67,11 +67,18 @@
 </template>
 
 <script>
+import backgroundScrollLock from '../mixins/backgroundScrollLock.js';
+
 // How many background tones the cards cycle through (see the stylesheet).
 const TONES = 6;
 
 export default {
   name: 'WrappedDeck',
+  // The deck covers the screen, but a fixed overlay doesn't stop the page
+  // under it from scrolling on iOS (report, 2026-12-06: Settings scrolled
+  // behind Wrapped). Held while mounted; the mixin releases it on unmount,
+  // which covers closing the deck and leaving the screen alike.
+  mixins: [backgroundScrollLock],
   props: {
     cards: { type: Array, required: true },
     year: { type: Number, required: true }
@@ -91,6 +98,7 @@ export default {
     }
   },
   mounted () {
+    this.lockBackgroundScroll(true);
     window.addEventListener('keydown', this.onKey);
   },
   beforeUnmount () {
@@ -126,7 +134,9 @@ export default {
   display: flex;
   flex-direction: column;
   inset: 0;
+  overscroll-behavior: none;
   position: fixed;
+  touch-action: manipulation;
   z-index: 1050;
 }
 
@@ -174,6 +184,7 @@ export default {
   justify-content: center;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.5rem 1.5rem 2.75rem;
   text-align: center;
   user-select: none;
