@@ -28,6 +28,10 @@ const WINDOW_DAYS = 21;
 const MAX_ITEMS = 40;
 const EXTERNAL_RECHECK_MS = 60 * 60 * 1000;
 const SKIP_ACCOUNTS = new Set(['cinemaroll-tester-example-com']);
+// Built ahead (EventBridge `cinemaroll-club-paper`, every 15 minutes) and served from the stored copy:
+// built live it took 5 to 20 s, past Newsprinted's 12 s wait, so the feed failed for three weeks and
+// then arrived all at once (Matt, 2026-12-06). A stored copy older than this is built afresh instead.
+const CLUB_STORED_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const firstName = (name) => String(name || '').trim().split(/\s+/)[0] || 'A friend';
@@ -621,4 +625,12 @@ async function buildClubFeed ({ topKey, db, readExternal, titleOf, now = Date.no
   };
 }
 
-module.exports = { buildClubFeed, logItems, reviewItems, awardsItem, boardMovieIds, externalItems, externalBoards, externalAwardYears, externalAwardItems, releaseAwardYears, awardsReleaseAt, posterGrid, awardsArticle, awardGroup, categoryMatchKey, houseCategoryRank, CATEGORIES, WINDOW_DAYS };
+/** The stored feed's body if it is fresh enough to serve, else null. Pure. */
+function storedClubBody (stored, now = Date.now()) {
+  const builtAt = Number(stored?.builtAt);
+  if (!Number.isFinite(builtAt) || typeof stored?.body !== 'string' || !stored.body) return null;
+  if (now - builtAt > CLUB_STORED_MAX_AGE_MS || builtAt > now + 60 * 1000) return null;
+  return stored.body;
+}
+
+module.exports = { buildClubFeed, storedClubBody, CLUB_STORED_MAX_AGE_MS, logItems, reviewItems, awardsItem, boardMovieIds, externalItems, externalBoards, externalAwardYears, externalAwardItems, releaseAwardYears, awardsReleaseAt, posterGrid, awardsArticle, awardGroup, categoryMatchKey, houseCategoryRank, CATEGORIES, WINDOW_DAYS };

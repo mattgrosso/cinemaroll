@@ -317,6 +317,10 @@ Log friends' logs (revision child first, body only when it moved, remembered
 under `<account>/paper/club/external`). Served by the newsletter Lambda at
 `/club/<FEED_TOKEN>` for `FEED_ACCOUNT` only (Matt, 2026-10-27: "Letterboxd
 reviews … and awards … a lot of stuff in Cinema Roll we could bring over").
+**Built ahead** (2026-12-06: built live it took 5–20 s, past Newsprinted's 12 s wait, so the feed failed for
+three weeks and then landed all at once): EventBridge `cinemaroll-club-paper` (every 15 minutes,
+`{"clubPaper":true}`) builds it and stores the JSON as a string at `<account>/paper/club/feed` {builtAt, body};
+`/club/` serves that copy (`storedClubBody`), building live only when it is missing or over two hours old.
 Awards stories (Matt, 2026-11-11, on Natalie's 1999 board): titled with the
 friend's own name for their awards (`settings/personalAwardName`, "The Roses" →
 "Natalie's 1999 Roses"; placeholders read "awards"), every category in the app's

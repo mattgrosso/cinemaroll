@@ -63,7 +63,7 @@ const {
   showtimePosts
 } = require('./newsletterCompose.js');
 const letterboxd = require('./letterboxd.js');
-const { buildClubFeed } = require('./clubPaper.js');
+const { buildClubFeed, storedClubBody } = require('./clubPaper.js');
 const { fitNotification } = require('./pushFit.js');
 const {
   discoverReleases, enrichCandidate, anniversaryPool, trendingThisWeek, filmCard,
@@ -983,12 +983,23 @@ const logFeed = async (topKey) => {
   };
 };
 
-const clubFeed = async (topKey) => {
+// Built on a schedule and kept as a string (RTDB would drop empty arrays and refuse some keys).
+const CLUB_STORE = (topKey) => `${topKey}/paper/club/feed`;
+const buildAndStoreClubFeed = async (topKey) => {
+  const started = Date.now();
   const feed = await buildClubFeed({ topKey, db: { get: dbGet, set: dbSet }, readExternal: clubReadExternal, titleOf: clubTitleOf, log: console.log });
+  const body = JSON.stringify(feed);
+  await dbSet(CLUB_STORE(topKey), { builtAt: Date.now(), body }).catch((error) => console.log(`club paper: store failed: ${error.message}`));
+  console.log(`club paper: built ${feed.items.length} items in ${Date.now() - started} ms`);
+  return body;
+};
+const clubFeed = async (topKey) => {
+  const stored = await dbGet(CLUB_STORE(topKey)).catch(() => null);
+  const body = storedClubBody(stored) || await buildAndStoreClubFeed(topKey);
   return {
     statusCode: 200,
-    headers: { 'content-type': 'application/feed+json', 'cache-control': 'public, max-age=900' },
-    body: JSON.stringify(feed)
+    headers: { 'content-type': 'application/feed+json', 'cache-control': 'public, max-age=300' },
+    body
   };
 };
 
@@ -1116,6 +1127,11 @@ exports.handler = async (event, context) => {
     const archive = await runArchivePaper(topKey, log).catch((error) => ({ error: error.message }));
     console.log('Archive paper:', JSON.stringify(archive));
     return { ok: true, result, archive };
+  }
+  // The Film Club feed, built ahead (EventBridge `cinemaroll-club-paper`, { clubPaper: true }).
+  if (event?.clubPaper) {
+    const body = await buildAndStoreClubFeed(process.env.FEED_ACCOUNT || 'mattgrosso-gmail-com');
+    return { ok: true, bytes: body.length };
   }
   // EventBridge sends no requestContext; API Gateway always does.
   if (!event?.requestContext) {

@@ -220,3 +220,17 @@ describe('club paper items', () => {
     expect(reads).toContain('seth/settings/personalAwardName');
   });
 });
+
+describe('the stored club feed', () => {
+  const { storedClubBody, CLUB_STORED_MAX_AGE_MS } = require('./clubPaper.js');
+  const now = Date.UTC(2026, 11, 6, 12);
+  it('serves a fresh stored copy', () => {
+    expect(storedClubBody({ builtAt: now - 20 * 60 * 1000, body: '{"items":[]}' }, now)).toBe('{"items":[]}');
+  });
+  it('builds afresh when the copy is stale, missing or odd', () => {
+    expect(storedClubBody({ builtAt: now - CLUB_STORED_MAX_AGE_MS - 1, body: '{}' }, now)).toBeNull();
+    expect(storedClubBody(null, now)).toBeNull();
+    expect(storedClubBody({ builtAt: now, body: '' }, now)).toBeNull();
+    expect(storedClubBody({ builtAt: now + 10 * 60 * 1000, body: '{}' }, now)).toBeNull();
+  });
+});
