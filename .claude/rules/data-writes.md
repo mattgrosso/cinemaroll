@@ -382,6 +382,13 @@ blocker) while the live file served fine; the browser retries next visit.
 `ErrorLogService.warn`; any other registration failure stays an error.
 `registerServiceWorker.test.js` guards it.
 
+**An empty registration is a warning too (Sentry, 2026-12-07).** "Cannot read properties
+of undefined (reading 'waiting')" from register-service-worker means the browser resolved
+`register()` with no registration, which a real browser never does: an automated browser
+blocking service workers without setting `navigator.webdriver` (so `isTestBrowser` in
+`sentryBeforeSend.js` can't see it). `isMissingRegistration` warns instead of erroring.
+Archive any recurrence Forever; never Resolve.
+
 ## A "Large HTTP payload" on a friend's whole feed (Sentry, 2026-11-14)
 
 A Mac launch fetched three Movie Log friends' full `clubFeed/<owner>/<secret>.json`

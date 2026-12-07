@@ -108,6 +108,16 @@ describe('registerServiceWorker - error hook', () => {
     expect(logWarn).toHaveBeenCalledTimes(1)
   })
 
+  // Sentry (2026-12-07): an automated Chrome on Linux blocked service workers
+  // without setting navigator.webdriver; register() resolved with nothing and
+  // the library crashed reading .waiting off it. Not a user's problem.
+  it('an empty registration (service workers blocked) is a warning, not an error', () => {
+    capturedConfig.error(new TypeError("Cannot read properties of undefined (reading 'waiting')"))
+    expect(consoleError).not.toHaveBeenCalled()
+    expect(logError).not.toHaveBeenCalled()
+    expect(logWarn).toHaveBeenCalledTimes(1)
+  })
+
   it('any other registration failure still reports as an error', () => {
     capturedConfig.error(new TypeError("Failed to register a ServiceWorker: The script has an unsupported MIME type ('text/html')."))
     expect(consoleError).toHaveBeenCalledTimes(1)

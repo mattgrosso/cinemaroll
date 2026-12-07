@@ -17,6 +17,20 @@ export function isWorkerFetchFailure (error) {
   return /error occurred when fetching the script|failed to fetch|load failed|networkerror/i.test(message);
 }
 
+/**
+ * The browser said yes to registering and then handed back no registration,
+ * so register-service-worker crashed reading `.waiting` off nothing (Sentry,
+ * 2026-12-07, and 2026-10-14 before it). A real browser always answers with
+ * a registration; this is an automated browser that blocks service workers
+ * (Playwright's `serviceWorkers: 'block'`) without setting
+ * `navigator.webdriver`, which is what isTestBrowser checks. A warning: kept
+ * in the in-app log, never a Sentry event.
+ */
+export function isMissingRegistration (error) {
+  const message = String(error?.message ?? error ?? '');
+  return /reading 'waiting'|registration is (undefined|null)|undefined is not an object \(evaluating '\w+\.waiting'\)/i.test(message);
+}
+
 if (process.env.NODE_ENV === 'production') {
   register(`${process.env.BASE_URL}service-worker.js`, {
     ready () {
@@ -63,6 +77,11 @@ if (process.env.NODE_ENV === 'production') {
       if (isWorkerFetchFailure(error)) {
         console.warn('Service worker script could not be downloaded:', error);
         ErrorLogService.warn('Service worker script could not be downloaded:', error);
+        return;
+      }
+      if (isMissingRegistration(error)) {
+        console.warn('Service worker registration came back empty (service workers blocked):', error);
+        ErrorLogService.warn('Service worker registration came back empty (service workers blocked):', error);
         return;
       }
       console.error('Error during service worker registration:', error);
