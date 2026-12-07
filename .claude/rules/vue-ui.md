@@ -271,6 +271,14 @@ joins `screenTopGap.test.js`. Games keep their own padding (their banner differs
   `backgroundScrollLock` mixin (lock on open/mount; it releases on unmount) and give
   inner scrollers `overscroll-behavior: contain`. Wrapped shipped without it and the
   Settings page scrolled behind the cards (report, 2026-12-06; `wrappedScrollLock.test.js`).
+- **Wrapped cards share as pictures (2026-12-07).** The Share button beside the deck's X
+  draws the card on screen to a 1080 x 1920 PNG: `wrappedShare.js` (pure layout, tones
+  copied from the deck's `.wrapped-tone-N` and held together by `wrappedShare.test.js`),
+  `utils/drawWrappedShare.js` (canvas; TMDB images with crossOrigin + `?canvas=1`, as
+  LibraryPoster). The picture is built half a second after a card settles, so the tap can
+  call `navigator.share` inside the gesture iOS requires; a late build or a refusal shows
+  the picture to press and hold. Counted as `wrapped-share-<card>`. A new card field the
+  deck shows needs a place in the layout too.
 - **Touch targets: 40px minimum.** Anything smaller gets reported as "the button doesn't
   work."
 - **`transform` only during drag** — combining it with `filter`/shadow left visual trails

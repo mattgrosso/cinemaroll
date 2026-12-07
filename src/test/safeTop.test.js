@@ -26,6 +26,7 @@ const PINNED_TOP = [
   ['../components/InsetBrowserModal.vue', '.insetBrowserModal', 'padding'],
   ['../components/WrappedDeck.vue', '.wrapped-progress', 'padding'],
   ['../components/WrappedDeck.vue', '.wrapped-close', 'top'],
+  ['../components/WrappedDeck.vue', '.wrapped-share', 'top'],
 ];
 
 describe('things pinned to the top clear the status bar', () => {

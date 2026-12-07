@@ -127,7 +127,8 @@ describe('the actions Cinema Roll counts', () => {
     // A rating put back after a reload, or resumed from Home's card
     // (rateDraft.js): how often iOS really drops the app mid-rating.
     ['router/index.js', "trackWhenOnline('rate-draft-restored')"],
-    ['components/Home.vue', "trackWhenOnline('rate-draft-resumed')"]
+    ['components/Home.vue', "trackWhenOnline('rate-draft-resumed')"],
+    ['components/WrappedDeck.vue', "trackWhenOnline(eventName('wrapped-share', card.key))"]
   ];
   it.each(hooks)('%s counts %s', (file, call) => {
     expect(source(file)).toContain(call);
