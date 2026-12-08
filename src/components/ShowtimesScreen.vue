@@ -207,6 +207,9 @@ const SWIPE_DISMISS_PX = 110;
 // drag-the-image lift fired in that gap - "it kinda like zooms in the photo
 // and then when I let go, it sort of catches on").
 export const LONG_PRESS_MS = 500;
+// A board that empties this soon after the user cleared a card was emptied
+// by them (the store's write lands a moment after the card slides away).
+const CLEARED_SCROLL_MS = 3000;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -250,7 +253,10 @@ export default {
       ticketSheet: null,
       // A notification tap lands here with ?focus=<theater>/<slug>: that card
       // is shown whatever its state, scrolled to and lit for a moment.
-      focus: null
+      focus: null,
+      // When the user last took a card off the board (dismiss, remind,
+      // tickets), so emptying it by hand can return to the top.
+      clearedAt: 0
     };
   },
   computed: {
@@ -334,6 +340,17 @@ export default {
     }
   },
   watch: {
+    // "When I'm done clearing or snoozing the posters … I end up scrolled
+    // down a little … I wanted to scroll back to the top" (report,
+    // 2026-12-08). Only when the user's own swipe or tap emptied the board:
+    // opening an empty board, or a filter that hides everything, stays put.
+    // The scroll names its behaviour (an inherited one is a no-op here).
+    'sections.caughtUp' (caughtUp, was) {
+      if (!caughtUp || was || this.loading) return;
+      if (Date.now() - this.clearedAt > CLEARED_SCROLL_MS) return;
+      this.clearedAt = 0;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
     onlyUnique (value) {
       try { localStorage.setItem('showtimesOnlyUnique', value ? 'yes' : 'no'); } catch { /* private mode */ }
     },
@@ -489,6 +506,7 @@ export default {
       this.leavingLeft = this.cardId(theater, item);
       setTimeout(() => {
         this.leavingLeft = null;
+        this.clearedAt = Date.now();
         this.$store.dispatch('remindListing', { theaterKey: theater.key, slug: item.slug, reminder }).catch(() => {});
         this.say(choice.lastChance
           ? `Last chance reminder, ${choice.label}: ${this.remindLabel(reminder)}`
@@ -524,6 +542,7 @@ export default {
       this.leaving = id;
       setTimeout(() => {
         this.leaving = null;
+        this.clearedAt = Date.now();
         this.$store.dispatch('dismissListing', { theaterKey: theater.key, slug: item.slug }).catch(() => {});
       }, 180);
     },
@@ -537,6 +556,7 @@ export default {
       this.leaving = this.cardId(theater, item);
       setTimeout(() => {
         this.leaving = null;
+        this.clearedAt = Date.now();
         copies.forEach(({ theaterKey, slug }) => {
           this.$store.dispatch('dismissListing', { theaterKey, slug, tickets: true }).catch(() => {});
           if (this.remindersMap[theaterKey]?.[slug]) this.$store.dispatch('remindListing', { theaterKey, slug, reminder: null }).catch(() => {});

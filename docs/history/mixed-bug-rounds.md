@@ -964,3 +964,10 @@ now carries `data-pin-bottom` while its pin is on, and drops it when unpinned (i
 scrolls with the page and a slide would misplace it). screenPin itself unchanged.
 `RateMovieLayout.test.js` guards the marker; it fails without the fix. Rule added to
 `.claude/rules/vue-ui.md`.
+
+## Showtimes: back to the top when the board is cleared (2026-12-08)
+Report: after swiping away the last poster, the page sat scrolled down a little. A watcher on
+`sections.caughtUp` scrolls to the top (explicit `behavior: 'smooth'`) only when a dismiss,
+reminder or tickets by the user emptied the board in the last 3 s (`clearedAt`); opening an
+empty board, or another device emptying it, stays put. `showtimesCaughtUpScroll.test.js`
+(fails with the fix reverted).
