@@ -251,6 +251,6 @@ describe('the stickiness prompt as the clock moves', () => {
     await nextTick();
 
     // What the notification promises: the thing you can actually do.
-    expect(wrapper.find('.stickiness-select').exists()).toBe(true);
+    expect(wrapper.find('.stickiness-choices').exists()).toBe(true);
   });
 });

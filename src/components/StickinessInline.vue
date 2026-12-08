@@ -51,34 +51,25 @@
 
         <!-- Form section -->
         <div class="rating-interface">
-          <!-- Stickiness selector -->
-          <select class="form-select mb-3 stickiness-select" name="stickiness-inline" id="stickiness-inline" v-model="stickinessRating">
-            <option value="">Rate Stickiness</option>
-            <option value="0">
-              <span v-if="showSixMonthMessage">0 - Are you sure I watched that?</span>
-              <span v-else>0 - I told people to avoid it</span>
-            </option>
-            <option value="1">
-              <span v-if="showSixMonthMessage">1 - I basically forgot about this movie</span>
-              <span v-else>1 - I forgot it immediately</span>
-            </option>
-            <option value="2">
-              <span v-if="showSixMonthMessage">2 - Good or bad, it comes to mind</span>
-              <span v-else>2 - I've been thinking about it and mentioning it</span>
-            </option>
-            <option value="3">
-              <span v-if="showSixMonthMessage">3 - I think about it often</span>
-              <span v-else>3 - I remember it often</span>
-            </option>
-            <option value="4">
-              <span v-if="showSixMonthMessage">4 - I reference it and think about it a lot</span>
-              <span v-else>4 - I can't seem to stop thinking about it</span>
-            </option>
-            <option value="5">
-              <span v-if="showSixMonthMessage">5 - It expanded my idea of what movies can be</span>
-              <span v-else>5 - It expanded my idea of what movies can be</span>
-            </option>
-          </select>
+          <!-- Stickiness choices. Tappable rows, not a <select>: on iOS a
+               native select slides up its picker wheel and scrolls the page
+               to keep the control above it, which jumped Home down ~300px
+               every time the card was used (report, 2026-12-08). -->
+          <div class="stickiness-choices mb-3" role="radiogroup" aria-label="Stickiness">
+            <button
+              v-for="choice in stickinessChoices"
+              :key="choice.value"
+              type="button"
+              role="radio"
+              class="stickiness-choice"
+              :class="{ selected: stickinessRating === choice.value }"
+              :aria-checked="stickinessRating === choice.value ? 'true' : 'false'"
+              @click="stickinessRating = choice.value"
+            >
+              <span class="stickiness-choice-value">{{ choice.value }}</span>
+              <span class="stickiness-choice-label">{{ showSixMonthMessage ? choice.sixMonth : choice.firstPass }}</span>
+            </button>
+          </div>
 
           <!-- Action buttons -->
           <div class="d-flex justify-content-end gap-2">
@@ -104,6 +95,16 @@ import { getRating } from "../assets/javascript/GetRating.js";
 import { stickinessCandidates } from "../assets/javascript/stickinessCandidates.js";
 import cloneDeep from 'lodash/cloneDeep';
 import { withoutShorts, includeShortsSetting } from '../assets/javascript/shorts.js';
+
+// The two wordings: the one-week pass, and the six-month look back.
+const STICKINESS_CHOICES = [
+  { value: "0", firstPass: "I told people to avoid it", sixMonth: "Are you sure I watched that?" },
+  { value: "1", firstPass: "I forgot it immediately", sixMonth: "I basically forgot about this movie" },
+  { value: "2", firstPass: "I've been thinking about it and mentioning it", sixMonth: "Good or bad, it comes to mind" },
+  { value: "3", firstPass: "I remember it often", sixMonth: "I think about it often" },
+  { value: "4", firstPass: "I can't seem to stop thinking about it", sixMonth: "I reference it and think about it a lot" },
+  { value: "5", firstPass: "It expanded my idea of what movies can be", sixMonth: "It expanded my idea of what movies can be" }
+];
 
 export default {
   name: "StickinessInline",
@@ -137,6 +138,7 @@ export default {
     return {
       showStickinessInline: false,
       stickinessRating: "",
+      stickinessChoices: STICKINESS_CHOICES,
       submittingStickiness: false
     }
   },
@@ -440,15 +442,63 @@ export default {
   }
 }
 
-/* Stickiness form controls styling */
-.stickiness-select {
-  background-color: var(--bs-light) !important;
-  border-color: var(--bs-secondary) !important;
-  color: var(--bs-dark) !important;
+/* Stickiness choices: one row per score. Unselected rows are the panel's
+   own #1e1e1e on #161616 with #ddd text (~13:1); the chosen row is a solid
+   #0d6efd with white text (~4.5:1). */
+.stickiness-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 
-.stickiness-select option {
-  background-color: var(--bs-light) !important;
-  color: var(--bs-dark) !important;
+.stickiness-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.45rem 0.75rem;
+  background: #1e1e1e;
+  border: 1px solid #3a3a3a;
+  border-radius: 8px;
+  color: #ddd;
+  text-align: left;
+  font-size: 0.95rem;
+  line-height: 1.25;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+
+  &:active {
+    background: #2c2c2c;
+    transform: scale(0.985);
+  }
+
+  .stickiness-choice-value {
+    flex: 0 0 1.6rem;
+    height: 1.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #2e2e2e;
+    color: #fff;
+    font-weight: 700;
+  }
+
+  &.selected {
+    background: #0d6efd;
+    border-color: #0d6efd;
+    color: #fff;
+
+    .stickiness-choice-value {
+      background: #fff;
+      color: #0d6efd;
+    }
+
+    &:active {
+      background: #0b5ed7;
+    }
+  }
 }
 </style>

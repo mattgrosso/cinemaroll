@@ -668,6 +668,14 @@ After saving, stay on the form and advance to the next movie; only collapse the 
 the queue is genuinely empty. Build the `dbEntry` *before* dispatching, since the local
 commit is synchronous and `firstStickinessResult` already points at the next movie.
 
+**The score is six tappable rows, never a `<select>` (report 2026-12-08):** "when I open
+the dropdown for the stickiness score … it shifts my screen down." Opening a native select
+on iOS slides up the picker wheel and scrolls the page to keep the control above it
+(screenPin logged the view at 511 of 812 and the page ~300px down). `StickinessInline`'s
+`.stickiness-choice` buttons (44px, `:active`, the chosen one solid blue with white) set
+`stickinessRating`; `StickinessInline.test.js` checks there is no select. The Rate page's
+selects still do this; Matt hasn't asked for them to change.
+
 **Imported viewings are never asked about (2026-11-14).** A viewing still marked
 `importedFrom: 'letterboxd'` is skipped by `ratingNeedsStickiness`, `nextStickinessDueAt`
 and the push digest's own loop (`isImportedViewing` in `stickinessCandidates.js`), so a

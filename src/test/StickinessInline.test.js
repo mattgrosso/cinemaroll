@@ -76,6 +76,36 @@ describe('StickinessInline', () => {
     });
   });
 
+  // Report, 2026-12-08: opening the score's native <select> on iOS slid up
+  // the picker wheel and scrolled Home down ~300px. The score is now a set of
+  // tappable rows, so there is no native picker to scroll the page.
+  describe('the score choices', () => {
+    it('offers six tappable rows and no native select', async () => {
+      const { wrapper } = factory([staleEntry(1)]);
+      wrapper.vm.showStickinessInline = true;
+      await wrapper.vm.$nextTick();
+
+      expect(wrapper.find('select').exists()).toBe(false);
+      const rows = wrapper.findAll('.stickiness-choice');
+      expect(rows).toHaveLength(6);
+      expect(rows[0].text()).toContain('I told people to avoid it');
+    });
+
+    it('sets the score when a row is tapped, and lights only that row', async () => {
+      const { wrapper } = factory([staleEntry(1)]);
+      wrapper.vm.showStickinessInline = true;
+      await wrapper.vm.$nextTick();
+
+      await wrapper.findAll('.stickiness-choice')[3].trigger('click');
+
+      expect(wrapper.vm.stickinessRating).toBe('3');
+      const lit = wrapper.findAll('.stickiness-choice.selected');
+      expect(lit).toHaveLength(1);
+      expect(lit[0].attributes('aria-checked')).toBe('true');
+      expect(lit[0].text()).toContain('3');
+    });
+  });
+
   it('lists entries that are due for a stickiness rating', () => {
     const { wrapper } = factory([staleEntry(1), staleEntry(2)]);
     expect(wrapper.vm.resultsThatNeedStickiness).toHaveLength(2);
