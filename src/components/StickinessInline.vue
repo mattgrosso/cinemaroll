@@ -51,23 +51,46 @@
 
         <!-- Form section -->
         <div class="rating-interface">
-          <!-- Stickiness choices. Tappable rows, not a <select>: on iOS a
-               native select slides up its picker wheel and scrolls the page
-               to keep the control above it, which jumped Home down ~300px
-               every time the card was used (report, 2026-12-08). -->
-          <div class="stickiness-choices mb-3" role="radiogroup" aria-label="Stickiness">
-            <button
-              v-for="choice in stickinessChoices"
-              :key="choice.value"
-              type="button"
-              role="radio"
-              class="stickiness-choice"
-              :class="{ selected: stickinessRating === choice.value }"
-              :aria-checked="stickinessRating === choice.value ? 'true' : 'false'"
-              @click="stickinessRating = choice.value"
+          <!-- Stickiness menu. Not a <select>: on iOS a native select
+               slides up its picker wheel and scrolls the page to keep the
+               control above it (report, 2026-12-08). Then not six rows
+               either: they made the card so tall that every score meant a
+               scroll (report, 2026-12-09: "expands up into the space instead
+               of down"). One button the old dropdown's height; its six rows
+               float ABOVE it, over the poster and text, so the card never
+               grows and the page never moves. -->
+          <div ref="stickinessMenu" class="stickiness-menu mb-3">
+            <div
+              v-if="stickinessMenuOpen"
+              class="stickiness-choices"
+              role="radiogroup"
+              aria-label="Stickiness"
             >
-              <span class="stickiness-choice-value">{{ choice.value }}</span>
-              <span class="stickiness-choice-label">{{ showSixMonthMessage ? choice.sixMonth : choice.firstPass }}</span>
+              <button
+                v-for="choice in stickinessChoices"
+                :key="choice.value"
+                type="button"
+                role="radio"
+                class="stickiness-choice"
+                :class="{ selected: stickinessRating === choice.value }"
+                :aria-checked="stickinessRating === choice.value ? 'true' : 'false'"
+                @click="pickStickiness(choice.value)"
+              >
+                <span class="stickiness-choice-value">{{ choice.value }}</span>
+                <span class="stickiness-choice-label">{{ choiceLabel(choice) }}</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              class="stickiness-trigger"
+              :class="{ open: stickinessMenuOpen, chosen: !!chosenStickiness }"
+              aria-haspopup="true"
+              :aria-expanded="stickinessMenuOpen ? 'true' : 'false'"
+              @click="toggleStickinessMenu"
+            >
+              <span v-if="chosenStickiness" class="stickiness-choice-value">{{ chosenStickiness.value }}</span>
+              <span class="stickiness-trigger-label">{{ chosenStickiness ? choiceLabel(chosenStickiness) : 'Rate Stickiness' }}</span>
+              <i class="bi" :class="stickinessMenuOpen ? 'bi-chevron-down' : 'bi-chevron-up'" aria-hidden="true"></i>
             </button>
           </div>
 
@@ -139,6 +162,7 @@ export default {
       showStickinessInline: false,
       stickinessRating: "",
       stickinessChoices: STICKINESS_CHOICES,
+      stickinessMenuOpen: false,
       submittingStickiness: false
     }
   },
@@ -148,9 +172,24 @@ export default {
     // later), but a hash navigation from another screen has them the other
     // way round.
     autoOpen: { immediate: true, handler: 'maybeAutoOpen' },
-    promptOnScreen: { immediate: true, handler: 'maybeAutoOpen' }
+    promptOnScreen: { immediate: true, handler: 'maybeAutoOpen' },
+    // A tap anywhere outside the menu closes it. Listened for only while
+    // it is open, in the capture phase so nothing inside the page can stop it.
+    stickinessMenuOpen (open) {
+      if (open) document.addEventListener('pointerdown', this.onOutsidePointer, true);
+      else document.removeEventListener('pointerdown', this.onOutsidePointer, true);
+    },
+    showStickinessInline (open) {
+      if (!open) this.stickinessMenuOpen = false;
+    }
+  },
+  beforeUnmount () {
+    document.removeEventListener('pointerdown', this.onOutsidePointer, true);
   },
   computed: {
+    chosenStickiness () {
+      return STICKINESS_CHOICES.find((choice) => choice.value === this.stickinessRating) || null;
+    },
     promptOnScreen () {
       return this.showStickinessModal && this.resultsThatNeedStickiness.length > 0;
     },
@@ -242,6 +281,21 @@ export default {
     }
   },
   methods: {
+    choiceLabel (choice) {
+      return this.showSixMonthMessage ? choice.sixMonth : choice.firstPass;
+    },
+    toggleStickinessMenu () {
+      this.stickinessMenuOpen = !this.stickinessMenuOpen;
+    },
+    pickStickiness (value) {
+      this.stickinessRating = value;
+      this.stickinessMenuOpen = false;
+    },
+    onOutsidePointer (event) {
+      const menu = this.$refs.stickinessMenu;
+      if (menu && menu.contains(event.target)) return;
+      this.stickinessMenuOpen = false;
+    },
     maybeAutoOpen () {
       if (this.autoOpen && this.promptOnScreen) this.showStickinessInline = true;
     },
@@ -250,6 +304,7 @@ export default {
     },
     closeStickinessInline () {
       this.showStickinessInline = false;
+      this.stickinessMenuOpen = false;
       this.stickinessRating = "";
       // One sitting = one prompt, whether it ended because the queue ran dry
       // or because the user closed it. Only meaningful when a quota is set
@@ -442,16 +497,16 @@ export default {
   }
 }
 
-/* Stickiness choices: one row per score. Unselected rows are the panel's
-   own #1e1e1e on #161616 with #ddd text (~13:1); the chosen row is a solid
-   #0d6efd with white text (~4.5:1). */
-.stickiness-choices {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+/* The Stickiness menu: one button, the old dropdown's height, whose six
+   rows float ABOVE it (bottom: 100%) over the poster and text, so the card
+   never grows (report, 2026-12-09). Rows and the button are #1e1e1e on the
+   panel's #161616 with #ddd text (~13:1); the chosen row is a solid #0d6efd
+   with white text (~4.5:1). */
+.stickiness-menu {
+  position: relative;
 }
 
-.stickiness-choice {
+.stickiness-trigger {
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -467,23 +522,60 @@ export default {
   line-height: 1.25;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+
+  .stickiness-trigger-label {
+    flex: 1 1 auto;
+  }
+
+  .bi {
+    flex: 0 0 auto;
+    color: #ccc;
+  }
 
   &:active {
     background: #2c2c2c;
-    transform: scale(0.985);
   }
 
-  .stickiness-choice-value {
-    flex: 0 0 1.6rem;
-    height: 1.6rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: #2e2e2e;
-    color: #fff;
-    font-weight: 700;
+  &.open {
+    border-color: #0d6efd;
+  }
+}
+
+.stickiness-choices {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 0.35rem);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.35rem;
+  background: #161616;
+  border: 1px solid #3a3a3a;
+  border-radius: 10px;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.6);
+}
+
+.stickiness-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 40px;
+  padding: 0.35rem 0.65rem;
+  background: #1e1e1e;
+  border: 1px solid #3a3a3a;
+  border-radius: 8px;
+  color: #ddd;
+  text-align: left;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+
+  &:active {
+    background: #2c2c2c;
   }
 
   &.selected {
@@ -500,5 +592,17 @@ export default {
       background: #0b5ed7;
     }
   }
+}
+
+.stickiness-choice-value {
+  flex: 0 0 1.6rem;
+  height: 1.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #2e2e2e;
+  color: #fff;
+  font-weight: 700;
 }
 </style>

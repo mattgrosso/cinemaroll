@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import StickinessInline from '@/components/StickinessInline.vue';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 vi.mock('@/assets/javascript/GetRating.js', async () => {
   // Deliberately mirrors the REAL GetRating.js contract, including the bit
@@ -77,32 +79,82 @@ describe('StickinessInline', () => {
   });
 
   // Report, 2026-12-08: opening the score's native <select> on iOS slid up
-  // the picker wheel and scrolled Home down ~300px. The score is now a set of
-  // tappable rows, so there is no native picker to scroll the page.
-  describe('the score choices', () => {
-    it('offers six tappable rows and no native select', async () => {
-      const { wrapper } = factory([staleEntry(1)]);
-      wrapper.vm.showStickinessInline = true;
-      await wrapper.vm.$nextTick();
+  // the picker wheel and scrolled Home down ~300px. Then six rows always on
+  // show made the card so tall that every score needed a scroll (report,
+  // 2026-12-09: "a menu that when I click it expands up into the space").
+  // Now one button, and its rows float ABOVE it, out of the page's flow.
+  describe('the score menu', () => {
+    async function openForm () {
+      const made = factory([staleEntry(1)]);
+      made.wrapper.vm.showStickinessInline = true;
+      await made.wrapper.vm.$nextTick();
+      return made;
+    }
+
+    it('shows one button and no native select until it is tapped', async () => {
+      const { wrapper } = await openForm();
 
       expect(wrapper.find('select').exists()).toBe(false);
+      expect(wrapper.findAll('.stickiness-choice')).toHaveLength(0);
+      expect(wrapper.find('.stickiness-trigger').text()).toContain('Rate Stickiness');
+    });
+
+    it('opens six rows, and picking one sets the score, closes the menu and names it on the button', async () => {
+      const { wrapper } = await openForm();
+      await wrapper.find('.stickiness-trigger').trigger('click');
+
       const rows = wrapper.findAll('.stickiness-choice');
       expect(rows).toHaveLength(6);
       expect(rows[0].text()).toContain('I told people to avoid it');
-    });
 
-    it('sets the score when a row is tapped, and lights only that row', async () => {
-      const { wrapper } = factory([staleEntry(1)]);
-      wrapper.vm.showStickinessInline = true;
-      await wrapper.vm.$nextTick();
-
-      await wrapper.findAll('.stickiness-choice')[3].trigger('click');
+      await rows[3].trigger('click');
 
       expect(wrapper.vm.stickinessRating).toBe('3');
+      expect(wrapper.findAll('.stickiness-choice')).toHaveLength(0);
+      expect(wrapper.find('.stickiness-trigger').text()).toContain('I remember it often');
+
+      await wrapper.find('.stickiness-trigger').trigger('click');
       const lit = wrapper.findAll('.stickiness-choice.selected');
       expect(lit).toHaveLength(1);
       expect(lit[0].attributes('aria-checked')).toBe('true');
       expect(lit[0].text()).toContain('3');
+    });
+
+    it('closes when you tap outside it, but not when you tap inside it', async () => {
+      // Attached, so the document-level listener sees real targets.
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const attached = mount(StickinessInline, {
+        attachTo: host,
+        global: { mocks: { $store: { commit: vi.fn(), dispatch: vi.fn(), state: { currentLog: 'movieLog', settings: {} }, getters: { allMoviesAsArray: [staleEntry(1)] } } } },
+        props: { allEntriesWithFlatKeywordsAdded: [staleEntry(1)], showStickinessModal: true, now: Date.now() }
+      });
+      attached.vm.showStickinessInline = true;
+      await attached.vm.$nextTick();
+      await attached.find('.stickiness-trigger').trigger('click');
+
+      attached.find('.stickiness-choices').element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await attached.vm.$nextTick();
+      expect(attached.vm.stickinessMenuOpen).toBe(true);
+
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await attached.vm.$nextTick();
+      expect(attached.vm.stickinessMenuOpen).toBe(false);
+      attached.unmount();
+      host.remove();
+    });
+
+    // jsdom loads no CSS, so the stylesheet is the evidence: the rows sit
+    // out of flow (absolute) and hang from the button's TOP edge (bottom:),
+    // so opening them can't make the card taller or push anything down.
+    it('floats the rows upward, out of the card\'s flow', () => {
+      const source = readFileSync(resolve(__dirname, '../components/StickinessInline.vue'), 'utf8');
+      const rule = source.match(/\n\.stickiness-choices \{([^}]*)\}/);
+      expect(rule).not.toBeNull();
+      expect(rule[1]).toMatch(/position:\s*absolute/);
+      expect(rule[1]).toMatch(/bottom:\s*calc\(100%/);
+      expect(rule[1]).not.toMatch(/\btop:/);
+      expect(source).toMatch(/\n\.stickiness-menu \{\s*position:\s*relative/);
     });
   });
 

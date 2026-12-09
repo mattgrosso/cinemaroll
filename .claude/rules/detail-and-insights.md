@@ -668,13 +668,18 @@ After saving, stay on the form and advance to the next movie; only collapse the 
 the queue is genuinely empty. Build the `dbEntry` *before* dispatching, since the local
 commit is synchronous and `firstStickinessResult` already points at the next movie.
 
-**The score is six tappable rows, never a `<select>` (report 2026-12-08):** "when I open
-the dropdown for the stickiness score … it shifts my screen down." Opening a native select
-on iOS slides up the picker wheel and scrolls the page to keep the control above it
-(screenPin logged the view at 511 of 812 and the page ~300px down). `StickinessInline`'s
-`.stickiness-choice` buttons (44px, `:active`, the chosen one solid blue with white) set
-`stickinessRating`; `StickinessInline.test.js` checks there is no select. The Rate page's
-selects still do this; Matt hasn't asked for them to change.
+**The score is a menu that opens UPWARD, never a `<select>` (reports 2026-12-08/09):**
+"when I open the dropdown for the stickiness score … it shifts my screen down." Opening a
+native select on iOS slides up the picker wheel and scrolls the page to keep the control
+above it (screenPin logged the view at 511 of 812 and the page ~300px down). Six rows
+always on show fixed that but made the card so tall every score needed a scroll ("a menu
+that when I click it expands up into the space instead of down"). Now `.stickiness-trigger`
+(44px, "Rate Stickiness" or the chosen score's words) opens `.stickiness-choices` absolutely
+positioned at `bottom: calc(100% + …)` of `.stickiness-menu`, over the poster and text
+(~300px of rows in ~350px of card above the button at 402px wide), so the card never
+grows. A pick or a pointerdown outside (capture-phase document listener, only while open)
+closes it. `StickinessInline.test.js` reads the stylesheet for the upward, out-of-flow
+rule. The Rate page's selects still scroll the page; Matt hasn't asked for them to change.
 
 **Imported viewings are never asked about (2026-11-14).** A viewing still marked
 `importedFrom: 'letterboxd'` is skipped by `ratingNeedsStickiness`, `nextStickinessDueAt`
