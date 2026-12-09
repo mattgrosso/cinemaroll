@@ -303,6 +303,11 @@ joins `screenTopGap.test.js`. Games keep their own padding (their banner differs
   back to the bottom without asking. A new screen with something in its top-right
   corner must leave room (the Web screen's head pads 60px on the right).
   `BugReportButton.test.js` pins the corner and the stacking.
+  **The top can scroll away too (2026-12-09):** iOS sometimes carries fixed things along
+  with the page (drift 121 at scrollY 121), which took the top-right button off the screen
+  as Matt scrolled. `screenPin.js` now has a top probe (`top: 0`) beside its bottom one;
+  when it reads off by 8px or more (`topDriftFor`), top-pinned things slide back by that
+  much. `screenPinTop.test.js`. The other apps' copies don't have this yet: Matt's call.
   Every pop-up must sit ABOVE 990 — the Wikipedia pop-up (`InsetBrowserModal`) was still at
   z-index 5 and its X hid under the button (report, 2026-11-27); now 1000, teleported to
   body. A new overlay with a top-right close needs the same; `InsetBrowserModal.test.js`.

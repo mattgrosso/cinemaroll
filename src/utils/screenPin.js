@@ -73,6 +73,16 @@
 // never remembered taller than the screen it is on (`looksWhole`), and one
 // already remembered that way is thrown out (`gapFor`, and `apply` forgets it).
 //
+// A TOP THAT SCROLLS AWAY (2026-12-09, Cinema Roll, iOS 18.7 / Safari 27.2,
+// installed: "the bug button is sort of sticky but not really at the top, so
+// once I scroll down I can't see it anymore"). The same fault as Hello
+// Again's: iOS was carrying fixed things along with the page (drift 121 at
+// scrollY 121). That moves top-pinned things too, and only bottom-hung ones
+// were ever slid back, so the top-right bug button rode up off the screen. A
+// second hidden thing pinned `top: 0` (the top probe) shows where iOS hangs
+// the top now; if it is off by more than a few pixels (`topDriftFor`), the
+// things pinned to the top slide back by that much.
+//
 // A pinned thing inside another pinned thing (a bug button in a pinned tab
 // bar) rides along with its parent and is not slid again.
 //
@@ -84,6 +94,7 @@
 // said nothing). `leftAlone` counts the times a phantom keyboard was up and a
 // bottom-pinned thing was NOT slid, because it looked already at the bottom.
 
+const TOP_MIN = 8 // the top probe should read exactly 0; a few pixels is rounding
 const STUCK_MIN = 120 // smaller differences are toolbars and rounding, not the bug
 const SHORT = 0.75 // a page under 3/4 of the screen is never trusted as "full"
 const STATUS_BAR = 62 // with nothing remembered yet: the screen less the status bar
@@ -174,6 +185,19 @@ export function driftFor ({ innerHeight, probeTop, typingNow = false, scale = 1 
 }
 
 /**
+ * A top that scrolls away: how far from the page's top iOS is hanging
+ * top-pinned things, from the top probe's top (where `top: 0` lands now).
+ * Signed: -121 means they sit 121px above where they belong. Junk, a text
+ * box typing or a pinch zoom: 0. Pure, for the tests.
+ */
+export function topDriftFor ({ probeTop, typingNow = false, scale = 1 }) {
+  if (typingNow || scale > 1.01) return 0
+  if (typeof probeTop !== 'number' || !Number.isFinite(probeTop) || Math.abs(probeTop) >= 100000) return 0
+  const drift = Math.round(probeTop)
+  return Math.abs(drift) >= TOP_MIN ? drift : 0
+}
+
+/**
  * Is this thing hung from the bottom (not pinned to the top)? Its unslid top
  * is in the lower half of the view things are hung in now: the page, less
  * any drift. Pure, for the tests.
@@ -208,7 +232,8 @@ let curing = false
 let heldCure = null
 let curedAt = 0
 let probe = null
-const report = { gap: 0, stuckSeen: 0, lastStuck: null, phantom: 0, phantomSeen: 0, lastPhantom: null, drift: 0, driftSeen: 0, lastDrift: null, lastCure: null, leftAlone: 0, lastLeftAlone: null, atTap: null }
+let topProbe = null
+const report = { topDrift: 0, topDriftSeen: 0, lastTopDrift: null, gap: 0, stuckSeen: 0, lastStuck: null, phantom: 0, phantomSeen: 0, lastPhantom: null, drift: 0, driftSeen: 0, lastDrift: null, lastCure: null, leftAlone: 0, lastLeftAlone: null, atTap: null }
 
 function read () {
   try { tallest = JSON.parse(window.localStorage.getItem(STORE) || '{}') || {} } catch { tallest = {} }
@@ -254,8 +279,23 @@ function probeTop () {
 function driftNow () {
   return driftFor({ innerHeight: window.innerHeight, probeTop: probeTop(), typingNow: typing(), scale: window.visualViewport?.scale || 1 })
 }
+/** The top probe: an empty, unseen thing pinned `top: 0`. Its top is where iOS hangs the top now. */
+function topProbeTop () {
+  if (!document.body) return 0
+  if (!topProbe || !topProbe.isConnected) {
+    topProbe = document.createElement('div')
+    topProbe.dataset.screenPinTop = '1'
+    topProbe.setAttribute('aria-hidden', 'true')
+    topProbe.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:0;visibility:hidden;pointer-events:none'
+    document.body.appendChild(topProbe)
+  }
+  return topProbe.getBoundingClientRect().top
+}
+function topDriftNow () {
+  return topDriftFor({ probeTop: topProbeTop(), typingNow: typing(), scale: window.visualViewport?.scale || 1 })
+}
 /** Something is out of place that a cure might clear. */
-const faultNow = () => phantomNow() || driftNow()
+const faultNow = () => phantomNow() || driftNow() || topDriftNow()
 
 function apply () {
   const root = document.documentElement
@@ -285,20 +325,28 @@ function apply () {
     setTimeout(cure, 0)
   }
   report.drift = drift
+  const topDrift = topDriftNow()
+  if (topDrift && !report.topDrift) {
+    report.topDriftSeen += 1
+    report.lastTopDrift = { topDrift, scrollY: Math.round(window.scrollY), at: new Date().toISOString() }
+    setTimeout(cure, 0)
+  }
+  report.topDrift = topDrift
   const total = gap + (drift || band)
   const value = `${total}px`
   if (value !== last) { last = value; root.style.setProperty('--screen-pin-gap', value) }
-  // Only things hung from the bottom move: a bug button some app pins to the
-  // top (Thunder, Space Base's top-right one) sits in the top half and stays.
+  // Things hung from the bottom slide by the bottom's faults; things pinned to
+  // the top (Thunder, Space Base, Cinema Roll's top-right bug button) slide
+  // only when the top itself has moved (`topDrift`), back by that much.
   const vv = window.visualViewport
   for (const el of document.querySelectorAll(PINNED)) {
     if (el.parentElement?.closest(PINNED)) { if (el.style.translate) el.style.translate = ''; continue }
     const rect = el.getBoundingClientRect()
     const slid = slidBy(el)
     const low = drift ? hungFromBottom({ top: rect.top, slid, innerHeight: height, drift }) : rect.top > height / 2
-    const px = total && low
-      ? slideFor({ bottom: rect.bottom, slid, gap, band, vvTop: vv?.offsetTop || 0, vvHeight: vv?.height || 0, drift })
-      : 0
+    const px = low
+      ? (total ? slideFor({ bottom: rect.bottom, slid, gap, band, vvTop: vv?.offsetTop || 0, vvHeight: vv?.height || 0, drift }) : 0)
+      : -topDrift
     if (band && !drift && total && low && px === gap) {
       report.leftAlone += 1
       report.lastLeftAlone = scene(el)
@@ -326,6 +374,8 @@ function scene (el) {
     band: report.phantom,
     drift: report.drift,
     probe: probe ? n(probe.getBoundingClientRect().top) : null,
+    topProbe: topProbe ? n(topProbe.getBoundingClientRect().top) : null,
+    topDrift: report.topDrift,
     el: r ? { top: n(r.top), bottom: n(r.bottom), slid: slidBy(el) } : null,
     focus: document.activeElement?.tagName || null,
     typing: typing(),
