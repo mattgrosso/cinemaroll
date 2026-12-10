@@ -382,6 +382,15 @@ export default {
     // more consistent there, and the interval is a backstop that doesn't
     // depend on any lifecycle event firing at all - between the three, an
     // update gets picked up even if any single trigger fails to fire.
+    // The iOS shell says so itself when it comes to the front (its web view's
+    // visibility events are no more reliable; utils/nativeShell.js). Nothing
+    // else ever fires this event.
+    window.addEventListener('cinemaroll-foreground', () => {
+      this.lastBecameVisibleAt = Date.now();
+      this.checkForServiceWorkerUpdate();
+      this.attemptPendingWritesFlush();
+      this.$store.dispatch('ensurePersonalAwards');
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         this.lastBecameVisibleAt = Date.now();

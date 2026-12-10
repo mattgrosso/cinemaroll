@@ -355,6 +355,13 @@ standalone block (2026-12-03). A new top-pinned thing measured from the page top
 
 ## The iPhone Duo has its own layout (2026-12-09)
 
+**Inside the iOS shell the rainbow lives in the phone's column (2026-12-10).** Matt runs Cinema
+Roll in a native frame on his Duo (`docs/ios-shell.md`); there the page covers the strip under
+the status column, `html.duo-native` is set, and Home's rainbow bar stands in that strip, folded
+and open. Everything below still describes the website and Home Screen app on the Duo, which
+nobody else's phone sees either. A new screen-spanning `position: fixed` layer must be added to
+the `duo-native` list at the end of `duo.scss`.
+
 Matt's phone is a folding iPhone Duo. `src/utils/duo.js` knows it by shape (an iPhone
 whose screen is squarer than 1.6 to 1; Safari can't see the fold) and puts `duo` plus
 `duo-folded` or `duo-open` on `<html>`; a fold or unfold is only a resize. **Everything

@@ -145,7 +145,8 @@ html.duo-open .cinema-roll:has(.home .results-bar) {
   padding-right: var(--duo-spine);
 }
 
-html.duo-open .home .results-bar {
+html.duo-open .home .results-bar,
+html.duo-native .home .results-bar {
   bottom: 0;
   margin: 0 !important;
   position: fixed;
@@ -156,7 +157,8 @@ html.duo-open .home .results-bar {
   z-index: 985;
 }
 
-html.duo-open .home .results-bar .results-actions {
+html.duo-open .home .results-bar .results-actions,
+html.duo-native .home .results-bar .results-actions {
   flex-wrap: nowrap !important;
   height: 100%;
   margin: 0 !important;
@@ -164,13 +166,15 @@ html.duo-open .home .results-bar .results-actions {
   width: 100% !important;
 }
 
-html.duo-open .home .results-bar .btn-group {
+html.duo-open .home .results-bar .btn-group,
+html.duo-native .home .results-bar .btn-group {
   flex-direction: column;
   height: 100%;
   width: 100% !important;
 }
 
-html.duo-open .home .results-bar .results-actions-button {
+html.duo-open .home .results-bar .results-actions-button,
+html.duo-native .home .results-bar .results-actions-button {
   align-items: center;
   border-radius: 0 !important;
   display: flex;
@@ -184,25 +188,30 @@ html.duo-open .home .results-bar .results-actions-button {
 }
 
 html.duo-open .home .results-bar .results-actions-button > i,
-html.duo-open .home .results-bar .results-actions-button .film-club-glyph {
+html.duo-native .home .results-bar .results-actions-button > i,
+html.duo-open .home .results-bar .results-actions-button .film-club-glyph,
+html.duo-native .home .results-bar .results-actions-button .film-club-glyph {
   font-size: 1.35rem;
 }
 
 /* The count, and its "(avg)" / "(views)" / "(log)" word right under the
    number it describes (it was pinned to the bottom of the chip, far from
    the number). */
-html.duo-open .home .results-bar .filtered-count-display {
+html.duo-open .home .results-bar .filtered-count-display,
+html.duo-native .home .results-bar .filtered-count-display {
   font-size: 1.05rem;
 }
 
-html.duo-open .home .results-bar .filtered-count-display > span {
+html.duo-open .home .results-bar .filtered-count-display > span,
+html.duo-native .home .results-bar .filtered-count-display > span {
   align-items: center;
   display: flex;
   flex-direction: column-reverse;
   line-height: 1;
 }
 
-html.duo-open .home .results-bar .filtered-count-display .average-label {
+html.duo-open .home .results-bar .filtered-count-display .average-label,
+html.duo-native .home .results-bar .filtered-count-display .average-label {
   font-size: 0.6rem;
   left: auto;
   line-height: 1;
@@ -211,7 +220,8 @@ html.duo-open .home .results-bar .filtered-count-display .average-label {
   transform: none;
 }
 
-html.duo-open .home .results-bar .filtered-count-display .average-value {
+html.duo-open .home .results-bar .filtered-count-display .average-value,
+html.duo-native .home .results-bar .filtered-count-display .average-value {
   position: static;
 }
 
@@ -220,19 +230,23 @@ html.duo-open .home .results-bar .filtered-count-display .average-value {
    take about the width one icon takes, on one line (the arrow on a line of
    its own "doesn't look right"; at full size beside the icon it "still
    doesn't look right … scale that one individually"). */
-html.duo-open .home .results-bar .chip-sort {
+html.duo-open .home .results-bar .chip-sort,
+html.duo-native .home .results-bar .chip-sort {
   flex-direction: row;
 }
 
-html.duo-open .home .results-bar .chip-sort::after {
+html.duo-open .home .results-bar .chip-sort::after,
+html.duo-native .home .results-bar .chip-sort::after {
   display: none;
 }
 
-html.duo-open .home .results-bar .results-actions-button.chip-sort > i {
+html.duo-open .home .results-bar .results-actions-button.chip-sort > i,
+html.duo-native .home .results-bar .results-actions-button.chip-sort > i {
   font-size: 1.05rem;
 }
 
-html.duo-open .home .results-bar .chip-sort .order-arrow {
+html.duo-open .home .results-bar .chip-sort .order-arrow,
+html.duo-native .home .results-bar .chip-sort .order-arrow {
   font-size: 0.8rem;
   margin: 0 -5px 0 -3px;
 }
@@ -240,7 +254,8 @@ html.duo-open .home .results-bar .chip-sort .order-arrow {
 /* The sort menu opens beside the sort button, which is at the bottom of the
    spine: it grows upward from the bottom of the screen. Bootstrap places it
    with inline styles, hence the !important. */
-html.duo-open .home .results-bar ul.dropdown-menu {
+html.duo-open .home .results-bar ul.dropdown-menu,
+html.duo-native .home .results-bar ul.dropdown-menu {
   inset: auto calc(var(--duo-spine) + 4px) 0.5rem auto !important;
   max-height: calc(100dvh - 1rem);
   overflow-y: auto;
@@ -555,4 +570,118 @@ html.duo-open .home .home-notices .setup-prompt .setup-list {
 html.duo .home .home-notices .letterboxd-import-prompt .prompt-body > * {
   grid-column: 1 / -1;
   grid-row: auto;
+}
+
+/* ---- Inside the iOS shell: the rainbow lives in the phone's column -------
+   Matt, 2026-12-10: "if we made Cinema Roll a native app, would we be able
+   to use that sidebar and put our rainbow in there?" In the shell the page
+   covers the whole screen, the strip under the phone's status column
+   included (utils/duo.js sets duo-native, --duo-column and --duo-status).
+
+   Two things happen. Everything that is NOT the rainbow is moved back out of
+   the strip, so every screen is laid out exactly as it is on the Home Screen
+   web app (the app box by a margin; each layer pinned to the screen by its
+   right edge). And on Home the rainbow bar stands in the strip, folded or
+   open, its buttons starting below the phone's clock and Wi-Fi, its first
+   colour running up behind them. Only Matt's phone runs the shell. */
+html.duo-native {
+  --duo-spine: 0px;
+}
+
+html.duo-native .cinema-roll {
+  margin-right: var(--duo-column);
+  max-width: none;
+  width: auto;
+}
+
+/* Layers pinned to the whole screen stop at the strip. */
+html.duo-native .modal,
+html.duo-native .modal-backdrop,
+html.duo-native .cinemaroll-modal,
+html.duo-native .modal-overlay,
+html.duo-native .settings-panel-overlay,
+html.duo-native .person-modal-overlay,
+html.duo-native .mp-backdrop,
+html.duo-native .wtw-backdrop,
+html.duo-native .hat-sheet-backdrop,
+html.duo-native .bug-report-backdrop,
+html.duo-native .bug-resolution-backdrop,
+html.duo-native .tour-backdrop,
+html.duo-native .howto-backdrop,
+html.duo-native .wrapped,
+html.duo-native .insetBrowserModal,
+html.duo-native .awards-safe-area-shade,
+html.duo-native .su-save,
+html.duo-native .native-signin {
+  right: var(--duo-column) !important;
+  width: auto !important;
+}
+
+html.duo-native .settings-panel {
+  right: var(--duo-column) !important;
+}
+
+html.duo-native .bug-report-trigger {
+  right: calc(var(--duo-column) + 0.75rem);
+}
+
+html.duo-native .scroll-to-top-trigger {
+  right: calc(var(--duo-column) + 75px);
+}
+
+/* Centred notes are centred on the app, not on the screen. */
+html.duo-native .saved-flash,
+html.duo-native .st-toast,
+html.duo-native .hat-toast {
+  left: calc(50% - var(--duo-column) / 2) !important;
+}
+
+/* The rainbow, in the strip. */
+html.duo-native .home .results-bar {
+  /* The sort chip's violet, the foot of the rainbow: it shows in the band
+     kept clear for the phone's home bar. */
+  background: #cd7fe8;
+  padding-top: var(--duo-status);
+  width: var(--duo-column);
+}
+
+/* The first colour runs up behind the phone's clock. */
+html.duo-native .home .results-bar::before {
+  background: #e71d36; /* the settings chip's red, the top of the rainbow */
+  content: "";
+  height: var(--duo-status);
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+html.duo-native .home .results-bar .results-actions-button {
+  padding-bottom: 0 !important;
+}
+
+/* The strip is nearly twice as wide as the open web spine, so the icons grow with it. */
+html.duo-native .home .results-bar .results-actions-button > i,
+html.duo-native .home .results-bar .results-actions-button .film-club-glyph {
+  font-size: 1.6rem;
+}
+
+html.duo-native .home .results-bar .filtered-count-display {
+  font-size: 1.25rem;
+}
+
+html.duo-native .home .results-bar .results-actions-button.chip-sort > i {
+  font-size: 1.3rem;
+}
+
+html.duo-native .home .results-bar .chip-sort .order-arrow {
+  font-size: 1rem;
+}
+
+html.duo-native .home .results-bar .btn-group {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+html.duo-native .home .results-bar ul.dropdown-menu {
+  inset: auto calc(var(--duo-column) + 4px) 0.5rem auto !important;
 }

@@ -1,0 +1,20 @@
+{
+  "appId": "com.mattgrosso.cinemaroll",
+  "appName": "Cinema Roll",
+  "webDir": "dist",
+  "server": {
+    "url": "https://cinemaroll.org",
+    "allowNavigation": [
+      "cinemaroll.org",
+      "www.cinemaroll.org"
+    ]
+  },
+  "ios": {
+    "contentInset": "never",
+    "scheme": "Cinema Roll",
+    "handleApplicationNotifications": false,
+    "appendUserAgent": "CinemaRollNative/1",
+    "limitsNavigationsToAppBoundDomains": true,
+    "backgroundColor": "#212529"
+  }
+}

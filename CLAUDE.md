@@ -35,6 +35,7 @@ imported, so they cost nothing until then:
 - `docs/history/ui-and-layout.md` — layout bugs, image perf, MovieDetail, Insights
 - `docs/history/tooling-and-auth.md` — lint/CI, sign-in, bug reporting, versioning
 - `docs/history/mixed-bug-rounds.md` — assorted bug-report rounds
+- `docs/ios-shell.md` — the iOS shell Matt runs on his iPhone Duo (a frame around the live site; sign-in hand-off, the rainbow in the phone's column, how to build)
 - `docs/history/geography-removed.md` — maps feature, built and removed; read before any
   second attempt
 

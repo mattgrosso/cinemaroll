@@ -16,6 +16,7 @@
 
 import axios from 'axios';
 import { getAuth } from 'firebase/auth';
+import { isNativeShell } from './nativeShell.js';
 
 export function pushApiConfigured () {
   return Boolean(process.env.VUE_APP_PUSH_API_URL && process.env.VUE_APP_VAPID_PUBLIC_KEY);
@@ -32,7 +33,9 @@ export function pushSupport () {
     standalone,
     // iOS exposes the APIs only once installed, so !supported on iOS IS the
     // install hint; on desktop Chrome etc. a tab is fine.
-    needsInstall: isIOS && !standalone,
+    // The iOS shell is a web view: no Push API, and no Home Screen step to offer.
+    needsInstall: isIOS && !standalone && !isNativeShell(),
+    native: isNativeShell(),
     permission: ('Notification' in window) ? Notification.permission : 'unsupported'
   };
 }

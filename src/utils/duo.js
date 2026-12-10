@@ -10,8 +10,9 @@
 // layout they had (Matt: "we should just leave it the way it was").
 import { reactive } from 'vue';
 import { bannerColour } from '../assets/javascript/bannerColour.js';
+import { isNativeShell } from './nativeShell.js';
 
-export const duo = reactive({ is: false, open: false });
+export const duo = reactive({ is: false, open: false, native: false });
 
 export function duoState ({ ua, screenW, screenH, innerW, innerH }) {
   const short = Math.min(screenW, screenH);
@@ -57,7 +58,42 @@ function apply () {
   root.classList.toggle('duo', next.is);
   root.classList.toggle('duo-open', next.is && next.open);
   root.classList.toggle('duo-folded', next.is && !next.open);
+  applyNative(root, next);
   if (next.is) paintColumn();
+}
+
+// Inside the iOS shell (utils/nativeShell.js) the page covers the WHOLE
+// screen, the strip under the phone's status column included (measured in the
+// Duo simulator: 466x678 folded, safe-area-inset-right 84). `duo-native` moves
+// the app back out of that strip and stands the rainbow bar in it instead
+// (duo.scss). --duo-column is the strip's width; --duo-status is how far down
+// the phone's own clock, Wi-Fi and (folded) camera reach, which iOS gives no
+// measurement for: 151 points folded and 107 open, read off screenshots.
+export const NATIVE_COLUMN = 84;
+export const NATIVE_STATUS = { folded: 156, open: 112 };
+
+export function nativeColumnWidth (measured) {
+  return measured >= 40 && measured <= 140 ? Math.round(measured) : NATIVE_COLUMN;
+}
+
+let insetProbe = null;
+
+function measuredInset () {
+  if (!insetProbe) {
+    insetProbe = document.createElement('div');
+    insetProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;top:0;left:0;padding-right:env(safe-area-inset-right)';
+    document.documentElement.appendChild(insetProbe);
+  }
+  return parseFloat(getComputedStyle(insetProbe).paddingRight) || 0;
+}
+
+function applyNative (root, next) {
+  const native = next.is && isNativeShell();
+  duo.native = native;
+  root.classList.toggle('duo-native', native);
+  if (!native) return;
+  root.style.setProperty('--duo-column', `${nativeColumnWidth(measuredInset())}px`);
+  root.style.setProperty('--duo-status', `${next.open ? NATIVE_STATUS.open : NATIVE_STATUS.folded}px`);
 }
 
 // Opening or closing the phone is only a resize to the page, and iOS does not

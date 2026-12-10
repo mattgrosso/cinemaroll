@@ -9,6 +9,7 @@ import { trackScreen, trackWhenOnline } from "../assets/javascript/usageEvents.j
 
 const Home = lazyScreen(() => import(/* webpackChunkName: "home" */ "../components/Home.vue"));
 const Login = lazyScreen(() => import(/* webpackChunkName: "login" */ "../components/Login.vue"));
+const NativeSignIn = lazyScreen(() => import(/* webpackChunkName: "native-signin" */ "../components/NativeSignIn.vue"));
 const PickMedia = lazyScreen(() => import(/* webpackChunkName: "pick-media" */ "../components/PickMedia.vue"));
 const RateMovie = lazyScreen(() => import(/* webpackChunkName: "rate-movie" */ "../components/RateMovie.vue"));
 const ReconcilePlaceholder = lazyScreen(() => import(/* webpackChunkName: "reconcile-placeholder" */ "../components/ReconcilePlaceholder.vue"));
@@ -90,6 +91,15 @@ const routes = [
     meta: {
       // Back-link identity: what this screen is called, and where back
       // goes when there is no history to go back to.
+      title: 'Sign in',
+      requiresLogin: false
+    },
+  },
+  {
+    // Opened only by the iOS shell, in the system sign-in sheet (utils/nativeShell.js).
+    path: '/native-signin',
+    component: NativeSignIn,
+    meta: {
       title: 'Sign in',
       requiresLogin: false
     },

@@ -305,8 +305,11 @@ describe('a finger on the open film page\'s poster scrolls the details beside it
 
 describe('Duo, round five', () => {
   const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
+  // A rule by one of its selectors: alone, or first in a list (the open
+  // spine's rules are shared with the iOS shell's html.duo-native).
   const rule = (selector) => {
-    const at = scss.indexOf(selector + ' {');
+    const alone = scss.indexOf('\n' + selector + ' {');
+    const at = alone >= 0 ? alone : scss.indexOf('\n' + selector + ',\n');
     return at < 0 ? '' : scss.slice(at, scss.indexOf('}', at));
   };
 

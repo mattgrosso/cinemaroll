@@ -17,7 +17,8 @@
 // The config below is Movie Hat's public web config, already shipped inside
 // its own bundle — there is nothing secret in it.
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, signOut, onAuthStateChanged } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, signInWithCustomToken, signOut, onAuthStateChanged } from 'firebase/auth';
+import { isNativeShell, nativeGoogleSignIn } from '../../utils/nativeShell.js';
 
 const APP_NAME = 'movieHat';
 
@@ -144,6 +145,14 @@ export function watchMovieHatAuth (callback) {
  * the address is what Movie Hat's membership is keyed by.
  */
 export async function connectMovieHat () {
+  // The iOS shell can't open Google's popup; it signs in through the system
+  // sheet and hands back a Google access token, which any Firebase project
+  // with Google sign-in accepts (utils/nativeShell.js).
+  if (isNativeShell()) {
+    const tokens = await nativeGoogleSignIn('hat');
+    const native = await signInWithCredential(movieHatAuth(), GoogleAuthProvider.credential(null, tokens.accessToken));
+    return native?.user || null;
+  }
   const provider = new GoogleAuthProvider();
   // Always offer the chooser: the Google account that owns your hats may not
   // be the one you're signed into Cinema Roll with.

@@ -7,6 +7,7 @@ import {
   GoogleAuthProvider,
   OAuthProvider,
   signInWithPopup,
+  signInWithCredential,
   signInWithCustomToken,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -18,6 +19,7 @@ import {
 import * as Sentry from "@sentry/vue";
 import { getRating, rawScore } from "../assets/javascript/GetRating";
 import { pushRoute } from '@/router/appRouter.js';
+import { isNativeShell, nativeGoogleSignIn } from '@/utils/nativeShell.js';
 import { markSessionExpired } from '@/utils/sessionExpiredNotice.js';
 import ErrorLogService from "../services/ErrorLogService.js";
 import { markStalled, fetchWithTimeout } from '../utils/networkHealth.js';
@@ -1503,6 +1505,16 @@ export default createStore({
       return context.dispatch('loginWithGoogle');
     },
     async loginWithGoogle (context) {
+      // Inside the iOS shell Google refuses the popup (an embedded web view),
+      // so the shell signs in through the system sheet and hands back
+      // Google's tokens (utils/nativeShell.js). Every browser takes the popup.
+      if (isNativeShell()) {
+        const tokens = await nativeGoogleSignIn('cinemaroll');
+        const credential = GoogleAuthProvider.credential(tokens.idToken || null, tokens.accessToken || null);
+        const native = await signInWithCredential(getAuth(), credential);
+        context.dispatch('completeLogin', native.user);
+        return;
+      }
       const result = await signInWithPopup(getAuth(), new GoogleAuthProvider());
       context.dispatch('completeLogin', result.user);
     },

@@ -29,3 +29,11 @@ pnpm-debug.log*
 vite.config.*.timestamp-*
 newsletter-brief.json
 scripts/scratch/
+
+# The iOS shell (ios/): build output, and Capacitor's two frameworks, which
+# ios/fetch-capacitor.sh downloads.
+ios/App/build/
+ios/App/build-sim/
+ios/App/*.log
+ios/vendor/capacitor-swift-pm/*.xcframework
+ios/App/CapApp-SPM/.build

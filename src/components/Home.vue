@@ -1040,7 +1040,10 @@
                      and permission may only be requested from a real tap
                      (see the parallax post-mortem in vue-ui.md: never ask
                      spontaneously, degrade silently). -->
-                <small v-if="pushSupportInfo.needsInstall" class="form-text text-white d-block mb-2">
+                <small v-if="pushSupportInfo.native && !pushSupportInfo.supported" class="form-text text-white d-block mb-2">
+                  Notifications aren't in the iPhone app yet. They still come through Cinema Roll on your Home Screen.
+                </small>
+                <small v-else-if="pushSupportInfo.needsInstall" class="form-text text-white d-block mb-2">
                   To get notifications on iOS, first add Cinema Roll to your Home Screen
                   (Share <i class="bi bi-box-arrow-up"></i> → Add to Home Screen), then come back here.
                 </small>
