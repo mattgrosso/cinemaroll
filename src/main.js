@@ -128,5 +128,5 @@ if (allowDevSentry || (process.env.NODE_ENV !== "development" && !isTestBrowser(
   });
 }
 
-startDuo();
+startDuo(router);
 app.mount("#app");

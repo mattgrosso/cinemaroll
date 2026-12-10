@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { duoState } from '../utils/duo.js';
-import { mosaicClasses, TILE_SPANS } from '../assets/javascript/duoMosaic.js';
+import { duoState, columnColourFor } from '../utils/duo.js';
+import { mosaicLayout, wantedSize, WALLS } from '../assets/javascript/duoMosaic.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15';
@@ -33,54 +33,103 @@ describe('knowing the iPhone Duo by its shape', () => {
   });
 });
 
-// Lays the tiles out the way the browser will (12 columns, dense packing) and
-// returns the rows as arrays of film indexes.
-function pack (classes) {
+// Marks every cell each tile covers; throws on an overlap.
+function cellsOf (wall, cols) {
   const grid = [];
-  const free = (r, c) => !grid[r] || grid[r][c] === undefined;
-  classes.forEach((cls, index) => {
-    const [cols, rows, pinned] = TILE_SPANS[cls];
-    for (let r = 0; ; r++) {
-      const starts = pinned ? [pinned - 1] : Array.from({ length: 12 - cols + 1 }, (_, c) => c);
-      const at = starts.find((c0) => {
-        for (let dr = 0; dr < rows; dr++) for (let dc = 0; dc < cols; dc++) if (!free(r + dr, c0 + dc)) return false;
-        return true;
-      });
-      if (at === undefined) continue;
-      for (let dr = 0; dr < rows; dr++) {
-        grid[r + dr] = grid[r + dr] || [];
-        for (let dc = 0; dc < cols; dc++) grid[r + dr][at + dc] = index;
+  wall.forEach((tile, index) => {
+    expect(tile.col + tile.span - 1, `film ${index} runs off the right`).toBeLessThanOrEqual(cols);
+    for (let r = tile.row - 1; r < tile.row - 1 + tile.span; r++) {
+      grid[r] = grid[r] || Array(cols).fill(null);
+      for (let c = tile.col - 1; c < tile.col - 1 + tile.span; c++) {
+        expect(grid[r][c], `films ${grid[r][c]} and ${index} overlap`).toBe(null);
+        grid[r][c] = index;
       }
-      return;
     }
   });
   return grid;
 }
 
-describe('the Duo poster wall', () => {
+// A spread of scores like a real library's: mostly middling, some loved.
+function scores (count, seed = 7) {
+  let x = seed;
+  return Array.from({ length: count }, () => {
+    x = (x * 1103515245 + 12345) % 2147483648;
+    return 3 + (x / 2147483648) * 7;
+  });
+}
+
+describe('the Duo poster wall: a better score, a bigger poster', () => {
+  it('the score picks the size', () => {
+    expect(wantedSize(9.8, 'open')).toBe(3);
+    expect(wantedSize(9.0, 'open')).toBe(3);
+    expect(wantedSize(8.99, 'open')).toBe(2);
+    expect(wantedSize(7.5, 'open')).toBe(2);
+    expect(wantedSize(7.49, 'open')).toBe(1);
+    expect(wantedSize(null, 'open')).toBe(1); // unrated
+    expect(wantedSize('9.21', 'folded')).toBe(4); // full width when folded
+    expect(wantedSize(8, 'folded')).toBe(2);
+  });
+
+  it('a loved film first in the list gets the biggest poster, a disliked one the smallest', () => {
+    const wall = mosaicLayout([9.8, 4.75, 6.74, 6.06, 9.21, 6.61], 'open', false);
+    expect(wall[0]).toEqual({ col: 1, row: 1, span: 3 });
+    expect(wall[1].span).toBe(1);
+  });
+
   for (const mode of ['open', 'folded']) {
-    it(`${mode}: every film gets a tile and every row ends flush, for any number of films`, () => {
-      for (let count = 5; count <= 320; count++) {
-        const classes = mosaicClasses(count, mode);
-        expect(classes.length, `${count} films`).toBe(count);
-        const grid = pack(classes);
-        for (const [r, cells] of grid.entries()) {
-          const filled = Array.from({ length: 12 }, (_, c) => cells[c] !== undefined).every(Boolean);
-          expect(filled, `${mode}, ${count} films, row ${r}`).toBe(true);
+    const { cols } = WALLS[mode];
+
+    it(`${mode}: no overlaps and no holes, for any number of films`, () => {
+      for (const count of [5, 6, 7, 11, 23, 48, 120, 333, 1519]) {
+        const list = scores(count, count);
+        const grid = cellsOf(mosaicLayout(list, mode, false), cols);
+        // Every column is filled solid from the top down to its own bottom.
+        for (let c = 0; c < cols; c++) {
+          let ended = false;
+          for (const [r, cells] of grid.entries()) {
+            if (cells[c] === null) ended = true;
+            else expect(ended, `${mode}, ${count} films: a hole above row ${r + 1}, column ${c + 1}`).toBe(false);
+          }
         }
       }
     });
 
+    it(`${mode}: no film is drawn bigger than its score earns`, () => {
+      const list = scores(400);
+      mosaicLayout(list, mode, false).forEach((tile, i) => {
+        expect(tile.span).toBeLessThanOrEqual(wantedSize(list[i], mode));
+      });
+    });
+
+    it(`${mode}: most films keep the size they earned`, () => {
+      const list = scores(400);
+      const wall = mosaicLayout(list, mode, false);
+      const kept = wall.filter((tile, i) => tile.span === wantedSize(list[i], mode)).length;
+      expect(kept / list.length).toBeGreaterThan(0.8);
+    });
+
     it(`${mode}: the films above don't move when more load at the bottom`, () => {
-      const before = mosaicClasses(120, mode);
-      const after = mosaicClasses(180, mode);
-      expect(after.slice(0, 100)).toEqual(before.slice(0, 100));
+      const list = scores(180);
+      const before = mosaicLayout(list.slice(0, 120), mode, false);
+      const after = mosaicLayout(list, mode, false);
+      expect(after.slice(0, 120)).toEqual(before);
+    });
+
+    it(`${mode}: a finished list ends nearly level`, () => {
+      const wall = mosaicLayout(scores(200), mode, true);
+      const bottoms = Array(cols).fill(0);
+      wall.forEach((tile) => { for (let c = tile.col - 1; c < tile.col - 1 + tile.span; c++) bottoms[c] = Math.max(bottoms[c], tile.row + tile.span - 1); });
+      expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1);
     });
   }
+});
 
-  it('open: it is not a plain grid — four poster sizes in the first screens', () => {
-    const sizes = new Set(mosaicClasses(60, 'open'));
-    expect(sizes.has('mz-hero') && sizes.has('mz-big') && sizes.has('mz-bigr') && sizes.has('mz-q') && sizes.has('mz-s')).toBe(true);
+describe('the phone\'s column takes the screen\'s colour', () => {
+  it('a screen with its own background gives it; a see-through one gives the app\'s grey', () => {
+    expect(columnColourFor('rgb(0, 0, 0)')).toBe('rgb(0, 0, 0)');
+    expect(columnColourFor('rgba(0, 0, 0, 0)')).toBe('');
+    expect(columnColourFor('transparent')).toBe('');
+    expect(columnColourFor(undefined)).toBe('');
   });
 });
 
@@ -99,5 +148,32 @@ describe('the Duo layout stays on the Duo', () => {
     for (const top of tops) {
       for (const part of top.split(',')) expect(part.trim(), top).toMatch(/^html\.duo/);
     }
+  });
+});
+
+describe('Duo fixes that are only styles', () => {
+  const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
+  const rule = (selector) => {
+    const at = scss.indexOf(selector + ' {');
+    return at < 0 ? '' : scss.slice(at, scss.indexOf('}', at));
+  };
+
+  it('search suggestions open below the box, with their own height', () => {
+    const panel = rule('html.duo .home .typeahead-panel');
+    expect(panel).toMatch(/top: 100%/);
+    expect(panel).toMatch(/bottom: auto/);
+    expect(panel).toMatch(/max-height: [^;]*!important/);
+  });
+
+  it('the bug button is never moved to the middle of the screen', () => {
+    // The first try parked it at right: 50% on an open film page.
+    const moves = scss.split('}').filter((block) => block.includes('.bug-report-trigger'));
+    expect(moves.length).toBeGreaterThan(0);
+    for (const block of moves) expect(block).not.toMatch(/right:[^;]*\d+%/);
+  });
+
+  it('a folded film page is every phone\'s page: only the open phone is restyled', () => {
+    const filmRules = scss.split('}').filter((block) => block.includes('.movie-detail-page'));
+    for (const block of filmRules) expect(block.split('{')[0]).not.toMatch(/html\.duo(-folded)?[ :]/);
   });
 });

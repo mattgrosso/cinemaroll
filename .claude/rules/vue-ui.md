@@ -365,26 +365,39 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
 - **The phone's own column** (clock, Wi-Fi) runs down the right edge, 84 points, outside
   the page. A web page can't draw in it. iOS paints it the BODY's background colour and
   follows changes live (measured in the iOS 27.2 Duo simulator: red body over a blue
-  html gave a red column). So a screen whose background isn't `#212529` sets the body
-  colour in duo.scss (`html.duo:has(.movie-detail-page) body`), or the column shows as a
-  mismatched strip (Matt's first Duo screenshot: grey column beside the black film page).
-- **Home is the "rainbow spine"** (picked from four mockups): no banner or poster chain,
-  the name small at top-left, posters edge to edge, and the SAME rainbow bar (same
-  buttons, icons, order) stood on end, fixed to the right edge beside the phone's
-  column. It starts below `--top-strip`. The sort menu opens to its left from the
-  bottom. The bug button moves left of it.
-- **The poster wall** (`assets/javascript/duoMosaic.js`): "when it's open, it just looks
-  like a boring grid … I want something cooler." Films are laid in full-width BANDS on
-  a 12-column grid (a half-width hero, third-width features left and right, rows of four
-  and six), so every row ends flush for any count; a leftover single film re-rows the
-  band before it. Tile classes reach the `<li>` through DBGridLayoutSearchResult's
-  `tileClass` prop (the component has three roots, so a class on its tag is dropped).
-  One-to-four-film lists keep the old count classes.
-- **A film's page is the "open book"**: the poster replaces the backdrop
-  (`duoPosterPath`). Folded it fills the screen; open it is the sticky left page and the
-  whole existing page is the right page, nothing removed ("I don't want to lose any
-  information").
+  html gave a red column). `duo.js` therefore sets the body to the routed screen's own
+  background after every navigation (`columnColourFor`; `!important`, because the app's
+  body colour is), so a black film page gets a black column with no per-screen rule.
+- **The header on every screen is a "film strip"**: the banner photo as one short wide
+  band (`--duo-band`), the name where it always is; the poster chain never shows ("the
+  poster chain across the top is pretty ugly"). A game's own banner (name drawn in) is
+  shown whole inside the band. First try on Home had no banner and a small name at
+  top-left: "pretty small and kind of just vanishes".
+- **Home is the "rainbow spine"** (picked from four mockups): posters edge to edge and
+  the SAME rainbow bar (same buttons, icons, order) stood on end, fixed to the right
+  edge beside the phone's column. It starts below `--top-strip`. The sort menu opens to
+  its left from the bottom. Open, the search box sits on the film strip; its
+  suggestions open DOWNWARD on the Duo ("they expand off the top of the screen").
+- **The bug button stays top-right on every Duo screen** (beside the spine on Home). It
+  was parked mid-screen on the open film page once: "pinned awkwardly in like the
+  middle of the screen". Make room for it; don't move it.
+- **The poster wall** (`assets/javascript/duoMosaic.js`): a film's SCORE picks its
+  poster's size ("we should have that size difference mean something … rated higher get
+  larger posters"): 9+ the biggest (half width open, full width folded), 7.5+ a 2x2,
+  the rest one cell, packed in order onto six cells across (four folded). A tile that
+  doesn't fit the gap in front of it is shrunk, never grown. Placement reaches the
+  `<li>` as an inline style through DBGridLayoutSearchResult's `tileStyle` prop (the
+  component has three roots, so a style on its tag is dropped); big tiles load a
+  sharper poster. One-to-four-film lists keep the old count classes. The first try
+  sized by position in the list and was replaced the same night.
+- **A film's page is the "open book", only when OPEN**: the poster replaces the backdrop
+  (`duoPosterPath`) as the sticky left page and the whole existing page is the right
+  page, nothing removed ("I don't want to lose any information"). Folded it is every
+  phone's page (the full-screen poster was tried: "closed … we should still use the
+  banner image").
+- **Other screens** were looked at one by one at both sizes (2026-12-09). Open, Insights
+  drops its 600-point column and Showtimes goes three across; the rest already fill
+  the width. A new screen should be looked at with `duo` sizes before it ships.
 - To look at it without the phone: Playwright WebKit with an iPhone user agent,
   `screen` 466x678 + viewport 382x678 (folded) or `screen` 669x951 + viewport 867x669
   (open). The open sizes are Apple's published ones, not yet measured on the phone.
-- Other screens (Insights, games, Film Club, …) still use the ordinary layout on the Duo.

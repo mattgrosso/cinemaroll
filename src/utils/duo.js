@@ -38,8 +38,40 @@ function apply () {
   cl.toggle('duo-folded', next.is && !next.open);
 }
 
-export function startDuo () {
+// The phone's own column down the right edge takes the BODY's colour, so the
+// body is given the colour of whatever screen is showing: the routed screen's
+// own background if it has one (the film page's black, a game's felt), else
+// the app's usual grey. Asked again a few times after each navigation because
+// screens are loaded lazily and paint late.
+const APP_GREY = '';
+let paintTimers = [];
+
+export function columnColourFor (background) {
+  if (!background || background === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(background)) return APP_GREY;
+  return background;
+}
+
+function paintColumn () {
+  if (!duo.is) return;
+  const screen = document.querySelector('.app-main > *');
+  const colour = columnColourFor(screen && getComputedStyle(screen).backgroundColor);
+  // The app's own body colour is set !important, so this must be too.
+  for (const el of [document.body, document.documentElement]) {
+    if (colour) el.style.setProperty('background-color', colour, 'important');
+    else el.style.removeProperty('background-color');
+  }
+}
+
+function paintColumnSoon () {
+  paintTimers.forEach(clearTimeout);
+  paintTimers = [60, 400, 1500].map((ms) => setTimeout(paintColumn, ms));
+}
+
+export function startDuo (router) {
   apply();
   // Opening or closing the phone is only a resize to the page.
   window.addEventListener('resize', apply);
+  if (!duo.is) return;
+  paintColumnSoon();
+  if (router) router.afterEach(paintColumnSoon);
 }

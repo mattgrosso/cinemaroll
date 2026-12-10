@@ -13,8 +13,8 @@
           <span>{{ backLabel }}</span>
         </template>
       </div>
-      <!-- On the iPhone Duo the poster stands in for the wide backdrop: it
-           fills the folded screen and is the left page when open (duo.scss). -->
+      <!-- On an OPEN iPhone Duo the poster stands in for the wide backdrop,
+           as the left page of a two-page spread (duo.scss). -->
       <img v-if="movie && duoPosterPath"
            :src="`https://image.tmdb.org/t/p/w780${duoPosterPath}`"
            :alt="`${movie.title} poster`"
@@ -987,7 +987,8 @@ export default {
   },
   computed: {
     duoPosterPath () {
-      return duo.is ? (this.getPosterPath(this.result) || null) : null;
+      // Only when the phone is open; folded, the page is every phone's.
+      return duo.is && duo.open ? (this.getPosterPath(this.result) || null) : null;
     },
     shownPosterOptions () {
       return this.posterOptions.slice(0, this.postersShown);

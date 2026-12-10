@@ -1,7 +1,8 @@
 <template>
   <li
     class="grid-layout-media-result"
-    :class="[{'not-rated': result.falseEntry, 'loading': isLoading}, tileClass]"
+    :class="{'not-rated': result.falseEntry, 'loading': isLoading}"
+    :style="tileStyle"
     :id="sanitizeId(result.dbKey)"
     @click="showDetails(`Info-${this.topStructure(result).id}`)"
   >
@@ -355,11 +356,11 @@ export default {
       type: Object,
       required: true
     },
-    // The iPhone Duo's poster wall names each tile's size (duoMosaic.js).
-    // A prop, not a class on the tag: this component has three roots, so a
-    // class from the parent would land nowhere.
-    tileClass: {
-      type: String,
+    // The iPhone Duo's poster wall places each tile itself (duoMosaic.js):
+    // grid-column and grid-row. A prop, not a style on the tag: this
+    // component has three roots, so one from the parent would land nowhere.
+    tileStyle: {
+      type: Object,
       default: null
     },
     keywordCounts: {
@@ -848,7 +849,10 @@ export default {
       if (!path) {
         return notFoundImage;
       }
-      return `https://image.tmdb.org/t/p/w342${path}`;
+      // A big tile on the iPhone Duo's poster wall is up to 400 points wide;
+      // every other tile, and every other device, gets the usual size.
+      const big = /span [2-4]/.test(this.tileStyle?.gridColumn || '');
+      return `https://image.tmdb.org/t/p/${big ? 'w780' : 'w342'}${path}`;
     },
     getBackdropPath (result) {
       // Check if user has selected a custom backdrop

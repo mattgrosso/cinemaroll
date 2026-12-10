@@ -1611,11 +1611,11 @@
                 {{ group.categoryDisplay }}
                 <i class="bi bi-arrow-down-up group-header-icon"></i>
               </h6>
-              <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoMosaicFor(group.movies.length) }]">
+              <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoWallFor(group.movies) }]">
                 <DBGridLayoutSearchResult
                   v-for="(result, index) in group.movies"
                   :key="result.movie.id"
-                  :tileClass="duoTile(group.movies.length, index)"
+                  :tileStyle="duoTileStyle(duoWallFor(group.movies), index)"
                   :result="result"
                   :keywordCounts="allCounts.keywords"
                   :allCounts="allCounts"
@@ -1630,11 +1630,11 @@
             </div>
           </div>
           <!-- Regular results list -->
-          <ul v-else class="grid-layout pb-3" :class="[listCountClasses, { 'duo-mosaic': duoMosaicFor(paginatedSortedResults.length) }]">
+          <ul v-else class="grid-layout pb-3" :class="[listCountClasses, { 'duo-mosaic': duoWall }]">
             <DBGridLayoutSearchResult
               v-for="(result, index) in paginatedSortedResults"
               :key="result.movie.id"
-              :tileClass="duoTile(paginatedSortedResults.length, index)"
+              :tileStyle="duoTileStyle(duoWall, index)"
               :result="result"
               :keywordCounts="allCounts.keywords"
               :allCounts="allCounts"
@@ -2009,7 +2009,10 @@ import { makePlaceholderId } from '../utils/placeholderId.js';
 import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix } from '../assets/javascript/watchNumbers.js';
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
 import { duo } from '../utils/duo.js';
-import { mosaicClasses } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout } from '../assets/javascript/duoMosaic.js';
+
+// One wall per list of films, so a group's tiles aren't re-packed per tile.
+const duoWallCache = new WeakMap();
 import {
   countDirectors as countDirectorsUtil,
   countCastCrew as countCastCrewUtil,
@@ -4142,6 +4145,11 @@ export default {
         return false;
       });
     },
+    // The main list's wall on the iPhone Duo. While more films are still to
+    // load, the bottom is left open for them.
+    duoWall () {
+      return this.duoWallFor(this.paginatedSortedResults, !this.canLoadMore);
+    },
     listCountClasses () {
       const count = this.paginatedSortedResults.length;
 
@@ -5346,16 +5354,23 @@ export default {
         value: override
       });
     },
-    // The iPhone Duo's poster wall (duoMosaic.js): a tile class per film, or
-    // null on every other device and for the one-to-four layouts, which stay
-    // as they are.
-    duoMosaicFor (count) {
-      if (!duo.is || count < 5) return null;
-      return mosaicClasses(count, duo.open ? 'open' : 'folded');
+    // The iPhone Duo's poster wall (duoMosaic.js): where each film's tile
+    // goes and how big, by its score. Null on every other device and for the
+    // one-to-four layouts, which stay as they are.
+    duoWallFor (movies, complete = true) {
+      if (!duo.is || !movies || movies.length < 5) return null;
+      const mode = duo.open ? 'open' : 'folded';
+      const key = `${mode}:${complete}`;
+      let byMode = duoWallCache.get(movies);
+      if (!byMode) duoWallCache.set(movies, (byMode = {}));
+      if (!byMode[key]) {
+        byMode[key] = mosaicLayout(movies.map((result) => this.mostRecentRating(result).calculatedTotal), mode, complete);
+      }
+      return byMode[key];
     },
-    duoTile (count, index) {
-      const tiles = this.duoMosaicFor(count);
-      return tiles ? tiles[index] : null;
+    duoTileStyle (wall, index) {
+      const tile = wall && wall[index];
+      return tile ? { gridColumn: `${tile.col} / span ${tile.span}`, gridRow: `${tile.row} / span ${tile.span}` } : null;
     },
     getGridClassesForGroup (count) {
       return {
