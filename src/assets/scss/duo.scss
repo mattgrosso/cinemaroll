@@ -1,0 +1,247 @@
+/* The iPhone Duo's own layout (2026-12-09). EVERY rule here starts with
+   html.duo, the class utils/duo.js puts on <html> only on that phone, so no
+   other phone, tablet or computer is touched (duo.test.js holds that).
+
+   The phone's status column runs down the right edge, outside the page. A
+   web page cannot draw in it; iOS fills it with the page's BODY colour and
+   follows that colour live (measured in the iOS 27.2 Duo simulator). So each
+   screen below makes the body match what sits beside the column.
+
+   !important is used on purpose: these override deep, older selectors in
+   Home.vue and scoped ones in MovieDetail.vue, and route styles load after
+   this file. */
+
+html.duo {
+  --duo-spine: 52px;
+}
+
+/* ---- Home: the rainbow spine ------------------------------------------
+   Matt picked this from four mockups: no banner, no poster chain, the
+   posters edge to edge, and the rainbow bar stood on end against the right
+   edge so it reads as one strip with the phone's own column. Same buttons,
+   same icons, same order: only the direction changes. */
+html.duo .cinema-roll:has(.home .results-bar) {
+  padding-right: var(--duo-spine);
+}
+
+html.duo .home .results-bar {
+  bottom: 0;
+  margin: 0 !important;
+  position: fixed;
+  right: 0;
+  /* Below the thin top line that keeps the status bar crisp: nothing may
+     lie over that line (see .top-strip in App.vue). */
+  top: var(--top-strip, 0px);
+  width: var(--duo-spine);
+  /* Over the page, under the bug button (990) and every pop-up. */
+  z-index: 985;
+}
+
+html.duo .home .results-bar .results-actions {
+  flex-wrap: nowrap !important;
+  height: 100%;
+  margin: 0 !important;
+  max-width: none !important;
+  width: 100% !important;
+}
+
+html.duo .home .results-bar .btn-group {
+  flex-direction: column;
+  height: 100%;
+  width: 100% !important;
+}
+
+html.duo .home .results-bar .results-actions-button {
+  border-radius: 0 !important;
+  flex: 1 1 0 !important;
+  margin: 0 !important;
+  max-width: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  width: 100% !important;
+}
+
+/* The count chip's words stack in the narrow strip. */
+html.duo .home .results-bar .filtered-count-display span {
+  display: block;
+  line-height: 1.15;
+}
+
+/* The bug button keeps its corner, beside the spine, not on top of it. */
+html.duo .cinema-roll:has(.home .results-bar) .bug-report-trigger {
+  right: calc(var(--duo-spine) + 0.5rem);
+}
+
+/* The header: just the name, small, top-left. The banner photo and the
+   poster chain are gone on Home ("the poster chain across the top is pretty
+   ugly. The banner images really aren't shaped to fit this"). */
+html.duo .cinema-roll:has(.app-main > .home) .header {
+  justify-content: flex-start;
+}
+
+html.duo .cinema-roll:has(.app-main > .home) .header .random-banner,
+html.duo .cinema-roll:has(.app-main > .home) .header .top-posters {
+  display: none !important;
+}
+
+html.duo .cinema-roll:has(.app-main > .home) .header .home-link {
+  background: none;
+  bottom: auto;
+  display: inline-block;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  padding: 0.4rem 1rem 0;
+  position: relative;
+  right: auto;
+}
+
+html.duo .cinema-roll:has(.app-main > .home) .header .version-only {
+  background: none;
+  bottom: auto;
+  position: relative;
+  right: auto;
+}
+
+/* The wall runs to both edges of the page. */
+html.duo .home {
+  max-width: none !important;
+}
+
+html.duo .home .results:not(.results-bar) {
+  margin-left: -1rem;
+  margin-right: -1rem;
+}
+
+/* ---- Home: the poster wall --------------------------------------------
+   Tile classes come from assets/javascript/duoMosaic.js, which builds the
+   wall from full-width bands so every row ends flush. */
+html.duo .home ul.grid-layout.duo-mosaic {
+  grid-auto-flow: dense;
+  grid-template-columns: repeat(12, 1fr) !important;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li {
+  aspect-ratio: 2 / 3;
+  grid-column: span 2 !important;
+  grid-row: span 1 !important;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li > img.poster {
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li.mz-q {
+  grid-column: span 3 !important;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li.mz-t {
+  grid-column: span 4 !important;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li.mz-h {
+  grid-column: span 6 !important;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li.mz-hero {
+  grid-column: span 6 !important;
+  grid-row: span 3 !important;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li.mz-big {
+  grid-column: span 4 !important;
+  grid-row: span 2 !important;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li.mz-bigr {
+  grid-column: 9 / span 4 !important;
+  grid-row: span 2 !important;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li.mz-wide {
+  grid-column: span 8 !important;
+  grid-row: span 2 !important;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li.mz-wider {
+  grid-column: 5 / span 8 !important;
+  grid-row: span 2 !important;
+}
+
+/* ---- A film's page: the open book -------------------------------------
+   The poster stands in for the wide backdrop (MovieDetail swaps the image
+   on the Duo). Folded, it fills the screen and the page scrolls up over it
+   as before. Open, it is the left page and everything the film's page has
+   always shown is the right page, unchanged ("I don't want to lose any
+   information"). The phone's column takes the page's black. */
+html.duo:has(.movie-detail-page),
+html.duo:has(.movie-detail-page) body {
+  background-color: #000 !important;
+}
+
+html.duo-folded .movie-detail-page .movie-header {
+  height: calc(100dvh - 7.5rem) !important;
+}
+
+html.duo-open .movie-detail-page {
+  align-items: start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+html.duo-open .movie-detail-page .movie-header {
+  height: calc(100dvh - var(--top-strip, 0px)) !important;
+  position: sticky;
+  top: var(--top-strip, 0px);
+}
+
+html.duo-open .movie-detail-page .movie-content,
+html.duo-open .movie-detail-page .loading-container {
+  margin: 0 !important;
+  max-width: none !important;
+  min-width: 0;
+}
+
+html.duo .movie-detail-page .movie-header .backdrop-image.duo-poster {
+  object-position: center top;
+}
+
+/* ---- Small fits ------------------------------------------------------- */
+
+/* The version sits beside the name, not under its last letters. */
+html.duo .cinema-roll:has(.app-main > .home) .header .home-link .version {
+  margin-left: 0.4rem;
+  position: static;
+}
+
+/* Open, the name and the search box share one line: the header floats over
+   the top-left corner and the search box stays centred beside it. */
+html.duo-open .cinema-roll:has(.app-main > .home) {
+  position: relative;
+}
+
+html.duo-open .cinema-roll:has(.app-main > .home) .header {
+  left: 0;
+  position: absolute;
+  top: var(--top-strip, 0px);
+  width: auto;
+  z-index: 1;
+}
+
+/* The sort menu opens beside the spine, from the bottom, where the sort
+   button is, and clear of the bug button in the top corner. Bootstrap
+   places it with inline styles, hence the !important. */
+html.duo .home .results-bar ul.dropdown-menu {
+  bottom: 0 !important;
+  inset: auto 100% 0 auto !important;
+  max-height: calc(100dvh - 5rem);
+  overflow-y: auto;
+  transform: none !important;
+}
+
+/* On an open film page the bug button sits on the poster's corner, as it
+   sat on the backdrop, not on the score. */
+html.duo-open:has(.movie-detail-page) .bug-report-trigger {
+  right: calc(50% + 0.5rem);
+}

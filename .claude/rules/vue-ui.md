@@ -352,3 +352,39 @@ Safari). Backdrops may still fill in behind the island. `safeTop.test.js` lists 
 In the installed app the 8px top line (`--top-strip`, App.vue) also lies over the
 page top: BackLink and the bug button get the line's height + 5px in App.vue's
 standalone block (2026-12-03). A new top-pinned thing measured from the page top does too.
+
+## The iPhone Duo has its own layout (2026-12-09)
+
+Matt's phone is a folding iPhone Duo. `src/utils/duo.js` knows it by shape (an iPhone
+whose screen is squarer than 1.6 to 1; Safari can't see the fold) and puts `duo` plus
+`duo-folded` or `duo-open` on `<html>`; a fold or unfold is only a resize. **Everything
+Duo-only lives in `src/assets/scss/duo.scss` behind `html.duo`** ("we need to maintain
+the layout for non-Duo phones … leave it the way it was"); `duo.test.js` fails on any
+rule there that isn't scoped. Don't put Duo rules in component styles.
+
+- **The phone's own column** (clock, Wi-Fi) runs down the right edge, 84 points, outside
+  the page. A web page can't draw in it. iOS paints it the BODY's background colour and
+  follows changes live (measured in the iOS 27.2 Duo simulator: red body over a blue
+  html gave a red column). So a screen whose background isn't `#212529` sets the body
+  colour in duo.scss (`html.duo:has(.movie-detail-page) body`), or the column shows as a
+  mismatched strip (Matt's first Duo screenshot: grey column beside the black film page).
+- **Home is the "rainbow spine"** (picked from four mockups): no banner or poster chain,
+  the name small at top-left, posters edge to edge, and the SAME rainbow bar (same
+  buttons, icons, order) stood on end, fixed to the right edge beside the phone's
+  column. It starts below `--top-strip`. The sort menu opens to its left from the
+  bottom. The bug button moves left of it.
+- **The poster wall** (`assets/javascript/duoMosaic.js`): "when it's open, it just looks
+  like a boring grid … I want something cooler." Films are laid in full-width BANDS on
+  a 12-column grid (a half-width hero, third-width features left and right, rows of four
+  and six), so every row ends flush for any count; a leftover single film re-rows the
+  band before it. Tile classes reach the `<li>` through DBGridLayoutSearchResult's
+  `tileClass` prop (the component has three roots, so a class on its tag is dropped).
+  One-to-four-film lists keep the old count classes.
+- **A film's page is the "open book"**: the poster replaces the backdrop
+  (`duoPosterPath`). Folded it fills the screen; open it is the sticky left page and the
+  whole existing page is the right page, nothing removed ("I don't want to lose any
+  information").
+- To look at it without the phone: Playwright WebKit with an iPhone user agent,
+  `screen` 466x678 + viewport 382x678 (folded) or `screen` 669x951 + viewport 867x669
+  (open). The open sizes are Apple's published ones, not yet measured on the phone.
+- Other screens (Insights, games, Film Club, …) still use the ordinary layout on the Duo.

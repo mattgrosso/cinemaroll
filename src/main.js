@@ -18,6 +18,8 @@ import "./assets/scss/fonts.css";
 
 import { createApp } from "vue";
 import App from "./App.vue";
+import "./assets/scss/duo.scss"; // the iPhone Duo's own layout; every rule is behind html.duo
+import { startDuo } from "./utils/duo.js";
 import "./utils/screenPin.js"; // keeps the bug button at the real bottom of the screen (iOS cuts the page short)
 import store from "./store";
 import router from './router';
@@ -126,4 +128,5 @@ if (allowDevSentry || (process.env.NODE_ENV !== "development" && !isTestBrowser(
   });
 }
 
+startDuo();
 app.mount("#app");

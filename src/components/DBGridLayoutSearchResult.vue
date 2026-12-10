@@ -1,7 +1,7 @@
 <template>
   <li
     class="grid-layout-media-result"
-    :class="{'not-rated': result.falseEntry, 'loading': isLoading}"
+    :class="[{'not-rated': result.falseEntry, 'loading': isLoading}, tileClass]"
     :id="sanitizeId(result.dbKey)"
     @click="showDetails(`Info-${this.topStructure(result).id}`)"
   >
@@ -354,6 +354,13 @@ export default {
     result: {
       type: Object,
       required: true
+    },
+    // The iPhone Duo's poster wall names each tile's size (duoMosaic.js).
+    // A prop, not a class on the tag: this component has three roots, so a
+    // class from the parent would land nowhere.
+    tileClass: {
+      type: String,
+      default: null
     },
     keywordCounts: {
       type: Object,

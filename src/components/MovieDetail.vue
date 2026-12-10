@@ -13,7 +13,13 @@
           <span>{{ backLabel }}</span>
         </template>
       </div>
-      <img v-if="movie && getBackdropPath()"
+      <!-- On the iPhone Duo the poster stands in for the wide backdrop: it
+           fills the folded screen and is the left page when open (duo.scss). -->
+      <img v-if="movie && duoPosterPath"
+           :src="`https://image.tmdb.org/t/p/w780${duoPosterPath}`"
+           :alt="`${movie.title} poster`"
+           class="backdrop-image duo-poster">
+      <img v-else-if="movie && getBackdropPath()"
            :src="`https://image.tmdb.org/t/p/w1280${getBackdropPath()}`"
            :alt="`${movie.title} backdrop`"
            class="backdrop-image">
@@ -849,6 +855,7 @@ import { findOtherAwardsForMovie } from '../assets/javascript/otherAwards.js';
 import { sortByAcademyCategoryOrder } from '../assets/javascript/academyAwards.js';
 import { awardNameWithThe } from '../assets/javascript/personalAwards.js';
 import { warmImageCache, posterUrl, backdropUrl } from '../assets/javascript/offlinePosterCache.js';
+import { duo } from '../utils/duo.js';
 import { orderPosterOptions, userLanguageFrom, POSTER_FIRST_PAGE, POSTER_PAGE_STEP } from '../assets/javascript/posterOptions.js';
 import { countDirectors, countCastCrew, countGenres, countKeywords, countStudios, countPlaces } from '../assets/javascript/entityCounts.js';
 import { periodNames, countPeriods } from '../assets/javascript/settingTimes.js';
@@ -979,6 +986,9 @@ export default {
     }
   },
   computed: {
+    duoPosterPath () {
+      return duo.is ? (this.getPosterPath(this.result) || null) : null;
+    },
     shownPosterOptions () {
       return this.posterOptions.slice(0, this.postersShown);
     },

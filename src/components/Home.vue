@@ -1611,10 +1611,11 @@
                 {{ group.categoryDisplay }}
                 <i class="bi bi-arrow-down-up group-header-icon"></i>
               </h6>
-              <ul class="grid-layout" :class="getGridClassesForGroup(group.movies.length)">
+              <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoMosaicFor(group.movies.length) }]">
                 <DBGridLayoutSearchResult
                   v-for="(result, index) in group.movies"
                   :key="result.movie.id"
+                  :tileClass="duoTile(group.movies.length, index)"
                   :result="result"
                   :keywordCounts="allCounts.keywords"
                   :allCounts="allCounts"
@@ -1629,10 +1630,11 @@
             </div>
           </div>
           <!-- Regular results list -->
-          <ul v-else class="grid-layout pb-3" :class="listCountClasses">
+          <ul v-else class="grid-layout pb-3" :class="[listCountClasses, { 'duo-mosaic': duoMosaicFor(paginatedSortedResults.length) }]">
             <DBGridLayoutSearchResult
               v-for="(result, index) in paginatedSortedResults"
               :key="result.movie.id"
+              :tileClass="duoTile(paginatedSortedResults.length, index)"
               :result="result"
               :keywordCounts="allCounts.keywords"
               :allCounts="allCounts"
@@ -2006,6 +2008,8 @@ import { collectEntriesNeedingStamp, stampBackfillUpdates } from '../assets/java
 import { makePlaceholderId } from '../utils/placeholderId.js';
 import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix } from '../assets/javascript/watchNumbers.js';
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
+import { duo } from '../utils/duo.js';
+import { mosaicClasses } from '../assets/javascript/duoMosaic.js';
 import {
   countDirectors as countDirectorsUtil,
   countCastCrew as countCastCrewUtil,
@@ -5341,6 +5345,17 @@ export default {
         path: 'settings/groupOrderOverride',
         value: override
       });
+    },
+    // The iPhone Duo's poster wall (duoMosaic.js): a tile class per film, or
+    // null on every other device and for the one-to-four layouts, which stay
+    // as they are.
+    duoMosaicFor (count) {
+      if (!duo.is || count < 5) return null;
+      return mosaicClasses(count, duo.open ? 'open' : 'folded');
+    },
+    duoTile (count, index) {
+      const tiles = this.duoMosaicFor(count);
+      return tiles ? tiles[index] : null;
     },
     getGridClassesForGroup (count) {
       return {
