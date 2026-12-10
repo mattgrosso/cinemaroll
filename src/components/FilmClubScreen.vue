@@ -465,6 +465,7 @@
 // summary, the friends list (each row opens the per-friend comparison),
 // and the directory for sending requests. All set math is pure in
 // src/assets/javascript/social.js; this screen only renders and dispatches.
+import { duo } from '../utils/duo.js';
 import BackLink from './games/BackLink.vue';
 import { trackEvent } from '../utils/usage.js';
 import SkeletonBlock from './SkeletonBlock.vue';
@@ -818,7 +819,8 @@ export default {
       trackEvent('friend-request-sent');
     },
     poster (path) {
-      return `https://image.tmdb.org/t/p/w185${path}`;
+      // The Duo draws these posters much larger (duo.scss), so it asks for a sharper one.
+      return `https://image.tmdb.org/t/p/${duo.is ? 'w342' : 'w185'}${path}`;
     },
     clearSeenPick () {
       this.seenPick = null;

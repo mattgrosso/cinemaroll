@@ -460,3 +460,12 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
 - To look at it without the phone: Playwright WebKit with an iPhone user agent,
   `screen` 466x678 + viewport 382x678 (folded) or `screen` 669x951 + viewport 867x669
   (open). The open sizes are Apple's published ones, not yet measured on the phone.
+
+**In the shell the rainbow is on every screen (2026-12-10).** "It would be cool if we had that
+rainbow over there all the time. It kept that as a unified thing." `NativeSpine.vue` (mounted in
+App.vue, drawn only for `duo.native`) is the same strip on every screen but Home: yellow is the
+way Home, violet the way to search (`/?open=search`), the gear goes to `/?open=settings`; the
+section you are in has its icon filled. While Settings is open in the shell the rest of Home is
+hidden (`.home-settings-open`): "it shouldn't have the grid content below it". Film Club and
+Watchlist posters are larger on any Duo; the activity row fills the height left on the screen.
+`nativeSpine.test.js`.

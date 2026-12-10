@@ -22,7 +22,7 @@ import { isNativeShell, nativeGoogleSignIn } from '../../utils/nativeShell.js';
 
 const APP_NAME = 'movieHat';
 
-const MOVIE_HAT_CONFIG = {
+export const MOVIE_HAT_CONFIG = {
   apiKey: 'AIzaSyDlfyRC1BgoQ6UCPKsX-dvFC9HumeEwGjg',
   authDomain: 'movie-hat-9c418.firebaseapp.com',
   databaseURL: 'https://movie-hat-9c418-default-rtdb.firebaseio.com',
@@ -146,8 +146,11 @@ export function watchMovieHatAuth (callback) {
  */
 export async function connectMovieHat () {
   // The iOS shell can't open Google's popup; it signs in through the system
-  // sheet and hands back a Google access token, which any Firebase project
-  // with Google sign-in accepts (utils/nativeShell.js).
+  // sheet, where /native-signin signs in to MOVIE HAT's project and hands
+  // back that sign-in's Google access token (utils/nativeShell.js). A token
+  // from Cinema Roll's own Google sign-in is refused here: Firebase only
+  // takes Google tokens issued to its own project ("invalid credential",
+  // Matt, 2026-12-10).
   if (isNativeShell()) {
     const tokens = await nativeGoogleSignIn('hat');
     const native = await signInWithCredential(movieHatAuth(), GoogleAuthProvider.credential(null, tokens.accessToken));

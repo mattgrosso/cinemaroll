@@ -1,7 +1,7 @@
 <template>
   <!-- px/pb only — top padding is set in CSS so the header→input gap
        exactly matches the input→rainbow gap (0.75rem). -->
-  <div class="home px-3 pb-3 mx-auto">
+  <div class="home px-3 pb-3 mx-auto" :class="{ 'home-settings-open': showSettingsPanel }">
 
     <div v-if="$store.state.dbLoaded" class="search-bar mx-auto">
       <div class="input-group search-input-group mb-1 col-12 md-col-6">
@@ -2250,6 +2250,9 @@ export default {
     }
   },
   watch: {
+    '$route.query.open' () {
+      this.openFromSpine();
+    },
     // A brand-new account starts the first look: stamped once on the account,
     // so the tour and the setup list follow it to every device.
     onboardingShouldStart: {
@@ -2521,6 +2524,7 @@ export default {
     },
   },
   mounted () {
+    this.openFromSpine();
     this.armLoadingSpinner();
     this.rateDraftOnDevice = readRateDraft(this.$store.getters.databaseTopKey, Date.now());
     // The crowd's ratings and my synced diary, for the sort, the chips and
@@ -5228,6 +5232,22 @@ export default {
     },
     getListOfYearsFromRange (yearRange) {
       return getListOfYearsFromRangeUtil(yearRange);
+    },
+    // The iOS shell's rainbow on other screens (NativeSpine) sends Settings
+    // and Search here as /?open=settings and /?open=search.
+    async openFromSpine () {
+      const what = this.$route?.query?.open;
+      if (what !== 'settings' && what !== 'search') return;
+      const query = { ...this.$route.query };
+      delete query.open;
+      this.$router.replace({ path: '/', query }).catch(() => {});
+      if (what === 'settings') {
+        this.showSettingsPanel = true;
+        return;
+      }
+      this.showSettingsPanel = false;
+      await this.$nextTick();
+      this.$refs.searchInput?.focus();
     },
     toggleSettingsPanel () {
       this.showSettingsPanel = !this.showSettingsPanel;

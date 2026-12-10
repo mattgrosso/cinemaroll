@@ -42,7 +42,10 @@ import {
   getRedirectResult
 } from 'firebase/auth';
 
+import { MOVIE_HAT_CONFIG } from '../assets/javascript/movieHatAuth.js';
+
 const APP_NAME = 'nativeHandoff';
+const HAT_APP_NAME = 'nativeHandoffHat';
 const TRIED = 'cinemaroll.nativeSignin.tried';
 const OWNERS = ['d9392ba2c3157de5f79180ae378a7564f4fe6d9c15de66383ce95bad21b7cadc'];
 
@@ -65,10 +68,14 @@ export function handBackUrl ({ idToken, accessToken, error }) {
   return `cinemaroll://auth#${params.toString()}`;
 }
 
-function handoffAuth () {
-  const existing = getApps().find((app) => app.name === APP_NAME);
+// Movie Hat is another Firebase project, and Firebase takes a Google token
+// only from a sign-in done for that same project. So the hat's sign-in runs
+// on an app set up as Movie Hat, and its token is the one handed back.
+function handoffAuth (forHat = false) {
+  const name = forHat ? HAT_APP_NAME : APP_NAME;
+  const existing = getApps().find((app) => app.name === name);
   if (existing) return getAuth(existing);
-  const app = initializeApp(getApp().options, APP_NAME);
+  const app = initializeApp(forHat ? MOVIE_HAT_CONFIG : getApp().options, name);
   return initializeAuth(app, {
     persistence: browserSessionPersistence,
     popupRedirectResolver: browserPopupRedirectResolver
@@ -105,6 +112,9 @@ export default {
       return provider;
     },
     async start () {
+      // Movie Hat signs in through its own project's page on another domain.
+      // A redirect there loses its place on iOS; a pop-up from a tap doesn't.
+      if (this.forHat) return this.offerButton('Sign in with the Google account that owns your hats.');
       let auth;
       try {
         auth = handoffAuth();
@@ -131,11 +141,13 @@ export default {
     },
     async signIn () {
       this.busy = true;
-      const auth = handoffAuth();
+      const auth = handoffAuth(this.forHat);
       try {
         this.finish(await signInWithPopup(auth, this.provider()));
       } catch (error) {
-        if (error?.code === 'auth/popup-blocked' || error?.code === 'auth/operation-not-supported-in-this-environment') {
+        if (this.forHat) {
+          this.offerButton(`Google sign-in didn't finish (${error?.code || 'unknown'}). Try again.`);
+        } else if (error?.code === 'auth/popup-blocked' || error?.code === 'auth/operation-not-supported-in-this-environment') {
           try { await signInWithRedirect(auth, this.provider()); } catch (again) { this.offerButton(`Couldn't open Google sign-in (${again?.code || 'unknown'}).`); }
         } else {
           this.offerButton(`Google sign-in didn't finish (${error?.code || 'unknown'}). Try again.`);
@@ -147,7 +159,7 @@ export default {
       const credential = GoogleAuthProvider.credentialFromResult(result);
       const email = result?.user?.email;
       // This tab's own session has done its job.
-      handoffAuth().signOut().catch(() => {});
+      handoffAuth(this.forHat).signOut().catch(() => {});
       if (!(await isOwner(email))) {
         this.showButton = false;
         this.message = 'The Cinema Roll iPhone app is private. Use cinemaroll.org in your browser instead.';

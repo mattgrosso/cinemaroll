@@ -33,6 +33,7 @@
     </main>
     <AppFooter v-if="$store.state.dbLoaded"/>
     <BugReportButton/>
+    <NativeSpine/>
   </div>
 </template>
 
@@ -40,6 +41,7 @@
 import AppFooter from "./components/Footer.vue";
 import AppHeader from "./components/Header.vue";
 import BugReportButton from "./components/BugReportButton.vue";
+import NativeSpine from "./components/NativeSpine.vue";
 import OfflineBanner from "./components/OfflineBanner.vue";
 import LibraryAccessBanner from "./components/LibraryAccessBanner.vue";
 import RouteProgress from "./components/RouteProgress.vue";
@@ -58,6 +60,7 @@ export default {
     AppFooter,
     AppHeader,
     BugReportButton,
+    NativeSpine,
     LibraryAccessBanner,
     OfflineBanner
   },

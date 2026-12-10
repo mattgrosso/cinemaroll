@@ -586,6 +586,71 @@ html.duo .home .home-notices .letterboxd-import-prompt .prompt-body > * {
   grid-row: auto;
 }
 
+/* ---- Film Club and Watchlist: bigger on the Duo --------------------------
+   Matt, 2026-12-10: in the Film Club's activity "we have a lot more vertical
+   space now to show those posters larger … expand to fill this gap to the
+   bottom of the screen", and "generally things could be a little bit larger
+   on this screen … on all of these tabs"; the watchlist "could probably be a
+   little bit bigger". The activity posters take the height the screen has
+   left under them (the row still scrolls sideways); the other rows go up a
+   size. */
+html.duo-folded .film-club-screen .cs-feed-row {
+  --feed-poster-h: clamp(190px, calc(100dvh - 454px), 440px);
+}
+
+html.duo-open .film-club-screen .cs-feed-row {
+  --feed-poster-h: clamp(190px, calc(100dvh - 296px), 480px);
+}
+
+html.duo .film-club-screen .cs-feed-row .cs-poster-note { font-size: 0.86rem; }
+html.duo .film-club-screen .cs-feed-row .cs-poster-stars { font-size: 0.8rem; }
+html.duo .film-club-screen .cs-feed-row .cs-poster-when { font-size: 0.8rem; }
+html.duo .film-club-screen .cs-section-title { font-size: 1.2rem; }
+
+html.duo .film-club-screen .cs-poster-row:not(.cs-feed-row) .cs-poster-card,
+html.duo .film-club-screen .cs-poster-row:not(.cs-feed-row) .cs-poster {
+  width: 104px;
+}
+
+html.duo .film-club-screen .cs-poster-row:not(.cs-feed-row) .cs-poster {
+  height: 156px;
+}
+
+html.duo-open .film-club-screen .cs-poster-row:not(.cs-feed-row) .cs-poster-card,
+html.duo-open .film-club-screen .cs-poster-row:not(.cs-feed-row) .cs-poster {
+  width: 130px;
+}
+
+html.duo-open .film-club-screen .cs-poster-row:not(.cs-feed-row) .cs-poster {
+  height: 195px;
+}
+
+html.duo .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-card,
+html.duo .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-poster-frame,
+html.duo .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-poster {
+  width: 130px;
+}
+
+html.duo .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-poster-frame,
+html.duo .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-poster {
+  height: 195px;
+}
+
+html.duo-open .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-card,
+html.duo-open .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-poster-frame,
+html.duo-open .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-poster {
+  width: 156px;
+}
+
+html.duo-open .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-poster-frame,
+html.duo-open .watchlist-screen .watchlist-row-wrapper:not(.watchlist-row-large) .watchlist-poster {
+  height: 234px;
+}
+
+html.duo .watchlist-screen .watchlist-meta { font-size: 0.78rem; }
+html.duo .watchlist-screen .section-title { font-size: 1.25rem; }
+html.duo .watchlist-screen .section-caption { font-size: 0.86rem; }
+
 /* ---- Inside the iOS shell: the rainbow lives in the phone's column -------
    Matt, 2026-12-10: "if we made Cinema Roll a native app, would we be able
    to use that sidebar and put our rainbow in there?" In the shell the page
@@ -724,4 +789,116 @@ html.duo-native .home .results-bar .btn-group {
 
 html.duo-native .home .results-bar ul.dropdown-menu {
   inset: auto calc(var(--duo-column) + 4px) 0.5rem auto !important;
+}
+
+/* ---- The rainbow on every other screen (components/NativeSpine.vue) ------
+   Matt, 2026-12-10: "when I go to games, it's gone … it would be cool if we
+   had that rainbow over there all the time. It kept that as a unified thing."
+   Same strip, colours and order as Home's bar above; yellow is the way Home
+   and violet the way to search. The screen you are on has its icon filled. */
+html.duo-native .native-spine {
+  /* Violet only in the band kept clear for the phone's home bar, so the top
+     can show the screen's own colour where there is no header photo. */
+  box-shadow: inset 0 calc(-1 * env(safe-area-inset-bottom)) 0 #cd7fe8;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-top: var(--duo-status);
+  position: fixed;
+  right: 0;
+  top: 0;
+  transition: padding-top 0.25s ease;
+  width: var(--duo-column);
+  z-index: 985;
+}
+
+html.duo-native .native-spine::before {
+  background: var(--duo-cap, #212529);
+  content: "";
+  height: var(--duo-status);
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  transition: height 0.25s ease;
+}
+
+/* A screen with no header photo (a film's page) keeps its own colour up there. */
+html.duo-native .native-spine.spine-plain::before {
+  background: transparent;
+}
+
+html.duo-native .native-spine-button {
+  align-items: center;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex: 1 1 0;
+  justify-content: center;
+  margin: 0;
+  min-height: 40px;
+  /* Apple's own status items sit 6 points left of the strip's middle. */
+  padding: 0 12px 0 0;
+  width: 100%;
+}
+
+html.duo-native .native-spine-button > i {
+  font-size: 1.35rem;
+  -webkit-text-stroke: 0.55px currentColor;
+}
+
+html.duo-native .native-spine-button.spine-current > i {
+  -webkit-text-stroke: 0;
+}
+
+html.duo-native .native-spine-button:active {
+  filter: brightness(0.82);
+}
+
+html.duo-native .native-spine-button.spine-settings { background: #e71d36; color: #fff; }
+html.duo-native .native-spine-button.spine-games { background: #ff9f1c; color: #000; }
+html.duo-native .native-spine-button.spine-home { background: #ffd700; color: #000; }
+html.duo-native .native-spine-button.spine-insights { background: #24d776; color: #000; }
+html.duo-native .native-spine-button.spine-club { background: #1d8bf1; color: #000; }
+html.duo-native .native-spine-button.spine-watchlist { background: #5a189a; color: #fff; }
+html.duo-native .native-spine-button.spine-search { background: #cd7fe8; color: #fff; }
+
+/* ---- Settings is a screen of its own in the shell ------------------------
+   On every phone Settings opens in line, above the grid. With the rainbow as
+   the way around, that read wrong (Matt, 2026-12-10: "when I scroll down, I
+   get to my grid again … it shouldn't have the grid content below it"). So
+   while it is open, the rest of Home steps aside. Open, the groups run in two
+   columns ("it doesn't feel like we're really using the space very well"). */
+html.duo-native .home.home-settings-open .search-bar,
+html.duo-native .home.home-settings-open .home-notices,
+html.duo-native .home.home-settings-open .results-exist > :not(.settings-panel-inline) {
+  display: none !important;
+}
+
+html.duo-native .home.home-settings-open .settings-panel-inline {
+  border: 0;
+  box-shadow: none;
+  margin-bottom: 0;
+  max-width: none;
+}
+
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body {
+  column-gap: 0.75rem;
+  columns: 2;
+}
+
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > * {
+  break-inside: avoid;
+}
+
+html.duo-native.duo-open .home.home-settings-open {
+  padding-top: calc(var(--duo-band) + 0.5rem) !important;
+}
+
+/* A film's page ran to the page's edge while the phone's column beside it
+   was its own black. With the rainbow there it needs its margin back. */
+html.duo-native .movie-detail-page .movie-content,
+html.duo-native .movie-detail-page .movie-content > .container {
+  padding-right: 0.75rem !important;
 }
