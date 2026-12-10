@@ -68,9 +68,13 @@ function apply () {
 // the app back out of that strip and stands the rainbow bar in it instead
 // (duo.scss). --duo-column is the strip's width; --duo-status is how far down
 // the phone's own clock, Wi-Fi and (folded) camera reach, which iOS gives no
-// measurement for: 151 points folded and 107 open, read off screenshots.
+// measurement for. Read off screenshots: folded, the Wi-Fi ring's dots end
+// at 163 points and its soft halo at about 166; open, 107 and about 110.
+// The first values (156 / 112) stopped inside the halo and the rainbow's red
+// showed under the ring (Matt, 2026-12-10: "the red is bleeding underneath
+// the Wi-Fi indicator"), so these leave clear air below it.
 export const NATIVE_COLUMN = 84;
-export const NATIVE_STATUS = { folded: 156, open: 112 };
+export const NATIVE_STATUS = { folded: 178, open: 124 };
 
 export function nativeColumnWidth (measured) {
   return measured >= 40 && measured <= 140 ? Math.round(measured) : NATIVE_COLUMN;

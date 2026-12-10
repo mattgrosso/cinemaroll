@@ -662,22 +662,33 @@ html.duo-native .home .results-bar .results-actions-button {
   padding-bottom: 0 !important;
 }
 
-/* The strip is nearly twice as wide as the open web spine, so the icons grow with it. */
+/* The buttons sit right under the phone's own clock, bell and Wi-Fi ring, so
+   they are drawn to match them (Matt, 2026-12-10: "match the weight and size
+   of the Apple icons there … we want it to really look like it's built in").
+   Apple's glyphs there are about 21 points and semibold; Bootstrap's icons
+   are a thin outline, so they are set at that size and thickened with a
+   stroke of their own colour. The count is set like the clock: the system
+   face, 17 points, semibold. */
 html.duo-native .home .results-bar .results-actions-button > i,
 html.duo-native .home .results-bar .results-actions-button .film-club-glyph {
-  font-size: 1.6rem;
+  font-size: 1.35rem;
+  -webkit-text-stroke: 0.55px currentColor;
 }
 
 html.duo-native .home .results-bar .filtered-count-display {
-  font-size: 1.25rem;
+  font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
 }
 
 html.duo-native .home .results-bar .results-actions-button.chip-sort > i {
-  font-size: 1.3rem;
+  font-size: 1.15rem;
 }
 
 html.duo-native .home .results-bar .chip-sort .order-arrow {
-  font-size: 1rem;
+  font-size: 0.95rem;
+  -webkit-text-stroke: 0.4px currentColor;
 }
 
 html.duo-native .home .results-bar .btn-group {
