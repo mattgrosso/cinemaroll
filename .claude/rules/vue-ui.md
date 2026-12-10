@@ -491,5 +491,13 @@ column (`NativeSpine.vue`, drawn only for `duo.native`; styles at the end of `du
   check always runs and the reload goes straight to the hard one (App.vue).
 - While Settings is open the rest of Home is hidden (`.home-settings-open`): "it shouldn't
   have the grid content below it". Film Club and Watchlist posters are larger on any Duo.
+- **Film Club Activity has its own shell sizes** (report 2026-12-10: "small posters crammed up
+  at the top"): the Duo sizes subtract a header, tab row and bug button the shell doesn't draw,
+  which left 224-point posters over half an empty screen. In the shell the strip runs to the
+  build stamp (100dvh minus 166 folded / 185 open, measured in WebKit with the shell's user
+  agent), and the width is held to ~85% of the card (`128cqw` tall, the `.cs-section` is a size
+  container) so folded the next card still peeks in: 270x404 folded, 323x484 open, no page
+  scroll. A strip filling the height alone was wider than the row. Offered if one-and-a-bit
+  cards folded feels too much: a two-across (four open) grid. `filmClubFeedSize.test.js`.
 A new screen with tabs or main actions should publish them; a new game needs a `GAME_BANDS`
 row (`nativeSpine.test.js` fails without one).

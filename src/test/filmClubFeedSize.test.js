@@ -53,3 +53,45 @@ describe('Film Club Activity feed poster size', () => {
     expect(card).toMatch(/width:\s*var\(--feed-poster-w\)/);
   });
 });
+
+// Report (2026-12-10, Matt on his Duo, in the iOS shell): "the film club
+// activity tab … uses small posters crammed up at the top of the screen". The
+// Duo sizes still took off room for a header, tab row and bug button the
+// shell doesn't draw: 224-point posters folded over ~300 points of nothing.
+// The shell has its own sizes in duo.scss, measured in WebKit at the Duo's
+// sizes with the shell's user agent.
+describe('Film Club Activity feed in the iOS shell on the Duo', () => {
+  const duoCss = readFileSync(join(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+
+  function duoRule (selector) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = duoCss.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
+    return match ? match[1] : '';
+  }
+
+  const SHELL = /--feed-poster-h:\s*clamp\((\d+)px,\s*min\(calc\(100dvh - (\d+)px - env\(safe-area-inset-bottom, 0px\)\),\s*(\d+)cqw\),\s*(\d+)px\)/;
+
+  for (const [fold, height] of [['folded', 678], ['open', 669]]) {
+    it(`fills the screen down to the build stamp, ${fold}`, () => {
+      const found = duoRule(`html.duo-native.duo-${fold} .film-club-screen .cs-feed-row`).match(SHELL);
+      expect(found).not.toBeNull();
+      const [, floor, rest, , cap] = found.map(Number);
+      // Everything else on the tab in the shell is ~150-190 points; the
+      // non-shell Duo sizes take 296-454 off, which is the bug.
+      expect(rest).toBeLessThanOrEqual(200);
+      // Not so little that the strip pushes the page into a scroll.
+      expect(rest).toBeGreaterThanOrEqual(150);
+      expect(height - rest).toBeGreaterThanOrEqual(470);
+      expect(cap).toBeGreaterThanOrEqual(height - rest);
+      expect(floor).toBeLessThan(height - rest);
+    });
+  }
+
+  it('holds a poster narrower than the row, so the next card peeks in', () => {
+    // 2:3, so N cqw tall is 2N/3 cqw wide: under ~90% of the card's inside.
+    const found = duoRule('html.duo-native.duo-folded .film-club-screen .cs-feed-row').match(SHELL);
+    expect(Number(found[3]) * 2 / 3).toBeLessThanOrEqual(90);
+    expect(duoRule('html.duo-native .film-club-screen .cs-section')).toMatch(/container-type:\s*inline-size/);
+  });
+});

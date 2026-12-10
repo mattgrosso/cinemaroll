@@ -607,6 +607,41 @@ html.duo .film-club-screen .cs-feed-row .cs-poster-stars { font-size: 0.8rem; }
 html.duo .film-club-screen .cs-feed-row .cs-poster-when { font-size: 0.8rem; }
 html.duo .film-club-screen .cs-section-title { font-size: 1.2rem; }
 
+/* In the iOS shell there is no header, no tab row and no bug button over
+   the page (the column holds them), so the sizes above left half the screen
+   empty: 224-point posters folded with ~300 points of nothing under them
+   (Matt, 2026-12-10: "small posters crammed up at the top of the screen …
+   make those posters much larger"). Here the strip runs from under its
+   heading to just above the build stamp. What comes off is everything else
+   on the tab, measured in WebKit at 466x678 folded and 951x669 open with the
+   shell's user agent: heading and paddings above (~56 / ~63), the two
+   caption lines and the card's paddings below (~60 / ~66), the build stamp
+   (26 / 28) and the screen's trimmed bottom padding. Re-measure if anything
+   is added above or below the strip (filmClubFeedSize.test.js). */
+html.duo-native .film-club-screen {
+  padding-bottom: 0.75rem;
+}
+
+/* Folded, the height alone made a poster wider than the row (512 tall is 341
+   wide in a 316 row): one card, clipped, and no sign there were more. So the
+   width is held to ~85% of the card's inside (128cqw tall = 85cqw wide) and
+   the next card always peeks in. Open, the height is what binds. */
+html.duo-native .film-club-screen .cs-section {
+  container-type: inline-size;
+}
+
+html.duo-native.duo-folded .film-club-screen .cs-feed-row {
+  --feed-poster-h: clamp(190px, min(calc(100dvh - 166px - env(safe-area-inset-bottom, 0px)), 128cqw), 640px);
+}
+
+html.duo-native.duo-open .film-club-screen .cs-feed-row {
+  --feed-poster-h: clamp(190px, min(calc(100dvh - 185px - env(safe-area-inset-bottom, 0px)), 128cqw), 640px);
+}
+
+html.duo-native .film-club-screen .cs-feed-row .cs-poster-note { font-size: 0.95rem; }
+html.duo-native .film-club-screen .cs-feed-row .cs-poster-stars { font-size: 0.88rem; }
+html.duo-native .film-club-screen .cs-feed-row .cs-poster-when { font-size: 0.88rem; }
+
 html.duo .film-club-screen .cs-poster-row:not(.cs-feed-row) .cs-poster-card,
 html.duo .film-club-screen .cs-poster-row:not(.cs-feed-row) .cs-poster {
   width: 104px;
