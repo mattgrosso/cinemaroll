@@ -11,6 +11,16 @@ function describes (event, hint) {
 }
 
 /**
+ * Capacitor's own console bridge in the iOS shell (docs/ios-shell.md). It
+ * sends every console line to Xcode through the `bridge` message handler and,
+ * when that handler is briefly gone, catches the TypeError and console.errors
+ * it, which captureConsole filed as a Cinema Roll error (Sentry, 2026-12-10,
+ * during an update download). Nothing but a line for Xcode was lost. The
+ * page's own handlers (cinemarollAuth and the rest) are not matched.
+ */
+const SHELL_CONSOLE_BRIDGE = /messageHandlers\.bridge\b/;
+
+/**
  * A stale-chunk failure that the router has already answered with a reload
  * is self-healing, so it is dropped: every deploy would otherwise open a new
  * Sentry issue (the chunk's hash is in the message) and a new Bug Desk card
@@ -18,6 +28,7 @@ function describes (event, hint) {
  * (the once-per-route guard) still goes out — that screen is dead.
  */
 export function beforeSendError (event, hint) {
+  if (SHELL_CONSOLE_BRIDGE.test(describes(event, hint))) return null;
   if (staleChunkReloadTriggered() && isStaleChunkError({ message: describes(event, hint) })) return null;
   return scrubEvent(event);
 }

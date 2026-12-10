@@ -24,6 +24,24 @@ describe('beforeSendError', () => {
     expect(beforeSendError(preloadError, {})).toBe(preloadError);
   });
 
+  // Sentry, 2026-12-10: in the iOS shell, Capacitor sends every console line to
+  // Xcode through its "bridge" message handler; when that handler is briefly
+  // gone it catches the TypeError and console.errors it, which captureConsole
+  // filed as a Cinema Roll error. Only a log line for Xcode was lost.
+  it('drops the iOS shell losing its console bridge', async () => {
+    const { beforeSendError } = await load(false);
+    const message = "null is not an object (evaluating 'win.webkit.messageHandlers.bridge')";
+    expect(beforeSendError({ exception: { values: [{ type: 'TypeError', value: message }] } }, {})).toBeNull();
+    expect(beforeSendError({ message: `TypeError: ${message}` }, { originalException: new TypeError(message) })).toBeNull();
+    expect(beforeSendError({ message: "undefined is not an object (evaluating 'win.webkit.messageHandlers.bridge.postMessage')" }, {})).toBeNull();
+  });
+
+  it('still reports the page’s own shell messages failing', async () => {
+    const { beforeSendError } = await load(false);
+    const event = { message: "null is not an object (evaluating 'window.webkit.messageHandlers.cinemarollAuth')" };
+    expect(beforeSendError(event, {})).toBe(event);
+  });
+
   it('passes every other error through, scrubbed', async () => {
     const { beforeSendError } = await load(true);
     const event = { message: 'TypeError: x is not a function', request: { url: 'https://movie-log.example/?auth=SECRET' } };
