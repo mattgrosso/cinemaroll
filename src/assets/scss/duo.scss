@@ -446,7 +446,7 @@ html.duo .home .home-notices .notice-placeholder {
   border-radius: 0;
   border-width: 0 0 1px;
   margin: 0 0 4px -1rem;
-  padding: 0.45rem 3rem 0.45rem 1rem;
+  padding: 0.45rem 1rem 0.45rem 1rem;
   width: calc(100% + 2rem);
 }
 
@@ -459,13 +459,27 @@ html.duo-open .home .search-bar {
   margin-bottom: 0 !important;
 }
 
+/* The X that hides a notice for the day is small and dim, in the strip's top
+   left corner, so the action is the only thing at the right end (Matt,
+   2026-12-10: the X sat right beside the action button; "move that X …
+   someplace less conspicuous, maybe on the left-hand side … make it smaller,
+   and then we can have the action button live on the right-hand side"). The
+   glyph is small; the area that takes the tap is still 40 points. */
 html.duo .home .home-notices .notice-dismiss {
-  top: 50%;
-  transform: translateY(-50%);
+  align-items: flex-start;
+  border-radius: 0;
+  color: #8c8c8c;
+  font-size: 0.6rem;
+  justify-content: flex-start;
+  left: -1rem;
+  padding: 7px 0 0 7px;
+  right: auto;
+  top: 0;
 }
 
-html.duo-open .home .home-notices .notice-dismiss {
-  right: -0.85rem;
+html.duo .home .home-notices .notice-dismiss:active {
+  background: none;
+  color: #fff;
 }
 
 /* Words on the left, the action on the right. */
@@ -689,6 +703,15 @@ html.duo-native .home .results-bar .results-actions-button.chip-sort > i {
 html.duo-native .home .results-bar .chip-sort .order-arrow {
   font-size: 0.95rem;
   -webkit-text-stroke: 0.4px currentColor;
+}
+
+/* Apple's own clock, bell and Wi-Fi ring are not centred in the strip: their
+   centre line is 6 points left of the strip's middle, folded and open
+   (measured on Matt's screenshots: strip centre 1251 of 1375, theirs 1234).
+   The buttons' contents take the same line (Matt: "Apple's stuff isn't quite
+   center aligned … try it out lining them up with the Apple icons"). */
+html.duo-native .home .results-bar .results-actions-button {
+  padding-right: 12px !important;
 }
 
 html.duo-native .home .results-bar .btn-group {
