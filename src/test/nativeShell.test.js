@@ -163,3 +163,18 @@ describe('notifications in the shell', () => {
     expect(pushSupport().native).toBe(false);
   });
 });
+
+// Matt, 2026-12-10: "our auto refresh after a change hasn't really been
+// working since we've moved to this iOS app … I'm having to force quit".
+describe('the shell refreshes itself after a deploy', () => {
+  const app = readFileSync('src/App.vue', 'utf8');
+
+  it('looks for a new deploy even with no service worker, but only in the shell', () => {
+    expect(app).toContain("if (!hasWorker && !isNativeShell()) {");
+    expect(app).toContain('if (!hasWorker) return;');
+  });
+
+  it('goes straight to the reload that cannot land on the old app', () => {
+    expect(app).toContain("...(isNativeShell() ? { wait: async () => 'stuck' } : {})");
+  });
+});

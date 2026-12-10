@@ -109,6 +109,9 @@ export function nativeRecord (device, now = Date.now()) {
     apns: device.token,
     sandbox: Boolean(device.sandbox),
     ua: navigator.userAgent,
+    // How this copy of the page is being served, for telling why an update
+    // did or didn't land in the shell (2026-12-10: it stopped refreshing itself).
+    worker: !('serviceWorker' in navigator) ? 'none' : (navigator.serviceWorker.controller ? 'controlling' : 'present'),
     createdAt: now,
     lastSeenAt: now
   };

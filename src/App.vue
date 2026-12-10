@@ -48,6 +48,7 @@ import RouteProgress from "./components/RouteProgress.vue";
 import SavedFlash from "./components/SavedFlash.vue";
 import { pickFallbackBanner } from "./assets/javascript/bannerFallback.js";
 import { flushStashedBugReports } from "./utils/bugReports.js";
+import { isNativeShell } from "./utils/nativeShell.js";
 import { reloadForUpdate, watchForStalledReload, isSafeMomentForReload, shouldAutoAttempt, markUpdateLanded, recordWorkerState, checkWorkerOnce, isFreshMoment, runUpdateCheck, QUIET_MS } from "./utils/appUpdate.js";
 import { fetchWithTimeout } from "./utils/networkHealth.js";
 import { refreshSubscriptionIfGranted, closeDeliveredNotifications } from "./utils/push.js";
@@ -201,7 +202,14 @@ export default {
       });
     },
     async checkForServiceWorkerUpdate () {
-      if (!('serviceWorker' in navigator)) {
+      const hasWorker = 'serviceWorker' in navigator;
+      // No service worker used to mean "nothing to check". Inside the iOS
+      // shell that is wrong: the page there may have no worker at all, and a
+      // new deploy is spotted by comparing bundles, which needs none (Matt,
+      // 2026-12-10: "our auto refresh … hasn't really been working since
+      // we've moved to this iOS app … I'm having to force quit"). Every
+      // other browser keeps the old rule.
+      if (!hasWorker && !isNativeShell()) {
         return;
       }
 
@@ -217,6 +225,7 @@ export default {
       // trigger, and must never hold up spotting a new deploy.
       await runUpdateCheck({
         refreshWorker: async () => {
+          if (!hasWorker) return;
           const registration = await navigator.serviceWorker.getRegistration();
           recordWorkerState(registration);
           if (registration) {
@@ -316,6 +325,11 @@ export default {
       const startedAt = Date.now();
       const outcome = await reloadForUpdate({
         target: this.deployedBundleSeen,
+        // In the iOS shell, don't wait on a service worker to hand over the
+        // new app (there may be none, and a plain reload can be answered from
+        // the web view's own cache): once the new app is known to be
+        // downloadable, go straight to the reload that can't land on the old one.
+        ...(isNativeShell() ? { wait: async () => 'stuck' } : {}),
         sinceVisibleMs: startedAt - (this.lastBecameVisibleAt || 0),
         // Quiet when it began isn't quiet now (2026-10-09: the wait took 9
         // seconds and the reload landed mid-dismissing on Showtimes).

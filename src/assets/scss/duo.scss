@@ -1184,42 +1184,93 @@ html.duo-native .home #quick-links-accordion .badge {
   padding: 0.5rem 0.65rem;
 }
 
+/* The chips for what you are filtered by live IN the column, small, between
+   the head and the bands. The tag hanging over the posters was the first
+   try: "overlapping the posters in an awkward and broken looking place …
+   make the chips a lot smaller and put them into the sidebar". Home measures
+   the block and the bands start below it (--spine-filters, Home.vue). A
+   touch anywhere on a chip takes it off. */
 html.duo-native .home .active-filters-section {
-  background: rgba(21, 23, 26, 0.94);
-  border-radius: 16px 0 0 16px;
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+  background: #15171a;
   margin: 0 !important;
-  max-width: min(360px, calc(100vw - var(--duo-column) - 24px));
-  padding: 0.3rem 0.5rem 0.3rem 0.7rem;
+  max-height: calc(100dvh - var(--duo-status) - var(--spine-head) - env(safe-area-inset-bottom) - 280px);
+  max-width: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 4px 5px;
   position: fixed;
-  right: var(--duo-column);
-  top: calc(var(--duo-status) + 50px);
+  right: 0;
+  top: calc(var(--duo-status) + var(--spine-head));
   transition: top 0.25s ease;
-  width: max-content;
-  z-index: 983;
+  width: var(--duo-column);
+  z-index: 986;
 }
 
 html.duo-native .home .active-filters-section > .d-flex {
-  justify-content: flex-end;
+  gap: 3px;
+}
+
+html.duo-native .home .active-filters-section > .d-flex > div {
+  display: flex !important;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
 html.duo-native .home .active-filters-section .badge {
-  border-radius: 999px;
-  font-size: 0.85rem !important;
-  padding: 0.4rem 0.7rem !important;
+  align-items: center !important;
+  border-radius: 8px;
+  display: flex !important;
+  flex: 1 1 100%;
+  font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  justify-content: space-between;
+  line-height: 1.15 !important;
+  margin: 0 !important;
+  min-height: 30px;
+  min-width: 0;
+  overflow-wrap: break-word;
+  padding: 4px 5px 4px 7px !important;
+  position: relative;
+  text-align: left;
+  white-space: normal;
+  width: 100%;
+}
+
+html.duo-native .home .active-filters-section .badge .btn-close {
+  flex: 0 0 auto;
+  font-size: 7px !important;
+  margin-left: 3px !important;
+  position: static;
+}
+
+/* The little X is the whole chip's worth of target. */
+html.duo-native .home .active-filters-section .badge .btn-close::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+html.duo-native .home .active-filters-section .year-scroller {
+  gap: 3px;
+  padding: 0;
+}
+
+html.duo-native .home .active-filters-section .year-scroller .btn {
+  font-size: 11px;
+  padding: 3px 5px;
 }
 
 html.duo-native .home .active-filters-section .btn-link {
-  min-height: 40px;
-  min-width: 34px;
+  flex: 1 1 0;
   justify-content: center;
+  margin: 0 !important;
+  min-height: 34px;
 }
 
-html.duo-native .home.home-search-open .active-filters-section {
-  top: calc(var(--duo-status) + 50px + 48px);
-}
-
-html.duo-native .home:has(#quick-links-accordion.show) .active-filters-section,
-html.duo-native .home:has(#quick-links-accordion.collapsing) .active-filters-section {
-  display: none;
+/* The bands start under the chips. */
+html.duo-native .home .results-bar {
+  padding-top: calc(var(--duo-status) + var(--spine-head) + var(--spine-filters, 0px));
 }

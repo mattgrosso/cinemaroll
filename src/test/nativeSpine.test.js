@@ -65,13 +65,16 @@ describe('the column\'s bands', () => {
     }
   });
 
-  it('there is no header in the shell, and search\'s sheet and chips are pinned to the column', () => {
+  it('there is no header in the shell; the quick filters are a sheet and the chips sit in the column', () => {
     expect(css).toMatch(/html\.duo-native \.header \{\s*display: none !important;/);
-    for (const selector of ['html.duo-native .home #quick-links-accordion {', 'html.duo-native .home .active-filters-section {']) {
-      const rule = css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)));
-      expect(rule, selector).toContain('position: fixed');
-      expect(rule, selector).toContain('var(--duo-column)');
-    }
+    const rule = (selector) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)));
+    expect(rule('html.duo-native .home #quick-links-accordion {')).toContain('position: fixed');
+    // In the column, not over the posters (Matt: "overlapping the posters in
+    // an awkward and broken looking place").
+    const chips = rule('html.duo-native .home .active-filters-section {');
+    expect(chips).toContain('right: 0;');
+    expect(chips).toContain('width: var(--duo-column);');
+    expect(css).toContain('var(--spine-filters, 0px)');
   });
 
   it('Settings and Search arrive at Home as ?spine=, which Home reads', () => {

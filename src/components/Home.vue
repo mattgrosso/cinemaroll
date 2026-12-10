@@ -255,7 +255,7 @@
       </div>
 
     <!-- Active Filter Chips - only show when filters are active -->
-    <div v-if="activeFiltersMinusTemps.length || activeQuickLinkList !== 'title'" class="active-filters-section mx-auto my-2">
+    <div v-if="activeFiltersMinusTemps.length || activeQuickLinkList !== 'title'" ref="activeFilters" class="active-filters-section mx-auto my-2">
       <div class="d-flex flex-wrap align-items-center">
         <!-- Quick Link Filter Chip -->
         <transition name="chip-fade" mode="out-in">
@@ -2539,6 +2539,7 @@ export default {
   },
   mounted () {
     document.addEventListener('pointerdown', this.closeSpineSearchFromOutside);
+    this.measureSpineFilters();
     this.openFromSpine();
     this.armLoadingSpinner();
     this.rateDraftOnDevice = readRateDraft(this.$store.getters.databaseTopKey, Date.now());
@@ -2810,8 +2811,13 @@ export default {
     this.$nextTick(() => this.updateDidYouMeanFitCount());
     window.addEventListener('resize', this.debouncedUpdateDidYouMeanFitCount);
   },
+  updated () {
+    this.measureSpineFilters();
+  },
   beforeUnmount () {
     document.removeEventListener('pointerdown', this.closeSpineSearchFromOutside);
+    this.spineFiltersObserver?.disconnect();
+    document.documentElement.style.removeProperty('--spine-filters');
     document.removeEventListener('visibilitychange', this.saveHomePaintIfHidden);
     window.removeEventListener('pagehide', this.saveHomePaintNow);
     window.removeEventListener('resize', this.debouncedUpdateDidYouMeanFitCount);
@@ -5268,6 +5274,23 @@ export default {
       spine.searchOpen = true;
       await this.$nextTick();
       this.$refs.searchInput?.focus({ preventScroll: true });
+    },
+    // In the iOS shell the chips sit in the phone's column above the
+    // rainbow, and the rainbow starts below them (duo.scss, --spine-filters).
+    measureSpineFilters () {
+      if (!duo.native) return;
+      const block = this.$refs.activeFilters;
+      const height = block ? Math.ceil(block.getBoundingClientRect().height) : 0;
+      if (height !== this.spineFiltersHeight) {
+        this.spineFiltersHeight = height;
+        document.documentElement.style.setProperty('--spine-filters', `${height}px`);
+      }
+      if (block && this.spineFiltersWatched !== block && typeof ResizeObserver === 'function') {
+        this.spineFiltersObserver?.disconnect();
+        this.spineFiltersObserver = new ResizeObserver(() => this.measureSpineFilters());
+        this.spineFiltersObserver.observe(block);
+        this.spineFiltersWatched = block;
+      }
     },
     quickFiltersShowing () {
       return !!document.querySelector('#quick-links-accordion.show, #quick-links-accordion.collapsing');
