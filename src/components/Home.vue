@@ -1868,6 +1868,7 @@
 
 <script>
 import { spine } from '../utils/spine.js';
+import { Collapse } from 'bootstrap';
 import { isShort, withoutShorts } from '../assets/javascript/shorts.js';
 import { WORDING } from '../assets/javascript/inflation.js';
 import { eventName, trackWhenOnline } from '../assets/javascript/usageEvents.js';
@@ -2254,6 +2255,18 @@ export default {
     '$route.query.spine' () {
       this.openFromSpine();
     },
+    // Search slid back into the column: the quick filters go with it.
+    spineSearchOpen (open) {
+      if (open) return;
+      const sheet = document.querySelector('#quick-links-accordion.show');
+      if (sheet) {
+        Collapse.getOrCreateInstance(sheet, { toggle: false }).hide();
+        // What the lightning bolt does when it shuts the sheet.
+        this.updateSearchValue(null);
+        this.activeQuickLinkList = 'title';
+      }
+      this.$refs.searchInput?.blur();
+    },
     // A brand-new account starts the first look: stamped once on the account,
     // so the tour and the setup list follow it to every device.
     onboardingShouldStart: {
@@ -2525,6 +2538,7 @@ export default {
     },
   },
   mounted () {
+    document.addEventListener('pointerdown', this.closeSpineSearchFromOutside);
     this.openFromSpine();
     this.armLoadingSpinner();
     this.rateDraftOnDevice = readRateDraft(this.$store.getters.databaseTopKey, Date.now());
@@ -2797,6 +2811,7 @@ export default {
     window.addEventListener('resize', this.debouncedUpdateDidYouMeanFitCount);
   },
   beforeUnmount () {
+    document.removeEventListener('pointerdown', this.closeSpineSearchFromOutside);
     document.removeEventListener('visibilitychange', this.saveHomePaintIfHidden);
     window.removeEventListener('pagehide', this.saveHomePaintNow);
     window.removeEventListener('resize', this.debouncedUpdateDidYouMeanFitCount);
@@ -5254,6 +5269,16 @@ export default {
       await this.$nextTick();
       this.$refs.searchInput?.focus({ preventScroll: true });
     },
+    quickFiltersShowing () {
+      return !!document.querySelector('#quick-links-accordion.show, #quick-links-accordion.collapsing');
+    },
+    // In the shell the search box and the quick filters under it hang off
+    // the phone's column. A touch anywhere else puts both away.
+    closeSpineSearchFromOutside (event) {
+      if (!spine.searchOpen) return;
+      if (event.target?.closest?.('.search-bar, .quick-link-types, .native-spine-head, .active-filters-section')) return;
+      spine.searchOpen = false;
+    },
     toggleSettingsPanel () {
       this.showSettingsPanel = !this.showSettingsPanel;
     },
@@ -5957,7 +5982,8 @@ export default {
       this.searchInputFocused = false;
       // In the iOS shell the box slides back into the strip once it is left
       // (a beat later, so a tap on the lightning bolt still lands).
-      if (spine.searchOpen) setTimeout(() => { if (!this.searchInputFocused) spine.searchOpen = false; }, 250);
+      // It stays out while the quick filters hang open under it.
+      if (spine.searchOpen) setTimeout(() => { if (!this.searchInputFocused && !this.quickFiltersShowing()) spine.searchOpen = false; }, 250);
       this.convertSearchToChip();
       event.target.classList.remove('font-size-increased');
       event.target.style.fontSize = '12px';

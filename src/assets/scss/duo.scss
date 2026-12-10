@@ -804,7 +804,8 @@ html.duo-native {
 
 html.duo-native .native-spine-head {
   align-items: center;
-  background: var(--duo-cap, #212529);
+  /* A fixed dark, not a colour from the banner photo: the photo is gone. */
+  background: #15171a;
   display: flex;
   flex-direction: column;
   height: calc(var(--duo-status) + var(--spine-head));
@@ -995,6 +996,7 @@ html.duo-native .home .results-bar {
 }
 
 html.duo-native .home .results-bar::before {
+  background: #15171a;
   height: calc(var(--duo-status) + var(--spine-head));
 }
 
@@ -1012,23 +1014,23 @@ html.duo-native .games-hub .stats-link {
 }
 
 /* No top bar. Unfolded there is no header at all; folded, the banner photo
-   stays ("it looks good on the folded phone") without the name in its
-   corner, which is in the column now. */
-html.duo-native.duo-open .header {
+   went too a day later ("I don't think we really need the banner image
+   anymore … that's where the logo was, but that's gone now"). */
+html.duo-native .header {
   display: none !important;
 }
 
-html.duo-native.duo-open .app-main > * {
+html.duo-native .app-main > * {
   padding-top: 0.75rem;
 }
 
-html.duo-native.duo-open .app-main > .home,
-html.duo-native.duo-open .app-main > .movie-detail-page {
+html.duo-native .app-main > .movie-detail-page,
+html.duo-native.duo-open .app-main > .home {
   padding-top: 0 !important;
 }
 
-html.duo-native .header .home-link .app-title {
-  display: none;
+html.duo-native.duo-folded .app-main > .home {
+  padding-top: 0.75rem !important;
 }
 
 /* Search slides out of the column, level with its button, and back in when
@@ -1116,7 +1118,7 @@ html.duo-native.duo-open {
   font-size: 112.5%;
 }
 
-html.duo-native.duo-open .game-nameplate {
+html.duo-native .game-nameplate {
   border-radius: 10px;
   display: block;
   height: 6rem;
@@ -1126,7 +1128,7 @@ html.duo-native.duo-open .game-nameplate {
 }
 
 /* The room each game left at its top was for the back link, which is a band now. */
-html.duo-native.duo-open .app-main > [class$="-game"] {
+html.duo-native .app-main > [class$="-game"] {
   padding-top: 0.75rem !important;
 }
 
@@ -1140,4 +1142,84 @@ html.duo-native.duo-open .connections-game .tile-grid {
 html.duo-native.duo-open .connections-game .solved-groups {
   display: grid;
   grid-template-columns: 1fr 1fr;
+}
+
+/* ---- Search's two companions hang off the column too ---------------------
+   Matt, 2026-12-10: the lightning bolt "opens up an awkward panel that's
+   sort of on the page", and the chips "just like up at the top … doesn't
+   really work anymore … somewhere clever". Both now belong to the column,
+   like search itself.
+
+   The quick filters open as a sheet under the search box, the same width,
+   over the page instead of in it. The chips for what you are filtered by
+   are a tag hanging off the column where the search box comes out: the
+   search you typed ends up exactly where you typed it. The tag stays put as
+   the list scrolls, steps down while the search box is out, and stands
+   aside while the quick filters are open. */
+html.duo-native .home #quick-links-accordion {
+  background: #17191c;
+  border: 1px solid #2e3136;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  margin: 0 !important;
+  max-height: calc(100dvh - var(--duo-status) - 50px - 48px - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.6rem 0.5rem;
+  position: fixed;
+  right: calc(var(--duo-column) + 8px);
+  top: calc(var(--duo-status) + 50px + 48px);
+  width: min(360px, calc(100vw - var(--duo-column) - 24px));
+  z-index: 984;
+}
+
+html.duo-native .home #quick-links-accordion .quick-links-badges {
+  max-height: none;
+  overflow: visible;
+}
+
+html.duo-native .home #quick-links-accordion .badge {
+  font-size: 0.85rem;
+  margin-bottom: 0.4rem;
+  padding: 0.5rem 0.65rem;
+}
+
+html.duo-native .home .active-filters-section {
+  background: rgba(21, 23, 26, 0.94);
+  border-radius: 16px 0 0 16px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+  margin: 0 !important;
+  max-width: min(360px, calc(100vw - var(--duo-column) - 24px));
+  padding: 0.3rem 0.5rem 0.3rem 0.7rem;
+  position: fixed;
+  right: var(--duo-column);
+  top: calc(var(--duo-status) + 50px);
+  transition: top 0.25s ease;
+  width: max-content;
+  z-index: 983;
+}
+
+html.duo-native .home .active-filters-section > .d-flex {
+  justify-content: flex-end;
+}
+
+html.duo-native .home .active-filters-section .badge {
+  border-radius: 999px;
+  font-size: 0.85rem !important;
+  padding: 0.4rem 0.7rem !important;
+}
+
+html.duo-native .home .active-filters-section .btn-link {
+  min-height: 40px;
+  min-width: 34px;
+  justify-content: center;
+}
+
+html.duo-native .home.home-search-open .active-filters-section {
+  top: calc(var(--duo-status) + 50px + 48px);
+}
+
+html.duo-native .home:has(#quick-links-accordion.show) .active-filters-section,
+html.duo-native .home:has(#quick-links-accordion.collapsing) .active-filters-section {
+  display: none;
 }

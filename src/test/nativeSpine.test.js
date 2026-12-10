@@ -65,6 +65,15 @@ describe('the column\'s bands', () => {
     }
   });
 
+  it('there is no header in the shell, and search\'s sheet and chips are pinned to the column', () => {
+    expect(css).toMatch(/html\.duo-native \.header \{\s*display: none !important;/);
+    for (const selector of ['html.duo-native .home #quick-links-accordion {', 'html.duo-native .home .active-filters-section {']) {
+      const rule = css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)));
+      expect(rule, selector).toContain('position: fixed');
+      expect(rule, selector).toContain('var(--duo-column)');
+    }
+  });
+
   it('Settings and Search arrive at Home as ?spine=, which Home reads', () => {
     const home = fs.readFileSync('src/components/Home.vue', 'utf8');
     expect(home).toContain("'$route.query.spine'");

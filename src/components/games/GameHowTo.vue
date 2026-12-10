@@ -5,8 +5,8 @@
        says, both come from the route and gameList.js — nothing per game
        lives in the game components but the one <GameHowTo/> tag. -->
   <template v-if="game">
-    <!-- Unfolded, in the iOS shell, there is no header to carry the game's
-         art, so the game wears it here (styles in duo.scss). -->
+    <!-- In the iOS shell there is no header to carry the game's art, so
+         the game wears it here (styles in duo.scss). -->
     <img v-if="nameplate" :src="game.banner" :alt="game.name" class="game-nameplate">
     <button
       type="button"
@@ -108,7 +108,7 @@ export default {
       return gameForPath(this.$route?.path);
     },
     nameplate () {
-      return duo.native && duo.open;
+      return duo.native;
     },
     spineButtons () {
       if (!this.game) return [];

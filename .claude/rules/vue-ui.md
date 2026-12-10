@@ -477,8 +477,14 @@ column (`NativeSpine.vue`, drawn only for `duo.native`; styles at the end of `du
   Wikipedia / Web; every game gets New round (red, live only once a round is over), How to
   (orange), its helper (yellow: Hint, Next clue, Undo, Deselect) and Stats (blue) from
   `GAME_BANDS` in `GameHowTo.vue`. Giving up is never a band: the column sits under the thumb.
-- **No header unfolded**; folded keeps the banner photo without the name box. Unfolded, games
-  wear their art as a small nameplate, and the whole unfolded screen is set at 112.5%.
+- **No header at all, folded or unfolded** ("I don't think we really need the banner image
+  anymore … that's where the logo was, but that's gone now"). Games wear their art as a small
+  nameplate; the head is a fixed dark, not a banner colour. Unfolded, the screen is set at 112.5%.
+- **Search's companions hang off the column too.** The lightning bolt's quick filters open as a
+  sheet under the search box, over the page ("an awkward panel that's sort of on the page").
+  The active-filter chips are a tag pinned to the column at search's level, staying put as the
+  list scrolls ("somewhere clever"); it steps down while search is out and hides while the
+  sheet is open. A touch anywhere else puts search and the sheet away.
 - While Settings is open the rest of Home is hidden (`.home-settings-open`): "it shouldn't
   have the grid content below it". Film Club and Watchlist posters are larger on any Duo.
 A new screen with tabs or main actions should publish them; a new game needs a `GAME_BANDS`
