@@ -97,7 +97,18 @@ function applyNative (root, next) {
   root.classList.toggle('duo-native', native);
   if (!native) return;
   root.style.setProperty('--duo-column', `${nativeColumnWidth(measuredInset())}px`);
-  root.style.setProperty('--duo-status', `${next.open ? NATIVE_STATUS.open : NATIVE_STATUS.folded}px`);
+  root.style.setProperty('--duo-status', `${nativeStatusHeight(window.__cinemarollStatus?.bottom, next.open)}px`);
+}
+
+// The shell says how far down the phone's status items really reach
+// (window.__cinemarollStatus.bottom, from iOS's own reserved regions; in the
+// simulator 174 folded). It matters because they are not a fixed height: a
+// live activity (a recording, a timer) is added above the clock and pushes
+// the rest down, over the settings button (Matt, 2026-12-10). The values
+// above are only for a shell too old to say, or an answer that makes no sense.
+export function nativeStatusHeight (measured, open) {
+  const fallback = open ? NATIVE_STATUS.open : NATIVE_STATUS.folded;
+  return Number.isFinite(measured) && measured >= 60 && measured <= 420 ? Math.round(measured) : fallback;
 }
 
 // Opening or closing the phone is only a resize to the page, and iOS does not
@@ -153,6 +164,8 @@ export function startDuo (router, store) {
   for (const signal of ['resize', 'orientationchange', 'pageshow', 'focus']) window.addEventListener(signal, recheck);
   document.addEventListener('visibilitychange', recheck);
   window.visualViewport?.addEventListener?.('resize', recheck);
+  // The iOS shell, when the phone's status items grow or shrink (never fired in a browser).
+  window.addEventListener('cinemaroll-status', apply);
   window.screen?.orientation?.addEventListener?.('change', recheck);
   if (typeof ResizeObserver === 'function') new ResizeObserver(recheck).observe(document.documentElement);
   if (!duo.is) return;

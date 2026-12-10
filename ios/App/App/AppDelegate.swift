@@ -62,6 +62,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
 
     func becameActive() {
         addHooks()
+        watchStatus()
         UNUserNotificationCenter.current().delegate = self
         refreshDevice(ask: false)
         flushOpen()
@@ -76,6 +77,46 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         // The web view's own visibility events don't reliably fire when the
         // app comes forward; the page listens for this to check for a new build.
         webView?.evaluateJavaScript("window.dispatchEvent(new Event('cinemaroll-foreground'))", completionHandler: nil)
+    }
+
+    // ----- how far down the phone's own status items reach
+    // On the iPhone Duo the clock, Wi-Fi ring and the rest sit in a column down
+    // the right edge, over the page, and the page stands its rainbow bar under
+    // them. They aren't a fixed height: a live activity (a recording, a timer)
+    // is added at the top and pushes the rest down over the first button
+    // (Matt, 2026-12-10). iOS 27.1 says where they are (reserved regions of
+    // the occlusion kind), with no notice when that changes, so it is read
+    // once a second while the app is in front and the page is told when it
+    // moves: window.__cinemarollStatus = { bottom, regions } and the
+    // cinemaroll-status event (src/utils/duo.js).
+    var statusTimer: Timer?
+    var lastStatus = ""
+
+    func watchStatus() {
+        readStatus()
+        guard statusTimer == nil else { return }
+        statusTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            guard UIApplication.shared.applicationState == .active else { return }
+            self.readStatus()
+        }
+    }
+
+    func readStatus() {
+        guard #available(iOS 27.1, *), let web = webView else { return }
+        let width = web.bounds.width
+        var bottom: CGFloat = 0
+        var parts: [String] = []
+        for region in web.reservedRegions(kind: .occlusion) where region.isActive {
+            let f = region.frame
+            parts.append("[\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))]")
+            // Only what sits in the strip down the right edge, from the top.
+            if f.midX > width - 120, f.minY < 300 { bottom = max(bottom, f.maxY) }
+        }
+        let js = "window.__cinemarollStatus = { bottom: \(Int(bottom.rounded())), regions: [\(parts.joined(separator: ","))] }; window.dispatchEvent(new Event('cinemaroll-status'));"
+        guard js != lastStatus else { return }
+        lastStatus = js
+        NSLog("Cinema Roll status regions: \(parts.joined(separator: " ")) bottom \(Int(bottom))")
+        web.evaluateJavaScript(js, completionHandler: nil)
     }
 
     // ----- messages from the page

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { nativeShellVersion, isNativeShell, nativeGoogleSignIn, markNativeShell } from '../utils/nativeShell.js';
-import { nativeColumnWidth, NATIVE_COLUMN } from '../utils/duo.js';
+import { nativeColumnWidth, nativeStatusHeight, NATIVE_COLUMN, NATIVE_STATUS } from '../utils/duo.js';
 import { emailHash, isOwner, handBackUrl } from '../components/NativeSignIn.vue';
 
 const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
@@ -89,6 +89,15 @@ describe('the Duo\'s column inside the shell', () => {
     expect(nativeColumnWidth(84)).toBe(84);
     expect(nativeColumnWidth(0)).toBe(NATIVE_COLUMN);
     expect(nativeColumnWidth(400)).toBe(NATIVE_COLUMN);
+  });
+
+  it('the rainbow starts where the shell says the phone\'s status items end, so a live activity pushes it down', () => {
+    expect(nativeStatusHeight(174, false)).toBe(174);
+    expect(nativeStatusHeight(232, false)).toBe(232);
+    // A shell too old to say, or an answer that makes no sense: the known heights.
+    expect(nativeStatusHeight(undefined, false)).toBe(NATIVE_STATUS.folded);
+    expect(nativeStatusHeight(0, true)).toBe(NATIVE_STATUS.open);
+    expect(nativeStatusHeight(2000, true)).toBe(NATIVE_STATUS.open);
   });
 
   it('every shell rule is behind html.duo-native, so no browser is touched', () => {

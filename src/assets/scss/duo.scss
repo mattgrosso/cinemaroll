@@ -656,6 +656,9 @@ html.duo-native .home .results-bar {
      kept clear for the phone's home bar. */
   background: #cd7fe8;
   padding-top: var(--duo-status);
+  /* The phone's status items grow when a live activity joins them; the
+     buttons slide down to make room instead of jumping. */
+  transition: padding-top 0.25s ease;
   width: var(--duo-column);
 }
 
@@ -666,6 +669,7 @@ html.duo-native .home .results-bar::before {
   background: var(--duo-cap, #212529);
   content: "";
   height: var(--duo-status);
+  transition: height 0.25s ease;
   left: 0;
   position: absolute;
   right: 0;

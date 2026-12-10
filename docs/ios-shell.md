@@ -36,6 +36,16 @@ shell it covers the whole screen (measured in the Duo simulator: 466x678 folded,
   red running all the way up was the first try and Matt asked for this instead), and violet
   runs down to the home bar.
 
+**How far down the status items reach is measured, not assumed (2026-12-10).** A live activity
+(a recording, a timer) joins the clock and pushes the rest down, over the first button. iOS 27.1
+has `UIView.reservedRegions(kind: .occlusion)`; in the folded simulator the web view reports
+`[382,0,84,174]` (the status strip, margins included) and `[399,29,37,37]` (the camera). There is
+no change notice, so AppDelegate reads it once a second while in front and sets
+`window.__cinemarollStatus.bottom` + the `cinemaroll-status` event; `nativeStatusHeight` in
+duo.js uses it for `--duo-status`, falling back to fixed heights. Not yet seen with a live
+activity running (the simulator has none); the log line "Cinema Roll status regions" shows what
+the phone reports.
+
 **A new `position: fixed` layer that spans the screen needs adding to that block's list**, or
 it will run under the phone's clock in the shell.
 
