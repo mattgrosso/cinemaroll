@@ -12,8 +12,7 @@
    Home.vue and scoped ones elsewhere, and route styles load after this file. */
 
 html.duo {
-  --duo-spine: 48px;
-  --duo-chip: 44px;
+  --duo-spine: 46px;
   --duo-band: 4.25rem;
 }
 
@@ -124,51 +123,52 @@ html.duo-open .home .search-bar {
   z-index: 2;
 }
 
-/* ---- Home: the rainbow spine ------------------------------------------
+/* ---- Home, open: the rainbow spine ------------------------------------
    Matt picked this from four mockups: the posters edge to edge and the
-   rainbow bar stood on end against the right edge, beside the phone's own
+   rainbow bar stood on end down the whole right edge, beside the phone's own
    column. Same buttons, same icons, same order: only the direction changes.
+   Folded, the bar lies across the page as on every phone ("when the Duo is
+   closed … we probably can just leave it like it used to be").
 
-   It is a compact block of seven square buttons, centred on the edge, not a
-   strip the full height of the screen: stretched to fill, each icon floated
-   in a tall slab of colour ("way too much padding around each of these
-   icons … make it seem less bulky"). The margin above and below it is the
-   page's own grey, the same as the phone's column next to it. */
-html.duo .cinema-roll:has(.home .results-bar) {
+   It runs the FULL height. A compact block centred on the edge was tried
+   and was "awful … It has to go full height, or else what's the point?".
+   What made the first full-height one bulky was small icons floating in
+   tall slabs, so the strip is narrow and the icons are large. */
+html.duo-open .cinema-roll:has(.home .results-bar) {
   padding-right: var(--duo-spine);
 }
 
-html.duo .home .results-bar {
+html.duo-open .home .results-bar {
+  bottom: 0;
   margin: 0 !important;
   position: fixed;
   right: 0;
-  top: calc(50dvh - var(--duo-chip) * 3.5);
-  width: var(--duo-chip);
+  top: 0;
+  width: var(--duo-spine);
   /* Over the page, under the bug button (990) and every pop-up. */
   z-index: 985;
 }
 
-html.duo .home .results-bar .results-actions {
+html.duo-open .home .results-bar .results-actions {
   flex-wrap: nowrap !important;
+  height: 100%;
   margin: 0 !important;
   max-width: none !important;
   width: 100% !important;
 }
 
-html.duo .home .results-bar .btn-group {
-  border-radius: 10px 0 0 10px;
+html.duo-open .home .results-bar .btn-group {
   flex-direction: column;
-  overflow: hidden;
+  height: 100%;
   width: 100% !important;
 }
 
-html.duo .home .results-bar .results-actions-button {
+html.duo-open .home .results-bar .results-actions-button {
   align-items: center;
   border-radius: 0 !important;
   display: flex;
-  flex: none !important;
+  flex: 1 1 0 !important;
   flex-direction: column;
-  height: var(--duo-chip);
   justify-content: center;
   margin: 0 !important;
   max-width: none !important;
@@ -176,49 +176,53 @@ html.duo .home .results-bar .results-actions-button {
   width: 100% !important;
 }
 
+html.duo-open .home .results-bar .results-actions-button > i,
+html.duo-open .home .results-bar .results-actions-button .film-club-glyph {
+  font-size: 1.6rem;
+}
+
 /* The count, and its "(avg)" / "(views)" / "(log)" word right under the
    number it describes (it was pinned to the bottom of the chip, far from
    the number). */
-html.duo .home .results-bar .filtered-count-display {
-  font-size: 0.85rem;
+html.duo-open .home .results-bar .filtered-count-display {
+  font-size: 1.05rem;
 }
 
-html.duo .home .results-bar .filtered-count-display > span {
+html.duo-open .home .results-bar .filtered-count-display > span {
   align-items: center;
   display: flex;
   flex-direction: column-reverse;
   line-height: 1;
 }
 
-html.duo .home .results-bar .filtered-count-display .average-label {
-  font-size: 0.5rem;
+html.duo-open .home .results-bar .filtered-count-display .average-label {
+  font-size: 0.6rem;
   left: auto;
   line-height: 1;
-  margin-top: 2px;
+  margin-top: 3px;
   position: static;
   transform: none;
 }
 
-html.duo .home .results-bar .filtered-count-display .average-value {
+html.duo-open .home .results-bar .filtered-count-display .average-value {
   position: static;
 }
 
 /* The sort chip: its up/down arrow sits under the icon, not beside it. */
-html.duo .home .results-bar .chip-sort::after {
+html.duo-open .home .results-bar .chip-sort::after {
   display: none;
 }
 
-html.duo .home .results-bar .chip-sort .order-arrow {
+html.duo-open .home .results-bar .chip-sort .order-arrow {
   display: block;
-  font-size: 0.8rem;
+  font-size: 1.1rem;
   line-height: 0.7;
   margin: 0;
 }
 
-/* The sort menu opens beside the spine, pinned to the screen (the spine is
-   shorter than the menu). Bootstrap places it with inline styles, hence the
-   !important. */
-html.duo .home .results-bar ul.dropdown-menu {
+/* The sort menu opens beside the spine, pinned to the screen. Bootstrap
+   places it with inline styles, hence the !important. */
+html.duo-open .home .results-bar ul.dropdown-menu {
   inset: 0.5rem calc(var(--duo-spine) + 4px) auto auto !important;
   max-height: calc(100dvh - 1rem);
   overflow-y: auto;
@@ -226,7 +230,7 @@ html.duo .home .results-bar ul.dropdown-menu {
   transform: none !important;
 }
 
-/* The wall runs to both edges of the page. */
+/* The wall runs to both edges of the page, folded or open. */
 html.duo .home {
   max-width: none !important;
 }
@@ -368,21 +372,17 @@ html.duo-open .showtimes .st-grid {
   grid-template-columns: repeat(3, 1fr) !important;
 }
 
-/* The search suggestions open DOWNWARD on the Duo. On other phones they open
-   up over the banner photo; here the search box sits at the top of the
-   screen, so up is off the screen (Matt, 2026-12-09: "they expand off the
+/* Open, the search suggestions go DOWNWARD. On other phones (and the folded
+   Duo) they open up over the banner photo; open, the search box is at the
+   very top, so up is off the screen (Matt, 2026-12-09: "they expand off the
    top of the screen"). The height set inline is the room measured above the
-   box, which is wrong for this direction, hence the !important. */
-html.duo .home .typeahead-panel {
+   box, which is wrong for this direction, hence the !important. The search
+   box's block is as tall as the header line, so "below the box" is measured
+   from the input, not from the block's bottom. */
+html.duo-open .home .typeahead-panel {
   bottom: auto;
   margin-bottom: 0;
   margin-top: 4px;
   max-height: min(40dvh, 240px) !important;
-  top: 100%;
-}
-
-/* Open, the search box's block is as tall as the header line, so "below the
-   box" is measured from the input, not from the block's bottom. */
-html.duo-open .home .typeahead-panel {
   top: calc((var(--duo-band) - 2.4rem) / 2 + 2.5rem);
 }

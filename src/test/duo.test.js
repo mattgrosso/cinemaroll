@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createPosterScroll } from '../assets/javascript/duoPosterScroll.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { duoState, columnColourFor } from '../utils/duo.js';
+import { duoState, columnColourFor, isOpenPage } from '../utils/duo.js';
 import { mosaicLayout, wantedSize, WALLS } from '../assets/javascript/duoMosaic.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
@@ -58,6 +58,29 @@ function scores (count, seed = 7) {
     return 3 + (x / 2147483648) * 7;
   });
 }
+
+describe('folding and unfolding is noticed', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/utils/duo.js'), 'utf8');
+
+  it('open or folded is read from the page: both upright and on its side', () => {
+    expect(isOpenPage(867, 669)).toBe(true);
+    expect(isOpenPage(585, 951)).toBe(true);
+    expect(isOpenPage(382, 678)).toBe(false);
+    expect(isOpenPage(678, 382)).toBe(false);
+  });
+
+  it('the shape is re-read on every signal iOS gives, and again a beat later', () => {
+    // 1.149.4 listened to `resize` alone, once, and an unfold left the wide-screen poster chain showing.
+    for (const signal of ['resize', 'orientationchange', 'pageshow', 'visibilitychange', 'ResizeObserver', 'visualViewport']) {
+      expect(source, signal).toContain(signal);
+    }
+    expect(source).toMatch(/\[150, 500, 1500\]\.map\(\(ms\) => setTimeout\(apply, ms\)\)/);
+  });
+
+  it('a phone once seen to be a Duo stays one through a fold', () => {
+    expect(source).toMatch(/else if \(remembered\(\)\) \{\s*next\.is = true;/);
+  });
+});
 
 describe('the Duo poster wall: a better score, a bigger poster', () => {
   it('the score picks the size', () => {
@@ -160,8 +183,8 @@ describe('Duo fixes that are only styles', () => {
   };
 
   it('search suggestions open below the box, with their own height', () => {
-    const panel = rule('html.duo .home .typeahead-panel');
-    expect(panel).toMatch(/top: 100%/);
+    const panel = rule('html.duo-open .home .typeahead-panel');
+    expect(panel).toMatch(/top: calc/);
     expect(panel).toMatch(/bottom: auto/);
     expect(panel).toMatch(/max-height: [^;]*!important/);
   });
@@ -274,14 +297,19 @@ describe('Duo, round five', () => {
     return at < 0 ? '' : scss.slice(at, scss.indexOf('}', at));
   };
 
-  it('the rainbow bar is seven square buttons, not a strip stretched the height of the screen', () => {
-    expect(rule('html.duo .home .results-bar .results-actions-button')).toMatch(/flex: none !important;[\s\S]*height: var\(--duo-chip\)/);
-    expect(rule('html.duo .home .results-bar')).not.toMatch(/bottom: 0/);
-    expect(scss).toMatch(/--duo-chip: 4[0-9]px/); // still a real touch target
+  it('open, the rainbow bar runs the full height of the screen; folded, it is every phone\'s bar', () => {
+    // A compact block centred on the edge was tried: "awful … It has to go full height".
+    const bar = rule('html.duo-open .home .results-bar');
+    expect(bar).toMatch(/top: 0;/);
+    expect(bar).toMatch(/bottom: 0;/);
+    expect(rule('html.duo-open .home .results-bar .results-actions-button')).toMatch(/flex: 1 1 0 !important/);
+    // Nothing restyles the bar for the folded phone.
+    expect(scss).not.toMatch(/html\.duo(-folded)? [^{]*results-bar[^{]*\{[^}]*position: fixed/);
+    expect(scss).not.toMatch(/html\.duo(-folded)? \.cinema-roll:has\(\.home \.results-bar\)/);
   });
 
   it('the count\'s "(avg)" word sits with its number, not pinned to the chip\'s bottom', () => {
-    expect(rule('html.duo .home .results-bar .filtered-count-display .average-label')).toMatch(/position: static/);
+    expect(rule('html.duo-open .home .results-bar .filtered-count-display .average-label')).toMatch(/position: static/);
   });
 
   it('no rainbow rule under the open header', () => {

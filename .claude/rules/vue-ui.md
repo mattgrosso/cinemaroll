@@ -381,13 +381,20 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   not a viable strategy"); the banner whole as a frame in the corner ("looks bad").
 - **No `.top-strip` on the Duo** (`--top-strip: 0`): its status bar is down the side, so
   the 8px line guards nothing and showed as a grey bar ("it looks bad").
-- **Home is the "rainbow spine"** (picked from four mockups): posters edge to edge and
-  the SAME rainbow bar (same buttons, icons, order) stood on end at the right edge
-  beside the phone's column, as a compact block of seven 44px squares centred on the
-  edge. Stretched the full height it was "way too much padding around each of these
-  icons … bulky". The count's "(avg)" word sits under its number and the sort arrow
-  under its icon. The sort menu is pinned to the screen beside it. Open, the search box sits on the film strip; its
-  suggestions open DOWNWARD on the Duo ("they expand off the top of the screen").
+- **Home, OPEN, is the "rainbow spine"** (picked from four mockups): posters edge to
+  edge and the SAME rainbow bar (same buttons, icons, order) stood on end down the
+  FULL height of the right edge beside the phone's column: narrow strip, large icons,
+  the count's "(avg)" word under its number, the sort arrow under its icon, the sort
+  menu pinned to the screen beside it. A compact block of square buttons centred on
+  the edge was tried: "that's awful, and I hate it. It has to go full height, or else
+  what's the point?" Folded, the bar is every phone's horizontal one ("leave it like it
+  used to be"); only the wall and the missing right margins differ from a phone.
+- **A fold must never be missed.** `duo.js` re-reads the shape on resize,
+  orientationchange, pageshow, focus, visibilitychange, visualViewport resize and a
+  ResizeObserver on `<html>`, each time again at 150/500/1500ms, takes the larger of
+  `innerWidth` and the root's `clientWidth`, and remembers the phone is a Duo
+  (`localStorage cinemaroll.isDuo`). With `resize` alone, an unfold once left the
+  wide-screen poster chain showing ("we need to make sure that we don't miss that check").
 - **The bug button**: top-right when folded and on the open film page; at the left end
   of the header line on open screens that have the header. It was parked mid-screen on
   the open film page once: "pinned awkwardly in like the middle of the screen".

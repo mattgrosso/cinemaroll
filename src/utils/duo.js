@@ -18,24 +18,57 @@ export function duoState ({ ua, screenW, screenH, innerW, innerH }) {
   const is = /iPhone/.test(ua || '') && short >= 440 && long / short < 1.6;
   // The page, not the screen, says which way it is folded: folded it is
   // under 400 points on its short side, open it is over 580.
-  const open = is && Math.min(innerW, innerH) >= 520;
-  return { is, open };
+  return { is, open: is && isOpenPage(innerW, innerH) };
+}
+
+export function isOpenPage (innerW, innerH) {
+  return Math.min(innerW, innerH) >= 520;
+}
+
+// Once this phone has been seen to be a Duo it stays one: mid-fold, iOS can
+// report a screen that fits neither shape, and losing the class for a moment
+// drops the whole app back to the wide-screen layout.
+const REMEMBER = 'cinemaroll.isDuo';
+
+function remembered () {
+  try { return localStorage.getItem(REMEMBER) === '1' && /iPhone/.test(navigator.userAgent); } catch { return false; }
 }
 
 function apply () {
+  const root = document.documentElement;
   const next = duoState({
     ua: navigator.userAgent,
     screenW: window.screen?.width || 0,
     screenH: window.screen?.height || 0,
-    innerW: window.innerWidth,
-    innerH: window.innerHeight
+    // innerWidth can lag the real page for a moment after a fold; the root
+    // element's own box doesn't, so the larger of the two is taken.
+    innerW: Math.max(window.innerWidth, root.clientWidth),
+    innerH: Math.max(window.innerHeight, root.clientHeight)
   });
+  if (next.is) {
+    try { localStorage.setItem(REMEMBER, '1'); } catch { /* private mode */ }
+  } else if (remembered()) {
+    next.is = true;
+    next.open = isOpenPage(Math.max(window.innerWidth, root.clientWidth), Math.max(window.innerHeight, root.clientHeight));
+  }
   duo.is = next.is;
   duo.open = next.open;
-  const cl = document.documentElement.classList;
-  cl.toggle('duo', next.is);
-  cl.toggle('duo-open', next.is && next.open);
-  cl.toggle('duo-folded', next.is && !next.open);
+  root.classList.toggle('duo', next.is);
+  root.classList.toggle('duo-open', next.is && next.open);
+  root.classList.toggle('duo-folded', next.is && !next.open);
+}
+
+// Opening or closing the phone is only a resize to the page, and iOS does not
+// always say so cleanly (Matt, 2026-12-10: "I had the phone closed, and when
+// I opened it … it showed the posters across the top again … we need to make
+// sure that we don't miss that check"). So the shape is re-read on every
+// signal there is, and again a beat later in case the numbers were stale.
+let recheckTimers = [];
+
+function recheck () {
+  apply();
+  recheckTimers.forEach(clearTimeout);
+  recheckTimers = [150, 500, 1500].map((ms) => setTimeout(apply, ms));
 }
 
 // The phone's own column down the right edge takes the BODY's colour, so the
@@ -69,8 +102,11 @@ function paintColumnSoon () {
 
 export function startDuo (router) {
   apply();
-  // Opening or closing the phone is only a resize to the page.
-  window.addEventListener('resize', apply);
+  for (const signal of ['resize', 'orientationchange', 'pageshow', 'focus']) window.addEventListener(signal, recheck);
+  document.addEventListener('visibilitychange', recheck);
+  window.visualViewport?.addEventListener?.('resize', recheck);
+  window.screen?.orientation?.addEventListener?.('change', recheck);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(recheck).observe(document.documentElement);
   if (!duo.is) return;
   paintColumnSoon();
   if (router) router.afterEach(paintColumnSoon);
