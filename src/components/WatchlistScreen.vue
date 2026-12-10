@@ -373,6 +373,7 @@
 // and renders. Library crew/cast entries store names only (no TMDB person
 // ids), so each person costs a /search/person + /movie_credits pair — six
 // people means ~12 requests once per visit.
+import { spineMixin } from '../utils/spine.js';
 import axios from 'axios';
 import BackLink from './games/BackLink.vue';
 import SkeletonBlock from './SkeletonBlock.vue';
@@ -461,6 +462,7 @@ function initialWatchlistTab (route) {
 }
 
 export default {
+  mixins: [spineMixin],
   name: 'WatchlistScreen',
   components: {
     SkeletonBlock,
@@ -548,6 +550,18 @@ export default {
     };
   },
   computed: {
+    // The tabs, as the bands of the Duo's column (utils/spine.js).
+    spineButtons () {
+      const icons = { foryou: 'bi-stars', tonight: 'bi-ticket-perforated', club: 'bi-suit-club', revisit: 'bi-arrow-repeat', years: 'bi-calendar3', search: 'bi-binoculars' };
+      return this.tabs.map((t) => ({
+        id: t.key,
+        label: t.label,
+        icon: icons[t.key],
+        badge: t.key === 'tonight' && this.tab !== 'tonight' && (this.showtimesBadgeCount || this.showtimesUnread) ? (this.showtimesBadgeCount || true) : null,
+        current: this.tab === t.key,
+        action: () => this.setTab(t.key)
+      }));
+    },
     showtimesBadgeCount () {
       return this.$store.getters?.showtimesBadgeCount || 0;
     },

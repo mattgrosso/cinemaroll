@@ -45,6 +45,7 @@
 </template>
 
 <script>
+import { spineMixin } from '../../utils/spine.js';
 import BackLink from './BackLink.vue';
 import NewRatingSearch from '../NewRatingSearch.vue';
 import gameDataMixin, { LAST_PLAYED_KEY, gameWinKey, todayStamp } from '../../mixins/gameData.js';
@@ -53,7 +54,7 @@ import { GAMES } from '../../assets/javascript/games/gameList.js';
 export default {
   name: 'GamesHub',
   components: { BackLink, NewRatingSearch },
-  mixins: [gameDataMixin],
+  mixins: [spineMixin, gameDataMixin],
   // Landing on the hub is the "let me pick again" signal — bug report: a
   // player who finished a Wordle round and deliberately tapped back to the
   // hub still got dropped straight back into that (completed) round the
@@ -78,6 +79,10 @@ export default {
     };
   },
   computed: {
+    // Stats sits on the blue band here as it does inside every game (GameHowTo).
+    spineButtons () {
+      return [null, null, null, null, { id: 'stats', label: 'Stats', icon: 'bi-bar-chart', action: () => this.$router.push('/games/stats') }];
+    },
     // Feature request: "the order of the games in the games menu should
     // change based on which games you've played the most... the ones you
     // played the most go to the top." Sorted by recorded play sessions

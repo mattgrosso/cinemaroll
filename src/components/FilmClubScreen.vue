@@ -465,6 +465,7 @@
 // summary, the friends list (each row opens the per-friend comparison),
 // and the directory for sending requests. All set math is pure in
 // src/assets/javascript/social.js; this screen only renders and dispatches.
+import { spineMixin } from '../utils/spine.js';
 import { duo } from '../utils/duo.js';
 import BackLink from './games/BackLink.vue';
 import { trackEvent } from '../utils/usage.js';
@@ -517,6 +518,7 @@ function initialFilmClubTab (route) {
 }
 
 export default {
+  mixins: [spineMixin],
   name: 'FilmClubScreen',
   components: { SkeletonBlock, BackLink, SettingsSection, SendToHat, MoviePreview, ClubCharts },
   data () {
@@ -540,6 +542,11 @@ export default {
     };
   },
   computed: {
+    // The tabs, as the bands of the Duo's column (utils/spine.js).
+    spineButtons () {
+      const icons = { activity: 'bi-clock-history', friends: 'bi-people', awards: 'bi-trophy', taste: 'bi-heart', charts: 'bi-bar-chart' };
+      return this.tabs.map((t) => ({ id: t.key, label: t.label, icon: icons[t.key], badge: t.badge, current: this.tab === t.key, action: () => this.setTab(t.key) }));
+    },
     // Who the shared End of day switch reaches: Movie Log, while it is the
     // only other app.
     externalAppName () {

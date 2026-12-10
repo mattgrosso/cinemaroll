@@ -1,7 +1,7 @@
 <template>
   <!-- px/pb only — top padding is set in CSS so the header→input gap
        exactly matches the input→rainbow gap (0.75rem). -->
-  <div class="home px-3 pb-3 mx-auto" :class="{ 'home-settings-open': showSettingsPanel }">
+  <div class="home px-3 pb-3 mx-auto" :class="{ 'home-settings-open': showSettingsPanel, 'home-search-open': spineSearchOpen }">
 
     <div v-if="$store.state.dbLoaded" class="search-bar mx-auto">
       <div class="input-group search-input-group mb-1 col-12 md-col-6">
@@ -1867,6 +1867,7 @@
 </template>
 
 <script>
+import { spine } from '../utils/spine.js';
 import { isShort, withoutShorts } from '../assets/javascript/shorts.js';
 import { WORDING } from '../assets/javascript/inflation.js';
 import { eventName, trackWhenOnline } from '../assets/javascript/usageEvents.js';
@@ -3033,6 +3034,9 @@ export default {
     },
     // New friend ratings plus anyone waiting on an answer (2026-10-09) —
     // a request is the most Film Club thing there is to look at.
+    spineSearchOpen () {
+      return spine.searchOpen;
+    },
     filmClubNewUpdateCount () {
       return (this.$store.getters?.filmClubNewUpdateCount || 0) + this.incomingFriendRequests.length;
     },
@@ -5246,8 +5250,9 @@ export default {
         return;
       }
       this.showSettingsPanel = false;
+      spine.searchOpen = true;
       await this.$nextTick();
-      this.$refs.searchInput?.focus();
+      this.$refs.searchInput?.focus({ preventScroll: true });
     },
     toggleSettingsPanel () {
       this.showSettingsPanel = !this.showSettingsPanel;
@@ -5950,6 +5955,9 @@ export default {
     },
     blurSearchBar (event) {
       this.searchInputFocused = false;
+      // In the iOS shell the box slides back into the strip once it is left
+      // (a beat later, so a tap on the lightning bolt still lands).
+      if (spine.searchOpen) setTimeout(() => { if (!this.searchInputFocused) spine.searchOpen = false; }, 250);
       this.convertSearchToChip();
       event.target.classList.remove('font-size-increased');
       event.target.style.fontSize = '12px';

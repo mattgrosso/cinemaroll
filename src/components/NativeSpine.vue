@@ -1,72 +1,120 @@
 <template>
-  <!-- The rainbow in the phone's own column, on every screen but Home (which
-       stands its own bar there, with the count and the sort). Only inside the
-       iOS shell on the Duo; styles in assets/scss/duo.scss. -->
-  <nav v-if="shown" class="native-spine" :class="{ 'spine-plain': !$store.state.showHeader }" aria-label="Sections">
-    <button
-      v-for="item in items"
-      :key="item.id"
-      type="button"
-      class="native-spine-button"
-      :class="[`spine-${item.id}`, { 'spine-current': item.current }]"
-      :aria-label="item.label"
-      :aria-current="item.current ? 'page' : null"
-      @click="go(item)"
-    >
-      <i class="bi" :class="item.current ? item.on : item.icon"></i>
-    </button>
-  </nav>
+  <!-- The phone's own column, inside the iOS shell on the Duo: the name (the
+       way Home), search, then the seven bands. Styles in assets/scss/duo.scss. -->
+  <div v-if="native" class="native-spine-root">
+    <div class="native-spine-head" :class="{ 'spine-plain': !$store.state.showHeader && !onHome }">
+      <button type="button" class="native-spine-name" aria-label="Cinema Roll: go Home" @click="goHome">
+        <span>Cinema</span><span>Roll</span>
+      </button>
+      <button
+        v-if="signedIn"
+        type="button"
+        class="native-spine-search"
+        :class="{ 'spine-search-on': searchOpen }"
+        :aria-label="searchOpen ? 'Close search' : 'Search your films'"
+        @click="toggleSearch"
+      >
+        <i class="bi" :class="searchOpen ? 'bi-x-lg' : 'bi-search'"></i>
+      </button>
+    </div>
+    <!-- Home stands its own bar under the head (Home.vue's .results-bar). -->
+    <nav v-if="signedIn && !onHome" class="native-spine" aria-label="This screen">
+      <button
+        v-for="(slot, index) in slots"
+        :key="slot.id || `empty-${index}`"
+        type="button"
+        class="native-spine-button"
+        :class="[`spine-band-${index}`, { 'spine-current': slot.current, 'spine-empty': !slot.id, 'spine-dim': hasCurrent && !slot.current && index < 6 }]"
+        :aria-label="slot.label"
+        :aria-current="slot.current ? 'page' : null"
+        :aria-hidden="slot.id ? null : 'true'"
+        :tabindex="slot.id ? null : -1"
+        :disabled="!slot.id || slot.disabled"
+        @click="slot.action && slot.action()"
+      >
+        <span v-if="slot.icon" class="native-spine-icon">
+          <i class="bi" :class="slot.icon"></i>
+          <span v-if="slot.badge" class="native-spine-badge" :class="{ 'spine-dot': slot.badge === true }">{{ slot.badge === true ? '' : slot.badge }}</span>
+        </span>
+        <span v-if="slot.id && slot.label && !slot.quiet" class="native-spine-label">{{ slot.label }}</span>
+      </button>
+    </nav>
+  </div>
 </template>
 
 <script>
-// Matt, 2026-12-10, of the rainbow in the column: "we have it for settings,
-// but when I go to games, it's gone … that just feels like a nice nav we
-// could keep open there … it would be cool if we had that rainbow over there
-// all the time. It kept that as a unified thing." Same colours, same order as
-// Home's bar. The two slots that only mean something on Home change jobs:
-// the yellow count is the way Home, the violet sort is the way to search.
+// See utils/spine.js for the idea. Matt, 2026-12-10: "it would be cool if we
+// had that rainbow over there all the time. It kept that as a unified thing",
+// then: "use that right-hand bar as navigation on whatever content we're
+// looking at … lose that top bar entirely … find another place to put some
+// branding" (the name above the bands), and of search: "I want it to be sort
+// of pinned over to the right, or like with a cool animation".
 import { duo } from '../utils/duo.js';
-
-export const SPINE_ITEMS = [
-  { id: 'settings', label: 'Settings', icon: 'bi-gear', on: 'bi-gear-fill', to: { path: '/', query: { spine: 'settings' } } },
-  { id: 'games', label: 'Games', icon: 'bi-dice-5', on: 'bi-dice-5-fill', to: { path: '/games' }, under: ['/games'] },
-  { id: 'home', label: 'Home', icon: 'bi-house', on: 'bi-house-fill', to: { path: '/' } },
-  { id: 'insights', label: 'Insights', icon: 'bi-lightbulb', on: 'bi-lightbulb-fill', to: { path: '/insights' }, under: ['/insights', '/trophy-case', '/year-in-review', '/web', '/newsletter'] },
-  { id: 'club', label: 'Film Club', icon: 'bi-suit-club', on: 'bi-suit-club-fill', to: { path: '/film-club' }, under: ['/film-club', '/club-venn'] },
-  { id: 'watchlist', label: 'Watchlist', icon: 'bi-binoculars', on: 'bi-binoculars-fill', to: { path: '/watchlist' }, under: ['/watchlist', '/showtimes'] },
-  { id: 'search', label: 'Search your films', icon: 'bi-search', on: 'bi-search', to: { path: '/', query: { spine: 'search' } } }
-];
+import { spine, SPINE_SLOTS } from '../utils/spine.js';
 
 // Screens shown before there is an account to move around in.
 const WITHOUT = ['/login', '/native-signin', '/share'];
 
-export function spineShown ({ native, path, dbLoaded }) {
-  if (!native || !dbLoaded) return false;
-  if (path === '/') return false;
-  return !WITHOUT.some((start) => path === start || path.startsWith(`${start}/`));
+export function spineSignedIn ({ path, dbLoaded }) {
+  return !!dbLoaded && !WITHOUT.some((start) => path === start || path.startsWith(`${start}/`));
 }
 
-export function spineItems (path) {
-  return SPINE_ITEMS.map((item) => ({
-    ...item,
-    current: (item.under || []).some((start) => path === start || path.startsWith(`${start}/`))
-  }));
+/** Seven bands: the screen's buttons from red down, then the way back in violet. */
+export function spineSlots (items, back) {
+  const slots = [];
+  for (let i = 0; i < SPINE_SLOTS; i += 1) slots.push(items[i] || {});
+  slots.push(back);
+  return slots;
 }
 
 export default {
   name: 'NativeSpine',
   computed: {
-    shown () {
-      return spineShown({ native: duo.native, path: this.$route.path, dbLoaded: this.$store.state.dbLoaded });
-    },
-    items () {
-      return spineItems(this.$route.path);
+    native () { return duo.native; },
+    onHome () { return this.$route.path === '/'; },
+    signedIn () { return spineSignedIn({ path: this.$route.path, dbLoaded: this.$store.state.dbLoaded }); },
+    searchOpen () { return this.onHome && spine.searchOpen; },
+    hasCurrent () { return spine.items.some((item) => item.current); },
+    slots () {
+      return spineSlots(spine.items, { id: 'back', label: 'Back', quiet: true, icon: 'bi-arrow-left', action: this.goBack });
     }
   },
+  watch: {
+    native: { immediate: true, handler: 'markHead' },
+    signedIn: 'markHead',
+    onHome () { if (!this.onHome) spine.searchOpen = false; }
+  },
   methods: {
-    go (item) {
-      if (item.current && this.$route.path === item.to.path) return;
-      this.$router.push(item.to);
+    markHead () {
+      document.documentElement.classList.toggle('spine-head', this.native);
+    },
+    goHome () {
+      spine.searchOpen = false;
+      if (this.onHome) window.scrollTo({ top: 0, behavior: 'smooth' });
+      else this.$router.push('/');
+    },
+    // Each screen's own back link knows where back is (BackLink works it out
+    // from the history and the screen's parent). It is hidden in the shell,
+    // and this band presses it.
+    goBack () {
+      const link = document.querySelector('.app-main .back-link, .app-main .home-link');
+      if (link) link.click();
+      else if (window.history.state?.back) this.$router.back();
+      else this.$router.push('/');
+    },
+    toggleSearch () {
+      if (!this.onHome) {
+        this.$router.push({ path: '/', query: { spine: 'search' } });
+        return;
+      }
+      if (spine.searchOpen) {
+        spine.searchOpen = false;
+        document.getElementById('search')?.blur();
+        return;
+      }
+      spine.searchOpen = true;
+      // In the tap itself, or iOS won't raise the keyboard.
+      document.getElementById('search')?.focus({ preventScroll: true });
     }
   }
 };

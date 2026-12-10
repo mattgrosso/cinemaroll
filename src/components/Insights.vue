@@ -370,6 +370,7 @@
 </template>
 
 <script>
+import { spineMixin } from '../utils/spine.js';
 import { markRaw } from 'vue';
 import Outliers from "./Outliers.vue";
 import YearlyAverage from "./YearlyAverage.vue";
@@ -471,6 +472,7 @@ import { eventName } from '../assets/javascript/usageEvents.js';
 Chart.register(...registerables);
 
 export default {
+  mixins: [spineMixin],
   name: "Insights",
   components: {
     PersonalAwardsScreen,
@@ -592,6 +594,11 @@ export default {
     if (this.cancelWarmup) this.cancelWarmup();
   },
   computed: {
+    // The tabs, as the bands of the Duo's column (utils/spine.js).
+    spineButtons () {
+      const icons = { overview: 'bi-grid', awards: 'bi-trophy', activity: 'bi-activity', eras: 'bi-hourglass-split', people: 'bi-people', places: 'bi-globe-americas' };
+      return this.tabs.map((t) => ({ id: t.key, label: t.label, icon: icons[t.key], current: this.activeTab === t.key, action: () => this.setTab(t.key) }));
+    },
     // Every viewing ever, for the all-time calendar coverage grid. Shorts are
     // included here deliberately: the question is "did I watch something on
     // this date", and a short absolutely counts as having watched something.

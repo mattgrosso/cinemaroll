@@ -700,10 +700,6 @@ html.duo-native .settings-panel {
   right: var(--duo-column) !important;
 }
 
-html.duo-native .bug-report-trigger {
-  right: calc(var(--duo-column) + 0.75rem);
-}
-
 html.duo-native .scroll-to-top-trigger {
   right: calc(var(--duo-column) + 75px);
 }
@@ -791,42 +787,116 @@ html.duo-native .home .results-bar ul.dropdown-menu {
   inset: auto calc(var(--duo-column) + 4px) 0.5rem auto !important;
 }
 
-/* ---- The rainbow on every other screen (components/NativeSpine.vue) ------
-   Matt, 2026-12-10: "when I go to games, it's gone … it would be cool if we
-   had that rainbow over there all the time. It kept that as a unified thing."
-   Same strip, colours and order as Home's bar above; yellow is the way Home
-   and violet the way to search. The screen you are on has its icon filled. */
+/* ---- The column is the navigation (components/NativeSpine.vue) -----------
+   Matt, 2026-12-10: "use that right-hand bar as navigation on whatever
+   content we're looking at … the colors are always there", "lose that top
+   bar entirely … find another place to put some branding", and search
+   "pinned over to the right, or like with a cool animation".
+
+   From the top: the phone's own status items, then the HEAD (the name, which
+   is the way Home; under it search and the bug button), then the seven
+   bands. On Home the bands are Home's own bar. Everywhere else they are the
+   screen's tabs or actions from red down (utils/spine.js) and violet is the
+   way back. --spine-head is the head's height. */
+html.duo-native {
+  --spine-head: 96px;
+}
+
+html.duo-native .native-spine-head {
+  align-items: center;
+  background: var(--duo-cap, #212529);
+  display: flex;
+  flex-direction: column;
+  height: calc(var(--duo-status) + var(--spine-head));
+  padding-top: var(--duo-status);
+  position: fixed;
+  right: 0;
+  top: 0;
+  transition: height 0.25s ease, padding-top 0.25s ease;
+  width: var(--duo-column);
+  z-index: 986;
+}
+
+/* A screen with no header photo (a film's page) keeps its own colour up there. */
+html.duo-native .native-spine-head.spine-plain {
+  background: transparent;
+}
+
+html.duo-native .native-spine-name {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  font-family: "Lobster", cursive;
+  font-size: 20px;
+  height: 50px;
+  justify-content: center;
+  line-height: 0.95;
+  padding: 0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  width: 100%;
+}
+
+html.duo-native .native-spine-name:active,
+html.duo-native .native-spine-search:active {
+  opacity: 0.6;
+}
+
+html.duo-native .native-spine-search {
+  align-items: center;
+  align-self: flex-start;
+  background: rgba(0, 0, 0, 0.32);
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  display: flex;
+  height: 40px;
+  justify-content: center;
+  margin-left: 2px;
+  padding: 0;
+  width: 40px;
+}
+
+html.duo-native .native-spine-search > i {
+  font-size: 1.1rem;
+  -webkit-text-stroke: 0.5px currentColor;
+}
+
+html.duo-native .native-spine-search.spine-search-on {
+  background: #f8f9fa;
+  color: #212529;
+}
+
+/* The bug button joins the head, beside search, on every screen. */
+html.duo-native .bug-report-trigger,
+html.duo-native.duo-open .cinema-roll:has(.header:not(.d-none)) .bug-report-trigger {
+  background: rgba(0, 0, 0, 0.32);
+  border: 0;
+  box-shadow: none;
+  height: 40px;
+  left: auto;
+  opacity: 1;
+  right: 2px;
+  top: calc(var(--duo-status) + 50px) !important;
+  transition: top 0.25s ease;
+  width: 40px;
+}
+
 html.duo-native .native-spine {
-  /* Violet only in the band kept clear for the phone's home bar, so the top
-     can show the screen's own colour where there is no header photo. */
+  /* Violet only in the band kept clear for the phone's home bar. */
   box-shadow: inset 0 calc(-1 * env(safe-area-inset-bottom)) 0 #cd7fe8;
   bottom: 0;
   display: flex;
   flex-direction: column;
   padding-bottom: env(safe-area-inset-bottom);
-  padding-top: var(--duo-status);
   position: fixed;
   right: 0;
-  top: 0;
-  transition: padding-top 0.25s ease;
+  top: calc(var(--duo-status) + var(--spine-head));
+  transition: top 0.25s ease;
   width: var(--duo-column);
   z-index: 985;
-}
-
-html.duo-native .native-spine::before {
-  background: var(--duo-cap, #212529);
-  content: "";
-  height: var(--duo-status);
-  left: 0;
-  position: absolute;
-  right: 0;
-  top: 0;
-  transition: height 0.25s ease;
-}
-
-/* A screen with no header photo (a film's page) keeps its own colour up there. */
-html.duo-native .native-spine.spine-plain::before {
-  background: transparent;
 }
 
 html.duo-native .native-spine-button {
@@ -835,34 +905,167 @@ html.duo-native .native-spine-button {
   border-radius: 0;
   display: flex;
   flex: 1 1 0;
+  flex-direction: column;
+  gap: 3px;
   justify-content: center;
   margin: 0;
   min-height: 40px;
   /* Apple's own status items sit 6 points left of the strip's middle. */
   padding: 0 12px 0 0;
+  transition: filter 0.2s ease;
   width: 100%;
 }
 
-html.duo-native .native-spine-button > i {
-  font-size: 1.35rem;
-  -webkit-text-stroke: 0.55px currentColor;
+html.duo-native .native-spine-icon {
+  line-height: 1;
+  position: relative;
 }
 
-html.duo-native .native-spine-button.spine-current > i {
-  -webkit-text-stroke: 0;
+html.duo-native .native-spine-icon > i {
+  font-size: 1.3rem;
+  -webkit-text-stroke: 0.5px currentColor;
+}
+
+html.duo-native .native-spine-label {
+  font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 2px;
+  text-align: center;
+}
+
+html.duo-native .native-spine-badge {
+  background: #fff;
+  border-radius: 999px;
+  color: #000;
+  font-family: -apple-system, system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  min-width: 15px;
+  padding: 0 4px;
+  position: absolute;
+  right: -12px;
+  top: -6px;
+}
+
+html.duo-native .native-spine-badge.spine-dot {
+  background: #ffc107;
+  height: 9px;
+  min-width: 9px;
+  padding: 0;
+  right: -7px;
+  top: -3px;
+}
+
+/* The tab you are on keeps its colour; the others step back. */
+html.duo-native .native-spine-button.spine-dim {
+  background-image: linear-gradient(rgba(12, 12, 16, 0.6), rgba(12, 12, 16, 0.6)) !important;
+  color: rgba(255, 255, 255, 0.86) !important;
+}
+
+html.duo-native .native-spine-button.spine-empty {
+  pointer-events: none;
+}
+
+html.duo-native .native-spine-button:disabled:not(.spine-empty) .native-spine-icon,
+html.duo-native .native-spine-button:disabled:not(.spine-empty) .native-spine-label {
+  opacity: 0.4;
 }
 
 html.duo-native .native-spine-button:active {
-  filter: brightness(0.82);
+  filter: brightness(0.8);
 }
 
-html.duo-native .native-spine-button.spine-settings { background: #e71d36; color: #fff; }
-html.duo-native .native-spine-button.spine-games { background: #ff9f1c; color: #000; }
-html.duo-native .native-spine-button.spine-home { background: #ffd700; color: #000; }
-html.duo-native .native-spine-button.spine-insights { background: #24d776; color: #000; }
-html.duo-native .native-spine-button.spine-club { background: #1d8bf1; color: #000; }
-html.duo-native .native-spine-button.spine-watchlist { background: #5a189a; color: #fff; }
-html.duo-native .native-spine-button.spine-search { background: #cd7fe8; color: #fff; }
+html.duo-native .native-spine-button.spine-band-0 { background: #e71d36; color: #fff; }
+html.duo-native .native-spine-button.spine-band-1 { background: #ff9f1c; color: #000; }
+html.duo-native .native-spine-button.spine-band-2 { background: #ffd700; color: #000; }
+html.duo-native .native-spine-button.spine-band-3 { background: #24d776; color: #000; }
+html.duo-native .native-spine-button.spine-band-4 { background: #1d8bf1; color: #000; }
+html.duo-native .native-spine-button.spine-band-5 { background: #5a189a; color: #fff; }
+html.duo-native .native-spine-button.spine-band-6 { background: #cd7fe8; color: #fff; }
+
+/* Home's own bar starts under the head too. */
+html.duo-native .home .results-bar {
+  padding-top: calc(var(--duo-status) + var(--spine-head));
+}
+
+html.duo-native .home .results-bar::before {
+  height: calc(var(--duo-status) + var(--spine-head));
+}
+
+/* With the bands as the tabs, each screen's own row of tabs and its back
+   link are not drawn. */
+html.duo-native .fc-tabs,
+html.duo-native .wl-tabs,
+html.duo-native .insights-tabs,
+html.duo-native .back-link,
+html.duo-native .app-main .home-link,
+html.duo-native .howto-button,
+html.duo-native .movie-detail-page .details-actions,
+html.duo-native .games-hub .stats-link {
+  display: none !important;
+}
+
+/* No top bar. Unfolded there is no header at all; folded, the banner photo
+   stays ("it looks good on the folded phone") without the name in its
+   corner, which is in the column now. */
+html.duo-native.duo-open .header {
+  display: none !important;
+}
+
+html.duo-native.duo-open .app-main > * {
+  padding-top: 0.75rem;
+}
+
+html.duo-native.duo-open .app-main > .home,
+html.duo-native.duo-open .app-main > .movie-detail-page {
+  padding-top: 0 !important;
+}
+
+html.duo-native .header .home-link .app-title {
+  display: none;
+}
+
+/* Search slides out of the column, level with its button, and back in when
+   it is left. It sits under the strip, so it comes from behind it. */
+html.duo-native .home .search-bar {
+  margin: 0 !important;
+  max-width: none;
+  min-height: 0;
+  opacity: 0;
+  padding: 0;
+  pointer-events: none;
+  position: fixed;
+  right: calc(var(--duo-column) + 8px);
+  top: calc(var(--duo-status) + 50px);
+  transform: translateX(calc(100% + 16px));
+  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.08), opacity 0.2s ease;
+  width: min(360px, calc(100vw - var(--duo-column) - 24px));
+  z-index: 984;
+}
+
+html.duo-native .home.home-search-open .search-bar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+html.duo-native .home .search-bar .search-input-group {
+  margin: 0 !important;
+}
+
+html.duo-native .home .search-bar input#search {
+  border: 0;
+  border-radius: 999px !important;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
+  height: 40px;
+  padding-left: 1rem;
+}
 
 /* ---- Settings is a screen of its own in the shell ------------------------
    On every phone Settings opens in line, above the grid. With the rainbow as
@@ -893,7 +1096,7 @@ html.duo-native.duo-open .home.home-settings-open .settings-panel-body > * {
 }
 
 html.duo-native.duo-open .home.home-settings-open {
-  padding-top: calc(var(--duo-band) + 0.5rem) !important;
+  padding-top: 0.75rem !important;
 }
 
 /* A film's page ran to the page's edge while the phone's column beside it
@@ -901,4 +1104,40 @@ html.duo-native.duo-open .home.home-settings-open {
 html.duo-native .movie-detail-page .movie-content,
 html.duo-native .movie-detail-page .movie-content > .container {
   padding-right: 0.75rem !important;
+}
+
+/* ---- Games, unfolded, in the shell ---------------------------------------
+   Matt, 2026-12-10: "each of the individual games, we should go through all
+   of those … go whole hog". Unfolded there is no header, so each game wears
+   its own art as a nameplate (GameHowTo.vue); its buttons are the bands; and
+   the whole unfolded screen is set a size larger ("generally things could be
+   a little bit larger on this screen"). Every rem in the app follows that. */
+html.duo-native.duo-open {
+  font-size: 112.5%;
+}
+
+html.duo-native.duo-open .game-nameplate {
+  border-radius: 10px;
+  display: block;
+  height: 6rem;
+  margin: 0 auto 0.75rem;
+  max-width: 100%;
+  width: auto;
+}
+
+/* The room each game left at its top was for the back link, which is a band now. */
+html.duo-native.duo-open .app-main > [class$="-game"] {
+  padding-top: 0.75rem !important;
+}
+
+/* Connections: all sixteen posters on the screen at once, eight across, and
+   solved groups side by side, so nothing needs scrolling to play. */
+html.duo-native.duo-open .connections-game .tile-grid {
+  grid-template-columns: repeat(8, 1fr);
+  max-width: none;
+}
+
+html.duo-native.duo-open .connections-game .solved-groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
 }

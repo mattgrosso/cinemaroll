@@ -5,6 +5,9 @@
        says, both come from the route and gameList.js — nothing per game
        lives in the game components but the one <GameHowTo/> tag. -->
   <template v-if="game">
+    <!-- Unfolded, in the iOS shell, there is no header to carry the game's
+         art, so the game wears it here (styles in duo.scss). -->
+    <img v-if="nameplate" :src="game.banner" :alt="game.name" class="game-nameplate">
     <button
       type="button"
       class="howto-button"
@@ -34,9 +37,67 @@
 
 <script>
 import { gameForPath, howToSeen, markHowToSeen } from '../../assets/javascript/games/gameList.js';
+import { spineMixin } from '../../utils/spine.js';
+import { duo } from '../../utils/duo.js';
+
+// On the Duo, inside the iOS shell, a game's buttons are the bands of the
+// phone's column (utils/spine.js), in the same places in every game: red
+// starts a new round, orange is this card, yellow is the game's helper (a
+// hint, the next clue, undo) and blue is the stats. This tag is in every
+// game, so it publishes them; `g` is the game's own component.
+//
+// `over` says a round has ended. New round is only live then: mid-round it
+// would throw the round away, and the column sits under the thumb. For the
+// same reason giving up stays on the page, small, where each game put it.
+export const GAME_BANDS = {
+  '/games/cineplexity': { over: (g) => !!g.round && g.finished, fresh: (g) => g.startRound() },
+  '/games/clue-budget': { over: (g) => !!g.target && g.status !== 'playing', fresh: (g) => g.startNewRound() },
+  '/games/connections': {
+    over: (g) => !!g.puzzle && g.status !== 'playing',
+    fresh: (g) => g.start(),
+    helper: (g) => (g.puzzle && g.status === 'playing' ? { label: 'Deselect', icon: 'bi-x-circle', disabled: !g.selectedKeys?.length, run: () => g.deselectAll() } : null)
+  },
+  '/games/higher-lower': { over: (g) => !!g.gameOver, fresh: (g) => g.start(typeof g.mode === 'string' ? g.mode : 'score') },
+  '/games/poster-zoom': { over: (g) => !!g.target && g.status !== 'playing', fresh: (g) => g.startNewRound() },
+  '/games/wordle': { over: (g) => !!g.target && g.status !== 'playing', fresh: (g) => g.startNewPuzzle() },
+  '/games/six-degrees': {
+    over: (g) => !!g.pair && g.status !== 'playing',
+    fresh: (g) => g.start(),
+    helper: (g) => (g.pair && g.status === 'playing' ? { label: 'Hint', icon: 'bi-lightbulb', run: () => g.giveHint() } : null)
+  },
+  '/games/stamp': {
+    over: (g) => !!g.round && g.finished,
+    fresh: (g) => g.startRound(),
+    helper: (g) => (g.round && !g.finished ? { label: 'Undo', icon: 'bi-arrow-counterclockwise', disabled: !g.history?.length, run: () => g.undo() } : null)
+  },
+  '/games/tagline': { over: (g) => !!(g.gameOver || g.noTaglineFound), fresh: (g) => g.playAgain() },
+  '/games/timeline': { over: (g) => !!g.gameOver, fresh: (g) => g.start() },
+  '/games/trivia': {
+    over: (g) => !!g.target && g.status !== 'playing',
+    fresh: (g) => g.startNewRound(),
+    helper: (g) => (g.target && g.status === 'playing' && !g.loading && !g.loadError
+      ? { label: 'Next clue', icon: 'bi-lightbulb', disabled: g.revealedCount >= (g.facts?.length || 0), run: () => g.revealNextFact() }
+      : null)
+  },
+  '/games/you-or-crowd': { over: (g) => !!g.gameOver, fresh: (g) => g.start() }
+};
+
+export function gameBands (path, g, { howTo, stats }) {
+  const bands = GAME_BANDS[path];
+  const over = !!(bands && g && bands.over(g));
+  const helper = bands?.helper && g ? bands.helper(g) : null;
+  return [
+    { id: 'new', label: 'New round', icon: 'bi-arrow-repeat', disabled: !over, action: () => { if (bands && g && bands.over(g)) bands.fresh(g); } },
+    { id: 'howto', label: 'How to', icon: 'bi-question-lg', action: howTo },
+    helper ? { id: 'helper', label: helper.label, icon: helper.icon, disabled: !!helper.disabled, action: helper.run } : null,
+    null,
+    { id: 'stats', label: 'Stats', icon: 'bi-bar-chart', action: stats }
+  ];
+}
 
 export default {
   name: 'GameHowTo',
+  mixins: [spineMixin],
   data () {
     return {
       open: false
@@ -45,6 +106,16 @@ export default {
   computed: {
     game () {
       return gameForPath(this.$route?.path);
+    },
+    nameplate () {
+      return duo.native && duo.open;
+    },
+    spineButtons () {
+      if (!this.game) return [];
+      return gameBands(this.game.path, this.$parent, {
+        howTo: () => { this.open = true; },
+        stats: () => this.$router.push('/games/stats')
+      });
     }
   },
   created () {

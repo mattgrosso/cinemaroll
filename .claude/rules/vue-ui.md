@@ -461,11 +461,25 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   `screen` 466x678 + viewport 382x678 (folded) or `screen` 669x951 + viewport 867x669
   (open). The open sizes are Apple's published ones, not yet measured on the phone.
 
-**In the shell the rainbow is on every screen (2026-12-10).** "It would be cool if we had that
-rainbow over there all the time. It kept that as a unified thing." `NativeSpine.vue` (mounted in
-App.vue, drawn only for `duo.native`) is the same strip on every screen but Home: yellow is the
-way Home, violet the way to search (`/?spine=search`), the gear goes to `/?spine=settings`; the
-section you are in has its icon filled. While Settings is open in the shell the rest of Home is
-hidden (`.home-settings-open`): "it shouldn't have the grid content below it". Film Club and
-Watchlist posters are larger on any Duo; the activity row fills the height left on the screen.
-`nativeSpine.test.js`.
+**In the shell the phone's column is the navigation (2026-12-10).** "Use that right-hand bar
+as navigation on whatever content we're looking at … the colors are always there … common
+buttons should stay in the same spots", and "lose that top bar entirely". From the top of the
+column (`NativeSpine.vue`, drawn only for `duo.native`; styles at the end of `duo.scss`):
+- **The head**: the name in Lobster (tap = Home; this is the branding now), then search and the
+  bug button side by side. Search slides Home's own search box out from behind the column and
+  back in on blur; from another screen it goes to `/?spine=search` first.
+- **Seven bands, always the rainbow's colours.** On Home they are Home's own bar. Anywhere else
+  a screen publishes up to six buttons through `utils/spine.js` (`spineMixin` + a
+  `spineButtons` computed: `{ id, label, icon, current, badge, disabled, action }`, `null`
+  holds a band empty) and violet is always Back (it presses the screen's own hidden back link).
+  Film Club, Watchlist and Insights publish their tabs (the current one keeps its colour, the
+  rest dim) and their tab rows are hidden; a film's page publishes Add rating / Log it /
+  Wikipedia / Web; every game gets New round (red, live only once a round is over), How to
+  (orange), its helper (yellow: Hint, Next clue, Undo, Deselect) and Stats (blue) from
+  `GAME_BANDS` in `GameHowTo.vue`. Giving up is never a band: the column sits under the thumb.
+- **No header unfolded**; folded keeps the banner photo without the name box. Unfolded, games
+  wear their art as a small nameplate, and the whole unfolded screen is set at 112.5%.
+- While Settings is open the rest of Home is hidden (`.home-settings-open`): "it shouldn't
+  have the grid content below it". Film Club and Watchlist posters are larger on any Duo.
+A new screen with tabs or main actions should publish them; a new game needs a `GAME_BANDS`
+row (`nativeSpine.test.js` fails without one).

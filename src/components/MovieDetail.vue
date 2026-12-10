@@ -823,6 +823,7 @@
 </template>
 
 <script>
+import { spineMixin } from '../utils/spine.js';
 import { navigationTarget, backOrFallback } from '../utils/navigationTarget.js';
 import { formatScore } from '../assets/javascript/formatScore.js';
 import axios from 'axios';
@@ -871,6 +872,7 @@ import CountMark from './CountMark.vue';
 import { trackEvent } from '../utils/usage.js';
 
 export default {
+  mixins: [spineMixin],
   name: 'MovieDetail',
   components: {
     CountMark,
@@ -994,6 +996,19 @@ export default {
     }
   },
   computed: {
+    // What you do with a film, as the bands of the Duo's column (utils/spine.js).
+    spineButtons () {
+      if (!this.result) return [];
+      const connected = !!this.$store.state.settings?.letterboxdConnected;
+      const tile = connected ? this.letterboxdTile : 'log';
+      const logLabel = { log: 'Log it', 'log-again': 'Log again', logged: 'Logged' }[tile] || 'Log it';
+      return [
+        { id: 'rate', label: 'Add rating', icon: 'bi-plus-circle', action: () => this.rateMedia(this.topStructure(this.result)) },
+        connected ? { id: 'log', label: logLabel, icon: tile === 'logged' ? 'bi-check2-circle' : 'bi-journal-plus', action: () => this.logOnLetterboxd() } : null,
+        { id: 'wikipedia', label: 'Wikipedia', icon: 'bi-wikipedia', action: () => this.goToWikipedia() },
+        { id: 'web', label: 'Web', icon: 'bi-diagram-3', action: () => this.openWeb() }
+      ];
+    },
     duoPosterPath () {
       // Only when the phone is open; folded, the page is every phone's.
       return duo.is && duo.open ? (this.getPosterPath(this.result) || null) : null;
