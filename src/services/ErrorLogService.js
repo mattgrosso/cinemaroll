@@ -174,8 +174,17 @@ export function isOpaqueScriptError (event) {
   return event?.message === 'Script error.' && !event.filename && !event.lineno;
 }
 
+// "ResizeObserver loop completed with undelivered notifications" (and Chrome's
+// older "ResizeObserver loop limit exceeded") is the browser saying a resize it
+// observed changed layout again, so the rest waits a frame. Nothing failed.
+// Sentry ignores it by default, but this handler re-said it through
+// console.error (Sentry, 2026-12-10: iPhone, picking the date sort on Home).
+export function isResizeObserverLoop (event) {
+  return /^ResizeObserver loop/.test(event?.message ?? '');
+}
+
 window.addEventListener('error', (event) => {
-  const level = isOpaqueScriptError(event) ? 'warn' : 'error';
+  const level = isOpaqueScriptError(event) || isResizeObserverLoop(event) ? 'warn' : 'error';
   errorLogService[level](`Unhandled Error: ${event.message}`, {
     filename: event.filename,
     lineno: event.lineno,

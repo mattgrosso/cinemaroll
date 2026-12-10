@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { isOpaqueScriptError } from '@/services/ErrorLogService.js'
+import { isOpaqueScriptError, isResizeObserverLoop } from '@/services/ErrorLogService.js'
 
 // Sentry, 2026-10-20: an iPhone sent "[ErrorLog] Unhandled Error: Script
 // error." — the browser's whole account of an error in another origin's code,
@@ -32,6 +32,21 @@ describe('the global error handler', () => {
     throwUnhandled({ message: "TypeError: x is not a function", filename: 'https://cinemaroll.org/js/core.abc.js', lineno: 12, colno: 3 })
     expect(unhandled(errorSpy)).toHaveLength(1)
     expect(unhandled(warnSpy)).toHaveLength(0)
+  })
+
+  // Sentry, 2026-12-10: an iPhone picking the date sort on Home sent the
+  // browser's ResizeObserver loop notice, which is a warning, not a failure.
+  it('warns, not errors, on the ResizeObserver loop notice', () => {
+    throwUnhandled({ message: 'ResizeObserver loop completed with undelivered notifications.' })
+    throwUnhandled({ message: 'ResizeObserver loop limit exceeded' })
+    expect(unhandled(errorSpy)).toHaveLength(0)
+    expect(unhandled(warnSpy)).toHaveLength(2)
+  })
+
+  it('only the ResizeObserver loop notice itself counts', () => {
+    expect(isResizeObserverLoop({ message: 'ResizeObserver loop completed with undelivered notifications.' })).toBe(true)
+    expect(isResizeObserverLoop({ message: 'TypeError: ResizeObserver loop in my code' })).toBe(false)
+    expect(isResizeObserverLoop({})).toBe(false)
   })
 
   it('only the exact opaque shape counts', () => {
