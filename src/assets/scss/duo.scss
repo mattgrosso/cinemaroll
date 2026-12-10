@@ -215,8 +215,11 @@ html.duo-open .home .results-bar .filtered-count-display .average-value {
   position: static;
 }
 
-/* The sort chip: its small up/down arrow sits beside the icon, on the same
-   line (under it, on a line of its own, "doesn't look right"). */
+/* The sort chip holds two glyphs, an icon and a small up/down arrow. Both
+   are drawn smaller than the other chips' single icon so that TOGETHER they
+   take about the width one icon takes, on one line (the arrow on a line of
+   its own "doesn't look right"; at full size beside the icon it "still
+   doesn't look right … scale that one individually"). */
 html.duo-open .home .results-bar .chip-sort {
   flex-direction: row;
 }
@@ -225,9 +228,13 @@ html.duo-open .home .results-bar .chip-sort::after {
   display: none;
 }
 
+html.duo-open .home .results-bar .results-actions-button.chip-sort > i {
+  font-size: 1.05rem;
+}
+
 html.duo-open .home .results-bar .chip-sort .order-arrow {
-  font-size: 0.85rem;
-  margin: 0 -4px 0 -2px;
+  font-size: 0.8rem;
+  margin: 0 -5px 0 -3px;
 }
 
 /* The sort menu opens beside the sort button, which is at the bottom of the
@@ -404,4 +411,150 @@ html.duo-open .home .typeahead-panel {
   margin-top: 4px;
   max-height: min(40dvh, 240px) !important;
   top: calc((var(--duo-band) - 2.4rem) / 2 + 2.5rem);
+}
+
+/* ---- Home: what the app has to tell you, as a strip not a card ---------
+   On a phone the one notice (a tiebreak, awards, an update, a friend
+   request, …) is a rounded card with its action on a line of its own under
+   the words. On the Duo that card "doesn't look great": folded, it is a tall
+   box floating in a page that no longer has a right margin; open, it is a
+   short sentence in a very wide box.
+
+   So every notice is a flat strip the full width of the page: the badge,
+   then the words, then the action as a pill at the right end, and the X.
+   Open, the label and the words share one line and the strip sits directly
+   under the header line. Only the frame and the arrangement change; each
+   notice keeps its own words, buttons and what they do. When a chore is
+   opened (the tiebreak's two posters, a stickiness score) its form is not a
+   .prompt-card and is left alone. */
+html.duo .home .home-notices .prompt-card,
+html.duo .home .home-notices .notice-placeholder {
+  align-items: center;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  margin: 0 0 4px -1rem;
+  padding: 0.45rem 3rem 0.45rem 1rem;
+  width: calc(100% + 1rem);
+}
+
+html.duo-open .home .home-notices .prompt-card,
+html.duo-open .home .home-notices .notice-placeholder {
+  width: calc(100% + 2rem);
+}
+
+html.duo-open .home .search-bar {
+  margin-bottom: 0 !important;
+}
+
+html.duo .home .home-notices .notice-dismiss {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+html.duo-open .home .home-notices .notice-dismiss {
+  right: -0.85rem;
+}
+
+/* Words on the left, the action on the right. */
+html.duo .home .home-notices .prompt-body {
+  align-items: center;
+  column-gap: 0.75rem;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+html.duo .home .home-notices .prompt-body > * {
+  grid-column: 1;
+}
+
+html.duo .home .home-notices .prompt-body > .prompt-action,
+html.duo .home .home-notices .prompt-body > .imported-ratings-actions {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+}
+
+/* Open: label, words, action on one line; a second sentence under the words. */
+html.duo-open .home .home-notices .prompt-body {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+html.duo-open .home .home-notices .prompt-body > * {
+  grid-column: 2;
+}
+
+html.duo-open .home .home-notices .prompt-body > .prompt-label {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+html.duo-open .home .home-notices .prompt-body > .prompt-text {
+  grid-row: 1;
+}
+
+html.duo-open .home .home-notices .prompt-body > .prompt-action,
+html.duo-open .home .home-notices .prompt-body > .imported-ratings-actions {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+/* The action is a pill: a real 40-point button, in the notice's own colour. */
+html.duo .home .home-notices .prompt-action {
+  align-items: center;
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  display: inline-flex;
+  margin: 0;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  white-space: nowrap;
+}
+
+html.duo .home .home-notices .imported-ratings-actions {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+/* Folded, two actions stack so the words keep their width. */
+html.duo-folded .home .home-notices .imported-ratings-actions {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+/* A friend request's Accept / Not now run across under the words when
+   folded, and sit at the right end when open. */
+html.duo .home .home-notices .friend-request-row {
+  grid-column: 1 / -1;
+}
+
+html.duo-open .home .home-notices .friend-request-row {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+/* The getting-set-up list is a list, not a sentence: full width under its
+   label, two across when open, with "I'm all set" under it. */
+html.duo .home .home-notices .setup-prompt .prompt-body > * {
+  grid-column: 1 / -1;
+  grid-row: auto;
+}
+
+html.duo .home .home-notices .setup-prompt .prompt-action {
+  justify-self: start;
+  margin-top: 0.35rem;
+}
+
+html.duo-open .home .home-notices .setup-prompt .setup-list {
+  column-gap: 1rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+/* The Letterboxd import carries its own controls: full width under its label. */
+html.duo .home .home-notices .letterboxd-import-prompt .prompt-body > * {
+  grid-column: 1 / -1;
+  grid-row: auto;
 }

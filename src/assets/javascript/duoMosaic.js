@@ -37,13 +37,16 @@ export function wantedSize (score, mode) {
 
 // scores: one per film, in display order. Returns one { col, row, span } per
 // film (1-based, for grid-column / grid-row). `complete` says the whole list
-// is here (nothing more will load): the last couple of rows' worth of films
-// are then laid as single cells so the bottom edge comes out nearly level.
+// is here (nothing more will load): on a long wall the last row's worth of
+// films are then laid as single cells so the bottom edge comes out nearly level.
 export function mosaicLayout (scores, mode, complete = true) {
   const { cols } = WALLS[mode] || WALLS.open;
   const heights = Array(cols).fill(0);
   const out = [];
-  const levelFrom = complete ? scores.length - cols * 2 : Infinity;
+  // Only a long wall is levelled. A short list (one group of a search, say
+  // the twenty films someone directed) is ALL "last rows", and levelling it
+  // would flatten every poster to the smallest size.
+  const levelFrom = complete && scores.length > cols * 8 ? scores.length - cols : Infinity;
   scores.forEach((score, index) => {
     let span = index >= levelFrom ? 1 : wantedSize(score, mode);
     const lowest = Math.min(...heights);

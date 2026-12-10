@@ -397,7 +397,8 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   bar and wall, and runs to the page's edge on the right (the column is the margin):
   the wall flush left with the column on the right was "awkward and lopsided".
   Open-spine details he has ruled on: icons 1.35rem (1.6 was "10% too large"), the sort
-  arrow BESIDE its icon (under it "doesn't look right"), the sort menu growing up from
+  chip's icon AND arrow both drawn smaller so the pair takes one icon's width on one line
+  (arrow under it, or beside it at full size, "doesn't look right"), the sort menu growing up from
   the bottom of the screen beside the sort button.
 - **A fold must never be missed.** `duo.js` re-reads the shape on resize,
   orientationchange, pageshow, focus, visibilitychange, visualViewport resize and a
@@ -419,6 +420,20 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   component has three roots, so a style on its tag is dropped); big tiles load a
   sharper poster. One-to-four-film lists keep the old count classes. The first try
   sized by position in the list and was replaced the same night.
+- **Home's notice is a strip on the Duo, not a card** (2026-12-10: the card "doesn't
+  look great on the Duo … rethink how that messaging is presented"). Every
+  `.home-notices .prompt-card` becomes a flat full-width strip: badge, words, the action
+  as a 40-point pill at the right end, the X. Open, label and words share one line and
+  the strip sits directly under the header line. It is CSS only, hung on the shared
+  shape (`.notice-slot > .prompt-card > .prompt-body > label/text/action`), so a new
+  notice gets it free if it keeps that shape; the odd ones have their own rules
+  (`.friend-request-row`, `.imported-ratings-actions`, `.setup-prompt`,
+  `.letterboxd-import-prompt`). An opened chore's form (`.tweak-container`,
+  `.stickiness-container`) is not a `.prompt-card` and is untouched.
+- **The wall is for EVERY list on Home**, each group of a person search included, however
+  short (it used to skip lists under five and flatten short ones; "make sure that
+  you're applying that across the board"). Only walls over eight rows get the
+  level-bottom pass.
 - **A film's page is the "open book", only when OPEN**: the poster replaces the backdrop
   (`duoPosterPath`) as the left page, with no title over it, and the whole existing page
   is the right page, nothing removed ("I don't want to lose any information"). The right

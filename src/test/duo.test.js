@@ -144,7 +144,19 @@ describe('the Duo poster wall: a better score, a bigger poster', () => {
       const wall = mosaicLayout(scores(200), mode, true);
       const bottoms = Array(cols).fill(0);
       wall.forEach((tile) => { for (let c = tile.col - 1; c < tile.col - 1 + tile.span; c++) bottoms[c] = Math.max(bottoms[c], tile.row + tile.span - 1); });
-      expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1);
+      expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(2);
+    });
+
+    it(`${mode}: a short list (one group of a search) keeps its score sizes; it is not flattened`, () => {
+      // The grouped results of a person search broke: each group is short, and the
+      // levelling pass turned all of a short list into smallest tiles.
+      const directed = [9.4, 8.1, 6.0, 9.1, 7.7, 5.5, 8.8, 6.9, 7.2, 9.6, 4.0, 8.0];
+      const wall = mosaicLayout(directed, mode, true);
+      expect(wall[0].span).toBe(wantedSize(9.4, mode));
+      expect(wall.filter((tile) => tile.span > 1).length).toBeGreaterThanOrEqual(4);
+      // And a list of one, two or three films is laid out too.
+      expect(mosaicLayout([9.5], mode, true)).toEqual([{ col: 1, row: 1, span: wantedSize(9.5, mode) }]);
+      expect(mosaicLayout([6, 7.9, 5], mode, true).length).toBe(3);
     });
   }
 });
@@ -358,5 +370,35 @@ describe('folded, the phone\'s column takes a colour from the banner photo', () 
     const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
     // Without the page painting its own grey, the tint would flood the whole screen.
     expect(scss).toMatch(/html\.duo \.cinema-roll \{\s*background-color: #212529;/);
+  });
+});
+
+describe('Duo: notices are strips, and every list gets the wall', () => {
+  const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
+  const home = readFileSync(resolve(process.cwd(), 'src/components/Home.vue'), 'utf8');
+
+  it('the wall is laid for a list of any length, groups included', () => {
+    expect(home).toMatch(/if \(!duo\.is \|\| !movies \|\| !movies\.length\) return null;/);
+    expect(home).toMatch(/:tileStyle="duoTileStyle\(duoWallFor\(group\.movies\), index\)"/);
+  });
+
+  it('a notice is a flat full-width strip with its action as a 40-point pill', () => {
+    const at = scss.indexOf('html.duo .home .home-notices .prompt-card,');
+    const frame = scss.slice(at, scss.indexOf('}', at));
+    expect(frame).toMatch(/border-radius: 0;/);
+    expect(frame).toMatch(/width: calc\(100% \+ 1rem\)/);
+    const pill = scss.slice(scss.indexOf('html.duo .home .home-notices .prompt-action {'));
+    expect(pill.slice(0, pill.indexOf('}'))).toMatch(/min-height: 2\.5rem/);
+  });
+
+  it('every kind of notice Home can show is still a .prompt-card in a .notice-slot (what the strip styles hang on)', () => {
+    // If a notice stops being a .prompt-card it silently loses the Duo strip.
+    const section = home.slice(home.indexOf('<section class="home-notices">'), home.indexOf('</section>', home.indexOf('<section class="home-notices">')));
+    const slots = section.match(/class="notice-slot"/g) || [];
+    expect(slots.length).toBeGreaterThanOrEqual(10);
+    for (const part of ['friend-request-row', 'imported-ratings-actions', 'setup-prompt', 'letterboxd-import-prompt']) {
+      expect(section, part).toContain(part);
+      expect(scss, part).toContain(part);
+    }
   });
 });

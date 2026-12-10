@@ -5355,10 +5355,11 @@ export default {
       });
     },
     // The iPhone Duo's poster wall (duoMosaic.js): where each film's tile
-    // goes and how big, by its score. Null on every other device and for the
-    // one-to-four layouts, which stay as they are.
+    // goes and how big, by its score, for every list on Home: the main one
+    // and each group of a search (director, cast, …), however short. Null on
+    // every other device.
     duoWallFor (movies, complete = true) {
-      if (!duo.is || !movies || movies.length < 5) return null;
+      if (!duo.is || !movies || !movies.length) return null;
       const mode = duo.open ? 'open' : 'folded';
       const key = `${mode}:${complete}`;
       let byMode = duoWallCache.get(movies);
