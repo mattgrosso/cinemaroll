@@ -343,6 +343,13 @@ offer `feed` + `notices: true`, and fall back to a plain request if an inbox ref
 
 ## The push Lambda (`aws-lambda/push-notify.js`, deployed as `cinemaroll-push`)
 
+**The iOS shell's rows go through Apple (2026-12-10).** A subscription row with `apns` (a
+device token) instead of `endpoint` + `keys` belongs to Matt's iOS shell (`docs/ios-shell.md`).
+`sendToAccount` here AND in the newsletter Lambda hands it to `aws-lambda/apnsSend.js` with the
+same payload string; nothing else about a push changes. Env `APNS_KEY` / `APNS_KEY_ID` /
+`APNS_TEAM_ID` on both Lambdas. Anything new that reads `push/subscriptions` must not assume
+an `endpoint`.
+
 **Every push fits Matt's Apple Watch (2026-10-26): title ≤ 24, body ≤ 60.** Write
 wording that fits the usual case, most important word first ("Stickiness: Sinners",
 "Personal awards: 1997", a friend's log is titled "<name> logged" with the film leading

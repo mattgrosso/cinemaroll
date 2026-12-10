@@ -47,6 +47,7 @@
 const crypto = require('crypto');
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const webpush = require('web-push');
+const { isShellRow, sendToShell } = require('./apnsSend.js');
 const Anthropic = require('@anthropic-ai/sdk');
 const {
   shortlistReleases,
@@ -255,6 +256,14 @@ const buildPayload = ({ title, body, navigate = '/', tag }) =>
 const sendToAccount = async (topKey, subscriptions, payload) => {
   let delivered = 0;
   await Promise.all(Object.entries(subscriptions || {}).map(async ([id, sub]) => {
+    // The iOS shell's row: the same payload, through Apple (apnsSend.js).
+    if (isShellRow(sub)) {
+      const result = await sendToShell(sub, payload);
+      if (result.delivered) delivered += 1;
+      else if (result.dead) await dbSet(`${topKey}/push/subscriptions/${id}`, null).catch(() => {});
+      else if (result.reason !== 'no key') console.error(`Newsletter push to ${topKey}/${id} (shell) failed:`, result.status, result.reason);
+      return;
+    }
     if (!sub || !sub.endpoint || !sub.keys) return;
     try {
       await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload,

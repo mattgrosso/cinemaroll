@@ -45,7 +45,8 @@ export const LAMBDAS = {
       'aws-lambda/clubNotices.js': 'clubNotices.js',
       'aws-lambda/sweepClock.js': 'sweepClock.js',
       'aws-lambda/sentryLambda.js': 'sentryLambda.js',
-      'aws-lambda/pushFit.js': 'pushFit.js'
+      'aws-lambda/pushFit.js': 'pushFit.js',
+      'aws-lambda/apnsSend.js': 'apnsSend.js'
     },
     dependencies: ['web-push'],
     // index.js hands the VAPID keys to web-push as it loads, and web-push
@@ -83,7 +84,8 @@ export const LAMBDAS = {
       'aws-lambda/logPaper.js': 'logPaper.js',
       'aws-lambda/archivePaper.js': 'archivePaper.js',
       'aws-lambda/sentryLambda.js': 'sentryLambda.js',
-      'aws-lambda/pushFit.js': 'pushFit.js'
+      'aws-lambda/pushFit.js': 'pushFit.js',
+      'aws-lambda/apnsSend.js': 'apnsSend.js'
     },
     dependencies: ['@anthropic-ai/sdk', '@aws-sdk/client-lambda', 'web-push'],
     // Like push, it hands the VAPID keys to web-push as it loads.

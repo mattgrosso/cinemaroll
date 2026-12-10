@@ -101,3 +101,56 @@ describe('the Duo\'s column inside the shell', () => {
     }
   });
 });
+
+describe('notifications in the shell', () => {
+  it('Apple\'s body is built from the same payload the web push carries', async () => {
+    const { apnsBody, isDeadToken, isShellRow, sendToShell } = await import('../../aws-lambda/apnsSend.js');
+    const payload = JSON.stringify({ notification: { title: 'Stickiness: Sinners', body: 'How has it sat?', navigate: 'https://www.cinemaroll.org/#/?open=stickiness', tag: 'chores', app_badge: 3 } });
+    expect(apnsBody(payload)).toEqual({
+      aps: { alert: { title: 'Stickiness: Sinners', body: 'How has it sat?' }, sound: 'default', 'thread-id': 'chores', badge: 3 },
+      navigate: 'https://www.cinemaroll.org/#/?open=stickiness',
+      tag: 'chores'
+    });
+    expect(apnsBody('not json')).toBe(null);
+    expect(apnsBody(JSON.stringify({ notification: { body: 'no title' } }))).toBe(null);
+
+    expect(isShellRow({ apns: 'ab'.repeat(32) })).toBe(true);
+    expect(isShellRow({ endpoint: 'https://web.push.apple.com/x', keys: {} })).toBe(false);
+    expect(isDeadToken({ status: 410, reason: 'Unregistered' })).toBe(true);
+    expect(isDeadToken({ status: 400, reason: 'BadDeviceToken' })).toBe(true);
+    expect(isDeadToken({ status: 400, reason: 'BadTopic' })).toBe(false);
+    expect(isDeadToken({ status: 0, reason: 'timeout' })).toBe(false);
+
+    const env = { APNS_KEY: 'k', APNS_KEY_ID: 'id' };
+    const send = vi.fn(async () => ({ status: 200, reason: '' }));
+    const sub = { apns: 'ab'.repeat(32), sandbox: true };
+    await expect(sendToShell(sub, payload, { env, send })).resolves.toMatchObject({ delivered: true, dead: false });
+    expect(send.mock.calls[0][0]).toMatchObject({ deviceToken: sub.apns, sandbox: true, collapseId: 'chores' });
+    // A dead token is reported so the row is pruned; no key sends nothing.
+    await expect(sendToShell(sub, payload, { env, send: async () => ({ status: 410, reason: 'Unregistered' }) })).resolves.toMatchObject({ delivered: false, dead: true });
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(sendToShell(sub, payload, { env: {}, send })).resolves.toMatchObject({ delivered: false, reason: 'no key' });
+    quiet.mockRestore();
+    expect(send).toHaveBeenCalledTimes(1);
+    // Not a device token: never sent.
+    await expect(sendToShell({ apns: '../x' }, payload, { env, send })).resolves.toMatchObject({ delivered: false });
+  });
+
+  it('both senders hand the shell\'s row to Apple before looking for a web subscription', () => {
+    for (const file of ['aws-lambda/push-notify.js', 'aws-lambda/newsletter.js']) {
+      const source = readFileSync(resolve(process.cwd(), file), 'utf8');
+      const shell = source.indexOf('if (isShellRow(sub))');
+      expect(shell, file).toBeGreaterThan(0);
+      expect(shell, file).toBeLessThan(source.indexOf('if (!sub || !sub.endpoint || !sub.keys) return;'));
+    }
+  });
+
+  it('the shell\'s row is a device token, never an endpoint, and browsers are untouched', async () => {
+    const { nativeRecord, pushSupport } = await import('../utils/push.js');
+    const record = nativeRecord({ token: 'abc123', sandbox: true }, 5);
+    expect(record).toMatchObject({ apns: 'abc123', sandbox: true, createdAt: 5 });
+    expect(record.id).toMatch(/^sub-/);
+    expect(record.endpoint).toBeUndefined();
+    expect(pushSupport().native).toBe(false);
+  });
+});

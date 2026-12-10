@@ -158,6 +158,11 @@ export function startDuo (router, store) {
     bannerShown = () => !!store.state.showHeader && !!store.state.bannerUrl;
     const tint = async (url) => {
       bannerTint = await bannerColour(url);
+      // In the iOS shell the same colour caps the rainbow, behind the phone's
+      // clock (duo.scss; Matt, 2026-12-10: red running all the way up was
+      // wrong, "make the color above the red settings button be derived from
+      // the poster or the banner image … just for that top section").
+      if (bannerTint && store.state.bannerUrl === url) document.documentElement.style.setProperty('--duo-cap', bannerTint);
       // Only if the header still shows the photo that was measured.
       if (store.state.bannerUrl === url) paintColumn();
     };

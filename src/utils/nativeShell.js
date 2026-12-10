@@ -74,3 +74,71 @@ export function markNativeShell (root = document.documentElement) {
   root.classList.add('native-shell');
   return true;
 }
+
+// ---- Notifications (shell 2 and up) ---------------------------------------
+// A web view has no Push API, so the shell registers with Apple itself and
+// tells the page its device token; the page files that beside the account's
+// web subscriptions and the push Lambdas send to it through Apple
+// (aws-lambda/apnsSend.js). The shell keeps window.__cinemarollDevice current:
+// { token, sandbox, permission: 'granted' | 'denied' | 'default' }.
+
+export function nativePushAvailable () {
+  return nativeShellVersion() >= 2;
+}
+
+export function nativeDevice () {
+  const device = typeof window !== 'undefined' ? window.__cinemarollDevice : null;
+  return device && typeof device === 'object' ? device : null;
+}
+
+/**
+ * Ask iOS for permission (from a tap) and wait for the device token.
+ * Resolves with the device; rejects with a sentence the settings screen
+ * shows as it is.
+ */
+export function requestNativePush ({ timeoutMs = 90000 } = {}) {
+  return new Promise((resolve, reject) => {
+    let timer = null;
+    const settle = () => {
+      const device = nativeDevice();
+      if (device?.permission === 'denied') {
+        finish();
+        reject(new Error('Notifications are turned off for Cinema Roll in the iPhone\'s Settings.'));
+      } else if (device?.permission === 'granted' && device.token) {
+        finish();
+        resolve(device);
+      }
+    };
+    const finish = () => {
+      clearTimeout(timer);
+      window.removeEventListener('cinemaroll-device', settle);
+    };
+    window.addEventListener('cinemaroll-device', settle);
+    timer = setTimeout(() => {
+      finish();
+      reject(new Error('The iPhone didn\'t answer. Try again in a moment.'));
+    }, timeoutMs);
+    if (!post('cinemarollPush', { op: 'enable' })) {
+      finish();
+      reject(new Error('Notifications are not available in this version of the app.'));
+    }
+  });
+}
+
+/** The icon's number. Zero clears it. */
+export function setNativeBadge (count) {
+  return post('cinemarollBadge', Math.max(0, Number(count) || 0));
+}
+
+/**
+ * Take down delivered notifications: all of them, or those whose tag `match`
+ * accepts. The shell lists what is showing and the page picks.
+ */
+export function clearNativeNotifications (match = null) {
+  if (!match) return post('cinemarollClear', { all: true });
+  window.__cinemarollDelivered = (shown) => {
+    const ids = (Array.isArray(shown) ? shown : []).filter((n) => match(n?.tag || '')).map((n) => n.id);
+    if (ids.length) post('cinemarollClear', { ids });
+  };
+  return post('cinemarollDelivered', {});
+}

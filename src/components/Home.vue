@@ -1041,7 +1041,7 @@
                      (see the parallax post-mortem in vue-ui.md: never ask
                      spontaneously, degrade silently). -->
                 <small v-if="pushSupportInfo.native && !pushSupportInfo.supported" class="form-text text-white d-block mb-2">
-                  Notifications aren't in the iPhone app yet. They still come through Cinema Roll on your Home Screen.
+                  Notifications need a newer copy of the iPhone app. Until then they still come through Cinema Roll on your Home Screen.
                 </small>
                 <small v-else-if="pushSupportInfo.needsInstall" class="form-text text-white d-block mb-2">
                   To get notifications on iOS, first add Cinema Roll to your Home Screen
@@ -1969,7 +1969,7 @@ import { promptsPerDay, dueForPrompt, lastAwardsPromptAt } from "../assets/javas
 import { CHORE_PAUSE_PATH, chorePauseEnd, chorePausedUntil, isChore } from "../assets/javascript/chorePause.js";
 import { stickinessCandidates } from "../assets/javascript/stickinessCandidates.js";
 import { titleMatchesValue } from "../assets/javascript/numberWords.js";
-import { pushApiConfigured, pushSupport, subscribeThisDevice, unsubscribeThisDevice, sendTestNotification } from "../utils/push.js";
+import { pushApiConfigured, pushSupport, subscribeThisDevice, unsubscribeThisDevice, sendTestNotification, deviceSubscribed } from "../utils/push.js";
 import { pushPrefsWithDefaults, gameReminderOn } from "../assets/javascript/pushPrefs.js";
 import { logScore, globalAverage, logScoreSettings } from "../assets/javascript/logScore.js";
 import ErrorLogService from '../services/ErrorLogService.js';
@@ -5117,9 +5117,7 @@ export default {
     // ---- Push notifications (settings pane) --------------------------
     async checkPushDevice () {
       try {
-        const registration = await navigator.serviceWorker?.getRegistration();
-        const subscription = await registration?.pushManager?.getSubscription();
-        this.pushDeviceSubscribed = Boolean(subscription) && Notification.permission === 'granted';
+        this.pushDeviceSubscribed = await deviceSubscribed();
       } catch {
         this.pushDeviceSubscribed = false;
       }

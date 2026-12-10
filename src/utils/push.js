@@ -16,7 +16,7 @@
 
 import axios from 'axios';
 import { getAuth } from 'firebase/auth';
-import { isNativeShell } from './nativeShell.js';
+import { isNativeShell, nativePushAvailable, nativeDevice, requestNativePush, clearNativeNotifications } from './nativeShell.js';
 
 export function pushApiConfigured () {
   return Boolean(process.env.VUE_APP_PUSH_API_URL && process.env.VUE_APP_VAPID_PUBLIC_KEY);
@@ -24,6 +24,16 @@ export function pushApiConfigured () {
 
 /** Where this device stands. `unsupported` on iOS means "not installed". */
 export function pushSupport () {
+  // The iOS shell: no Push API, the shell registers with Apple instead.
+  if (isNativeShell()) {
+    return {
+      supported: nativePushAvailable(),
+      standalone: true,
+      needsInstall: false,
+      native: true,
+      permission: nativeDevice()?.permission || 'default'
+    };
+  }
   const standalone = window.matchMedia?.('(display-mode: standalone)')?.matches ||
     window.navigator.standalone === true;
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -33,9 +43,8 @@ export function pushSupport () {
     standalone,
     // iOS exposes the APIs only once installed, so !supported on iOS IS the
     // install hint; on desktop Chrome etc. a tab is fine.
-    // The iOS shell is a web view: no Push API, and no Home Screen step to offer.
-    needsInstall: isIOS && !standalone && !isNativeShell(),
-    native: isNativeShell(),
+    needsInstall: isIOS && !standalone,
+    native: false,
     permission: ('Notification' in window) ? Notification.permission : 'unsupported'
   };
 }
@@ -87,7 +96,52 @@ function activeRegistration (timeoutMs) {
  * that was persisted, or throws with a human-readable message the settings
  * UI shows verbatim.
  */
+// ---- The iOS shell's row ----------------------------------------------------
+// Same place, same id scheme, different contents: { apns: <device token>,
+// sandbox } instead of an endpoint and keys. The Lambdas tell them apart by
+// `apns` (aws-lambda/apnsSend.js). Whether THIS phone is on is remembered
+// here, since there is no browser subscription to ask.
+const NATIVE_ON = 'cinemaroll.nativePush';
+
+export function nativeRecord (device, now = Date.now()) {
+  return {
+    id: subscriptionId(`apns:${device.token}`),
+    apns: device.token,
+    sandbox: Boolean(device.sandbox),
+    ua: navigator.userAgent,
+    createdAt: now,
+    lastSeenAt: now
+  };
+}
+
+function nativeOn () {
+  try { return localStorage.getItem(NATIVE_ON) === '1'; } catch { return false; }
+}
+
+/** Is this device set to receive notifications? Browser or shell. */
+export async function deviceSubscribed () {
+  if (isNativeShell()) {
+    const device = nativeDevice();
+    return nativeOn() && device?.permission === 'granted' && Boolean(device.token);
+  }
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    const subscription = await registration?.pushManager?.getSubscription();
+    return Boolean(subscription) && Notification.permission === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 export async function subscribeThisDevice (store, { onWaiting = () => {}, timeoutMs = WORKER_ACTIVATION_WAIT_MS } = {}) {
+  if (isNativeShell()) {
+    if (!nativePushAvailable()) throw new Error('Notifications are not in this version of the iPhone app yet.');
+    const device = await requestNativePush();
+    const record = nativeRecord(device);
+    await store.dispatch('savePushSubscription', record);
+    try { localStorage.setItem(NATIVE_ON, '1'); } catch { /* private mode */ }
+    return record;
+  }
   const support = pushSupport();
   if (!support.supported) {
     throw new Error(support.needsInstall
@@ -129,6 +183,12 @@ export async function subscribeThisDevice (store, { onWaiting = () => {}, timeou
 }
 
 export async function unsubscribeThisDevice (store) {
+  if (isNativeShell()) {
+    try { localStorage.removeItem(NATIVE_ON); } catch { /* private mode */ }
+    const device = nativeDevice();
+    if (device?.token) await store.dispatch('removePushSubscription', subscriptionId(`apns:${device.token}`));
+    return;
+  }
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager?.getSubscription();
   if (subscription) {
@@ -147,6 +207,14 @@ export async function unsubscribeThisDevice (store) {
  */
 export async function refreshSubscriptionIfGranted (store) {
   try {
+    if (isNativeShell()) {
+      // Apple can hand the app a new token; the one it holds now is the only one that reaches it.
+      const device = nativeDevice();
+      if (nativeOn() && device?.permission === 'granted' && device.token) {
+        await store.dispatch('savePushSubscription', nativeRecord(device));
+      }
+      return;
+    }
     const support = pushSupport();
     if (!support.supported || support.permission !== 'granted') return;
     const registration = await navigator.serviceWorker.getRegistration();
@@ -233,6 +301,7 @@ export async function announceFriendRequest ({ toKey, kind }) {
  * from Notification Center (Matt, 2026-10-07). `match` sees each tag.
  */
 export async function closeNotificationsWhere (match) {
+  if (isNativeShell()) { clearNativeNotifications(match); return; }
   try {
     const registration = await navigator.serviceWorker?.getRegistration();
     const notifications = await registration?.getNotifications?.();
@@ -245,6 +314,7 @@ export async function closeNotificationsWhere (match) {
 }
 
 export async function closeDeliveredNotifications () {
+  if (isNativeShell()) { clearNativeNotifications(); return; }
   try {
     const registration = await navigator.serviceWorker?.getRegistration();
     const notifications = await registration?.getNotifications?.();

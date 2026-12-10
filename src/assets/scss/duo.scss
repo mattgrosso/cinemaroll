@@ -582,8 +582,8 @@ html.duo .home .home-notices .letterboxd-import-prompt .prompt-body > * {
    the strip, so every screen is laid out exactly as it is on the Home Screen
    web app (the app box by a margin; each layer pinned to the screen by its
    right edge). And on Home the rainbow bar stands in the strip, folded or
-   open, its buttons starting below the phone's clock and Wi-Fi, its first
-   colour running up behind them. Only Matt's phone runs the shell. */
+   open, its buttons starting below the phone's clock and Wi-Fi, a colour from the
+   banner photo behind them. Only Matt's phone runs the shell. */
 html.duo-native {
   --duo-spine: 0px;
 }
@@ -645,9 +645,11 @@ html.duo-native .home .results-bar {
   width: var(--duo-column);
 }
 
-/* The first colour runs up behind the phone's clock. */
+/* Behind the phone's clock, a colour taken from the banner photo (--duo-cap,
+   utils/duo.js), as the whole column had on the web. Red running all the way
+   up was the first try; the rainbow starts at the settings button. */
 html.duo-native .home .results-bar::before {
-  background: #e71d36; /* the settings chip's red, the top of the rainbow */
+  background: var(--duo-cap, #212529);
   content: "";
   height: var(--duo-status);
   left: 0;

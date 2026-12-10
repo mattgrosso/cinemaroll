@@ -32,7 +32,9 @@ shell it covers the whole screen (measured in the Duo simulator: 466x678 folded,
 - moves everything that is NOT the rainbow back out of the strip (the app box by a margin, each
   screen-pinned layer by its right edge), so every screen is laid out as on the web app;
 - stands Home's rainbow bar in the strip, folded and open, its buttons starting below the
-  phone's clock and Wi-Fi, red running up behind them and violet down to the home bar.
+  phone's clock and Wi-Fi. Behind those is a colour taken from the banner photo (`--duo-cap`;
+  red running all the way up was the first try and Matt asked for this instead), and violet
+  runs down to the home bar.
 
 **A new `position: fixed` layer that spans the screen needs adding to that block's list**, or
 it will run under the phone's clock in the shell.
@@ -53,12 +55,36 @@ shell needs their hash added there.
 
 Email and password sign-in works in the shell as it is. Apple sign-in is not wired for it.
 
+## Notifications (shell 2, 2026-12-10)
+
+A web view has no Push API. The shell registers with Apple and keeps
+`window.__cinemarollDevice = { token, sandbox, permission }` current; permission is asked only
+when the Settings switch asks (`cinemarollPush`), never at launch. `utils/push.js` branches on
+`isNativeShell()`: turning notifications on saves `{ apns: <token>, sandbox, … }` at
+`{topKey}/push/subscriptions/<id>`, the same place and id scheme as a web subscription, and
+remembers "on" in localStorage (`cinemaroll.nativePush`). Both Lambdas' `sendToAccount` hand a
+row with `apns` to `aws-lambda/apnsSend.js` with the SAME payload string web-push gets, so
+wording, tag, tap target and icon number are decided once. A dead token (410, BadDeviceToken)
+prunes the row. Lambda env: `APNS_KEY` (the team key Mailroom uses,
+`~/.config/mailroom/AuthKey_Q448JZA5WZ.p8`, newlines as `\n`), `APNS_KEY_ID`, `APNS_TEAM_ID`.
+A build installed from the Mac is Debug, so `sandbox: true` and Apple's sandbox host.
+
+In the shell the page also sets the icon's number (`cinemarollBadge`, from `refreshAppBadge`)
+and takes notifications down (`cinemarollClear` / `cinemarollDelivered`). A tap carries
+`navigate`; a Cinema Roll address becomes its route, anything else opens in Safari.
+
+Each device has its own row, so a phone with BOTH the shell and the Home Screen web app turned
+on gets every notification twice. Turn the web app's off (or delete it) once the shell's work.
+
+## Sign-in, first try (2026-12-10)
+
+Matt's first sign-in showed Firebase's "Unable to process request due to missing initial state"
+page in the sheet; closing it and trying again worked. The redirect's saved state was missing
+on the first pass (a known Safari storage quirk on the first visit). Left as it is: sign-in is
+about once a year. If it recurs, make the page wait for a tap and use the popup first.
+
 ## Not there yet
 
-- **Notifications.** A web view has no Push API. The plan: the shell registers with Apple and
-  hands the page its device token, the page stores it beside the web subscriptions, and the two
-  push Lambdas send to it through APNs. Until then Settings says so, and notifications still
-  come through the Home Screen web app.
 - **Offline.** `WKAppBoundDomains` + `limitsNavigationsToAppBoundDomains` are set so the
   service worker can register in the web view; not yet confirmed on the phone.
 - **The phone turned the other way** (column on the left) is not handled.

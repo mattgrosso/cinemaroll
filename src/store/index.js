@@ -19,7 +19,7 @@ import {
 import * as Sentry from "@sentry/vue";
 import { getRating, rawScore } from "../assets/javascript/GetRating";
 import { pushRoute } from '@/router/appRouter.js';
-import { isNativeShell, nativeGoogleSignIn } from '@/utils/nativeShell.js';
+import { isNativeShell, nativeGoogleSignIn, nativePushAvailable, setNativeBadge } from '@/utils/nativeShell.js';
 import { markSessionExpired } from '@/utils/sessionExpiredNotice.js';
 import ErrorLogService from "../services/ErrorLogService.js";
 import { markStalled, fetchWithTimeout } from '../utils/networkHealth.js';
@@ -3723,7 +3723,9 @@ export default createStore({
     // the moment you leave the app. Zero clears it. The Badging API needs
     // notification permission on iOS; without it this quietly does nothing.
     async refreshAppBadge (context) {
-      if (typeof navigator === 'undefined' || !navigator.setAppBadge) return;
+      // The iOS shell has no Badging API; it sets the icon's number itself (utils/nativeShell.js).
+      const shellBadge = isNativeShell() && nativePushAvailable();
+      if (typeof navigator === 'undefined' || (!navigator.setAppBadge && !shellBadge)) return;
       if (!context.state.dbLoaded || !context.state.settingsLoaded) return;
       // Awards not loaded yet count as none, never as every year (appBadge.js
       // withoutPendingAwards); App.vue recounts once they arrive.
@@ -3777,7 +3779,8 @@ export default createStore({
       };
       context.commit('setLastBadge', record);
       try {
-        if (count > 0) await navigator.setAppBadge(count);
+        if (shellBadge) setNativeBadge(count);
+        else if (count > 0) await navigator.setAppBadge(count);
         else await navigator.clearAppBadge?.();
       } catch {
         // Permission not granted, or the platform refused — nothing to do.

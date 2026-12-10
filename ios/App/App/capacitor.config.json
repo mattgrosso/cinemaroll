@@ -13,7 +13,7 @@
     "contentInset": "never",
     "scheme": "Cinema Roll",
     "handleApplicationNotifications": false,
-    "appendUserAgent": "CinemaRollNative/1",
+    "appendUserAgent": "CinemaRollNative/2",
     "limitsNavigationsToAppBoundDomains": true,
     "backgroundColor": "#212529"
   }

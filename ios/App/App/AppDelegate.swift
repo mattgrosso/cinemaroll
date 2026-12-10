@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import AuthenticationServices
+import UserNotifications
 import Capacitor
 
 // Cinema Roll's iOS shell (2026-12-10). The screens are the website
@@ -16,13 +17,20 @@ import Capacitor
 //     views). The page asks through the cinemarollAuth message; the sheet
 //     opens /#/native-signin, which hands Google's tokens back through
 //     cinemaroll://auth#…, and they go to window.__cinemarollAuthResult.
-//   - cinemaroll://open#/some/route opens that screen (notification taps later).
+//   - Notifications. A web view has no Push API, so the app registers with
+//     Apple and tells the page its device token (window.__cinemarollDevice);
+//     the page files it with the account and the push Lambdas send through
+//     Apple (aws-lambda/apnsSend.js). Permission is asked only when the page
+//     asks (the Settings switch), never at launch. A tap opens the screen the
+//     notification names. The page also sets the icon's number and takes
+//     notifications down (cinemarollBadge, cinemarollClear).
+//   - cinemaroll://open#/some/route opens that screen.
 //
 // The page knows it is in here by "CinemaRollNative/<n>" in the user agent
 // (capacitor.config.json appendUserAgent; src/utils/nativeShell.js). Raise the
 // number when the page needs to know the shell can do something new.
 @UIApplicationMain
-class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, ASWebAuthenticationPresentationContextProviding {
+class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, ASWebAuthenticationPresentationContextProviding, UNUserNotificationCenterDelegate {
 
     var window: UIWindow?
     static let site = "https://cinemaroll.org"
@@ -33,9 +41,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         if let at = args.firstIndex(of: "--open"), at + 1 < args.count, args[at + 1].hasPrefix("/") {
             launchRoute = args[at + 1]
         }
+        UNUserNotificationCenter.current().delegate = self
         return true
     }
     var launchRoute: String?
+    #if DEBUG
+    static let sandbox = true
+    #else
+    static let sandbox = false
+    #endif
 
     var keyWindow: UIWindow? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -48,6 +62,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
 
     func becameActive() {
         addHooks()
+        UNUserNotificationCenter.current().delegate = self
+        refreshDevice(ask: false)
         flushOpen()
         if let route = launchRoute {
             // The site has to have loaded before a route means anything.
@@ -66,7 +82,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     var hooksAdded = false
     func addHooks() {
         guard !hooksAdded, let web = webView else { return }
-        web.configuration.userContentController.add(self, name: "cinemarollAuth")
+        for name in ["cinemarollAuth", "cinemarollPush", "cinemarollBadge", "cinemarollClear", "cinemarollDelivered"] {
+            web.configuration.userContentController.add(self, name: name)
+        }
         hooksAdded = true
     }
 
@@ -76,8 +94,118 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         if message.name == "cinemarollAuth" {
             let account = (message.body as? [String: Any])?["account"] as? String ?? "cinemaroll"
             signIn(account: account == "hat" ? "hat" : "cinemaroll")
+        } else if message.name == "cinemarollPush" {
+            refreshDevice(ask: true)
+        } else if message.name == "cinemarollBadge" {
+            if let n = (message.body as? NSNumber)?.intValue, n >= 0 {
+                UNUserNotificationCenter.current().setBadgeCount(n, withCompletionHandler: nil)
+            }
+        } else if message.name == "cinemarollClear" {
+            let body = message.body as? [String: Any]
+            let center = UNUserNotificationCenter.current()
+            if body?["all"] as? Bool == true {
+                center.removeAllDeliveredNotifications()
+            } else if let ids = body?["ids"] as? [String], !ids.isEmpty {
+                center.removeDeliveredNotifications(withIdentifiers: ids)
+            }
+        } else if message.name == "cinemarollDelivered" {
+            UNUserNotificationCenter.current().getDeliveredNotifications { shown in
+                let list = shown.map { ["id": $0.request.identifier, "tag": $0.request.content.userInfo["tag"] as? String ?? ""] }
+                guard let data = try? JSONSerialization.data(withJSONObject: list), let json = String(data: data, encoding: .utf8) else { return }
+                DispatchQueue.main.async {
+                    self.webView?.evaluateJavaScript("window.__cinemarollDelivered && window.__cinemarollDelivered(\(json))", completionHandler: nil)
+                }
+            }
         }
     }
+
+    // ----- notifications
+    // The page is told three things, kept current: the device token, whether
+    // this is Apple's sandbox (a build installed from the Mac), and the permission.
+    var permission = "default"
+    var lastDeviceScript = ""
+
+    func refreshDevice(ask: Bool) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                self.permission = "granted"
+                DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications(); self.injectDevice() }
+            case .denied:
+                self.permission = "denied"
+                DispatchQueue.main.async { self.injectDevice() }
+            default:
+                self.permission = "default"
+                guard ask else { DispatchQueue.main.async { self.injectDevice() }; return }
+                center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                    self.permission = granted ? "granted" : "denied"
+                    DispatchQueue.main.async {
+                        if granted { UIApplication.shared.registerForRemoteNotifications() }
+                        self.injectDevice()
+                    }
+                }
+            }
+        }
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        UserDefaults.standard.set(deviceToken.map { String(format: "%02x", $0) }.joined(), forKey: "apnsToken")
+        injectDevice()
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NSLog("Cinema Roll: push registration failed: \(error)")
+    }
+
+    /// window.__cinemarollDevice, now and on every later page load.
+    func injectDevice() {
+        let token = UserDefaults.standard.string(forKey: "apnsToken") ?? ""
+        let js = "window.__cinemarollDevice = { token: '\(token)', sandbox: \(AppDelegate.sandbox), permission: '\(permission)' }; window.dispatchEvent(new Event('cinemaroll-device'));"
+        guard let web = webView else { return }
+        // A new script only when something changed; the latest one added runs
+        // last and wins. (Never removeAllUserScripts: Capacitor's own bridge is one.)
+        if js != lastDeviceScript {
+            web.configuration.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            lastDeviceScript = js
+        }
+        web.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    // With the app open a notification still shows, as the web app's did.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound, .badge])
+    }
+
+    // A tap opens the screen the notification names: a Cinema Roll address
+    // becomes its route; anything else (a theater's ticket page) opens in Safari.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        defer { completionHandler() }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let navigate = response.notification.request.content.userInfo["navigate"] as? String else { return }
+        var route: String?
+        if navigate.hasPrefix("/") {
+            route = navigate
+        } else if let url = URL(string: navigate), let host = url.host, host == "cinemaroll.org" || host == "www.cinemaroll.org" {
+            route = (url.fragment?.hasPrefix("/") == true) ? url.fragment : "/"
+        } else if let url = URL(string: navigate), url.scheme == "https" {
+            DispatchQueue.main.async { UIApplication.shared.open(url) }
+            return
+        }
+        guard let route else { return }
+        DispatchQueue.main.async {
+            // A tap that STARTED the app arrives before the site has loaded:
+            // hand it to the launch path, which waits and loads fresh.
+            if Date().timeIntervalSince(self.launchedAt) < 4 {
+                self.launchRoute = route
+                self.becameActive()
+            } else {
+                self.pendingRoute = route
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.flushOpen() }
+            }
+        }
+    }
+    let launchedAt = Date()
 
     // ----- Google sign-in, in the system sheet
     var session: ASWebAuthenticationSession?
