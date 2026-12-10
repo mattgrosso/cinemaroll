@@ -175,7 +175,10 @@ describe('Duo fixes that are only styles', () => {
 
   it('a folded film page is every phone\'s page: only the open phone is restyled', () => {
     const filmRules = scss.split('}').filter((block) => block.includes('.movie-detail-page'));
-    for (const block of filmRules) expect(block.split('{')[0]).not.toMatch(/html\.duo(-folded)?[ :]/);
+    // The one all-Duo film rule is the right margin; nothing else may touch the folded page.
+    for (const block of filmRules) {
+      if (/html\.duo(-folded)?[ :]/.test(block.split('{')[0])) expect(block.split('{')[1].trim()).toBe('padding-right: 0 !important;');
+    }
   });
 });
 
@@ -193,7 +196,7 @@ describe('Duo header and film page, second round', () => {
     const at = scss.indexOf('html.duo-open .home .search-bar {');
     expect(at).toBeGreaterThan(-1);
     expect(scss.slice(at, scss.indexOf('}', at))).not.toMatch(/margin[^;]*-\d/);
-    expect(scss.slice(at, scss.indexOf('}', at))).toMatch(/min-height: calc\(var\(--duo-band\) \+ var\(--duo-rule\)\)/);
+    expect(scss.slice(at, scss.indexOf('}', at))).toMatch(/min-height: var\(--duo-band\)/);
   });
 
   it('no thin line across the top on the Duo', () => {
@@ -234,6 +237,19 @@ describe('a finger on the open film page\'s poster scrolls the details beside it
     expect(move.preventDefault).toHaveBeenCalled(); // no rubber-band bounce
   });
 
+  it('a tap on the poster is left alone, so the back link on it still gets its click', () => {
+    // 1.149.3 took every touch over and the Home link "is not really working".
+    const { page, scroll, touch, tick, frames } = rig();
+    scroll.start(touch(400));
+    tick(30);
+    const wobble = touch(396);
+    scroll.move(wobble);
+    scroll.end();
+    expect(wobble.preventDefault).not.toHaveBeenCalled();
+    expect(page.scrollTop).toBe(100);
+    expect(frames.length).toBe(0);
+  });
+
   it('lifting mid-flick coasts and then stops; a finger that rested does not fling', () => {
     const a = rig();
     a.scroll.start(a.touch(400)); a.tick(16); a.scroll.move(a.touch(370)); a.tick(16); a.scroll.move(a.touch(340));
@@ -248,5 +264,32 @@ describe('a finger on the open film page\'s poster scrolls the details beside it
     b.scroll.end();
     expect(b.page.scrollTop).toBe(160);
     expect(b.frames.length).toBe(0);
+  });
+});
+
+describe('Duo, round five', () => {
+  const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
+  const rule = (selector) => {
+    const at = scss.indexOf(selector + ' {');
+    return at < 0 ? '' : scss.slice(at, scss.indexOf('}', at));
+  };
+
+  it('the rainbow bar is seven square buttons, not a strip stretched the height of the screen', () => {
+    expect(rule('html.duo .home .results-bar .results-actions-button')).toMatch(/flex: none !important;[\s\S]*height: var\(--duo-chip\)/);
+    expect(rule('html.duo .home .results-bar')).not.toMatch(/bottom: 0/);
+    expect(scss).toMatch(/--duo-chip: 4[0-9]px/); // still a real touch target
+  });
+
+  it('the count\'s "(avg)" word sits with its number, not pinned to the chip\'s bottom', () => {
+    expect(rule('html.duo .home .results-bar .filtered-count-display .average-label')).toMatch(/position: static/);
+  });
+
+  it('no rainbow rule under the open header', () => {
+    expect(rule('html.duo-open .header')).not.toMatch(/gradient/);
+  });
+
+  it('the film page has no right margin on the Duo, folded or open', () => {
+    expect(rule('html.duo .movie-detail-page .movie-content')).toMatch(/padding-right: 0 !important/);
+    expect(rule('html.duo .movie-detail-page .movie-content > .container')).toMatch(/padding-right: 0 !important/);
   });
 });

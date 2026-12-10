@@ -2461,6 +2461,9 @@ export default {
 
     onPosterTouch (phase, event) {
       if (!this.duoPosterPath) return;
+      // The back link is on the poster; its touches are its own.
+      if (phase === 'start' && event.target?.closest?.('.home-link')) { this.posterScroll?.stop(); this.posterTouchIsLink = true; return; }
+      if (this.posterTouchIsLink) { if (phase === 'end') this.posterTouchIsLink = false; return; }
       if (!this.posterScroll) {
         this.posterScroll = createPosterScroll(() => this.$el?.querySelector?.('.movie-content'));
       }

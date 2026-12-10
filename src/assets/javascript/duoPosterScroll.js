@@ -12,6 +12,7 @@
 const FRAME_MS = 16;
 const FRICTION = 0.95;   // speed kept per frame while coasting
 const STOP_BELOW = 0.4;  // points per frame
+const TAP_SLOP = 8;       // points a finger may wander and still be a tap
 
 export function createPosterScroll (getPage, { now = () => performance.now(), raf = (fn) => requestAnimationFrame(fn), caf = (id) => cancelAnimationFrame(id) } = {}) {
   let touch = null;
@@ -26,18 +27,21 @@ export function createPosterScroll (getPage, { now = () => performance.now(), ra
     start (event) {
       stop();
       const point = event.touches && event.touches[0];
-      touch = point ? { y: point.clientY, at: now(), speed: 0 } : null;
+      touch = point ? { y: point.clientY, at: now(), speed: 0, dragging: false, from: point.clientY } : null;
     },
     move (event) {
       const point = event.touches && event.touches[0];
       if (!touch || !point) return;
+      // Until the finger has really moved, this may be a tap (the back link
+      // sits on the poster): leave it alone, or iOS never sends the click.
+      if (!touch.dragging && Math.abs(touch.from - point.clientY) < TAP_SLOP) return;
       const page = getPage();
       const travelled = touch.y - point.clientY;
       const time = now();
       if (page) page.scrollTop += travelled;
       // Points per frame, smoothed so one jittery sample doesn't set the coast.
       const speed = travelled / Math.max(1, time - touch.at) * FRAME_MS;
-      touch = { y: point.clientY, at: time, speed: touch.speed * 0.4 + speed * 0.6 };
+      touch = { ...touch, y: point.clientY, at: time, speed: touch.speed * 0.4 + speed * 0.6, dragging: true };
       // Keep the gesture from the screen: no bounce, nothing else moves.
       if (event.cancelable) event.preventDefault();
     },
@@ -46,7 +50,7 @@ export function createPosterScroll (getPage, { now = () => performance.now(), ra
       touch = null;
       const page = getPage();
       // A finger that rested before lifting doesn't fling.
-      if (!last || !page || now() - last.at > 80) return;
+      if (!last || !last.dragging || !page || now() - last.at > 80) return;
       let speed = last.speed;
       const step = () => {
         if (Math.abs(speed) < STOP_BELOW) { coasting = null; return; }

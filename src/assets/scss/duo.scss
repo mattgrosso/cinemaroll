@@ -12,9 +12,9 @@
    Home.vue and scoped ones elsewhere, and route styles load after this file. */
 
 html.duo {
-  --duo-spine: 52px;
+  --duo-spine: 48px;
+  --duo-chip: 44px;
   --duo-band: 4.25rem;
-  --duo-rule: 5px;
 }
 
 /* ---- No thin line across the top ---------------------------------------
@@ -30,62 +30,73 @@ html.duo .top-strip {
   display: none !important;
 }
 
-/* ---- The header, open: a marquee line ---------------------------------
+/* ---- The header, open: one plain line ---------------------------------
    Folded, the Duo keeps every phone's header (the whole banner photo with
    the name in its corner box: "it looks good on the folded phone").
 
    Open, there is no photo at all. Wide screens normally get a chain of small
    posters ("pretty ugly"); the photo cropped into a strip was "partial
-   pieces of images", and the photo whole in the corner "looks bad. It's not
-   good." So the open header is one short black line: the name in its own
-   lettering at the right, plain, without the corner box that belongs to the
-   photo, and the rainbow bar's seven colours as a flat rule underneath.
-   On Home the search box shares the line, on the left. */
+   pieces of images", and the photo whole in the corner "looks bad". So the
+   open header is one short black line: the bug button small at the left
+   edge ("too prominent" in the corner), then the search box (Home) or the
+   back link, and the name at the right in its own lettering with the version
+   tucked under its last letters, as on every other screen. No rule under it:
+   a rainbow line there "competes with the rainbow bar on the side". */
 html.duo-open .header .top-posters,
 html.duo-open .header .random-banner {
   display: none !important;
 }
 
 html.duo-open .header {
-  /* The rule is part of the header's own box, so nothing can sit over it. */
-  background: linear-gradient(90deg, #e71d36 0 14.28%, #ff9f1c 0 28.57%, #ffd700 0 42.85%, #24d776 0 57.14%, #1d8bf1 0 71.42%, #5a189a 0 85.71%, #cd7fe8 0) left bottom / 100% var(--duo-rule) no-repeat #000;
-  height: calc(var(--duo-band) + var(--duo-rule));
-  padding-bottom: var(--duo-rule);
+  background: #000;
+  height: var(--duo-band);
 }
 
 html.duo-open .header .overflow-wrapper {
   height: var(--duo-band);
 }
 
-/* The name: right-aligned, clear of the bug button's corner. */
 html.duo-open .header .home-link,
 html.duo-open .header .version-only {
-  align-items: baseline;
   background: none;
   border-radius: 0;
   bottom: auto;
-  display: flex;
   font-size: 2.1rem;
-  gap: 0.5rem;
   line-height: var(--duo-band);
   padding: 0;
-  right: 4.5rem;
+  right: 1rem;
   top: 0;
 }
 
 html.duo-open .header .home-link .version,
 html.duo-open .header .version-only .version {
-  font-size: 0.6rem;
+  bottom: 0.7rem;
+  font-size: 0.5rem;
   line-height: 1;
-  order: -1;
-  position: static;
+  position: absolute;
+  right: 0;
+}
+
+/* The bug button, wherever the open header shows: left edge, on the line. */
+html.duo-open .cinema-roll:has(.header:not(.d-none)) .bug-report-trigger {
+  height: 2.5rem;
+  left: 0.75rem;
+  opacity: 0.6;
+  right: auto;
+  top: calc((var(--duo-band) - 2.5rem) / 2) !important;
+  width: 2.5rem;
+}
+
+/* A screen's back link moves over to make room for it. */
+html.duo-open .cinema-roll:has(.header:not(.d-none)) .back-link {
+  left: 4rem !important;
+  top: calc((var(--duo-band) - 2.5rem) / 2) !important;
 }
 
 /* On Home the header floats over the top of the page so the search box can
    sit on the same line. The search box's own block is at least as tall as
-   the line and its rule, so the posters always start below them (the first
-   try pulled the search box up with a negative margin, and on the phone the
-   top row of posters slid up over the rule). */
+   the line, so the posters always start below it (a negative margin was the
+   first try, and on the phone the top row of posters slid up over it). */
 html.duo-open .cinema-roll:has(.app-main > .home) {
   position: relative;
 }
@@ -107,76 +118,112 @@ html.duo-open .home {
 }
 
 html.duo-open .home .search-bar {
-  margin: 0 auto 0.5rem 0 !important;
-  min-height: calc(var(--duo-band) + var(--duo-rule));
+  margin: 0 auto 0.5rem 3rem !important;
+  min-height: var(--duo-band);
   padding-top: calc((var(--duo-band) - 2.4rem) / 2);
   z-index: 2;
 }
 
 /* ---- Home: the rainbow spine ------------------------------------------
    Matt picked this from four mockups: the posters edge to edge and the
-   rainbow bar stood on end against the right edge, so it reads as one strip
-   with the phone's own column. Same buttons, same icons, same order: only
-   the direction changes. */
+   rainbow bar stood on end against the right edge, beside the phone's own
+   column. Same buttons, same icons, same order: only the direction changes.
+
+   It is a compact block of seven square buttons, centred on the edge, not a
+   strip the full height of the screen: stretched to fill, each icon floated
+   in a tall slab of colour ("way too much padding around each of these
+   icons … make it seem less bulky"). The margin above and below it is the
+   page's own grey, the same as the phone's column next to it. */
 html.duo .cinema-roll:has(.home .results-bar) {
   padding-right: var(--duo-spine);
 }
 
 html.duo .home .results-bar {
-  bottom: 0;
   margin: 0 !important;
   position: fixed;
   right: 0;
-  /* Below the thin top line that keeps the status bar crisp: nothing may
-     lie over that line (see .top-strip in App.vue). */
-  top: var(--top-strip, 0px);
-  width: var(--duo-spine);
+  top: calc(50dvh - var(--duo-chip) * 3.5);
+  width: var(--duo-chip);
   /* Over the page, under the bug button (990) and every pop-up. */
   z-index: 985;
 }
 
 html.duo .home .results-bar .results-actions {
   flex-wrap: nowrap !important;
-  height: 100%;
   margin: 0 !important;
   max-width: none !important;
   width: 100% !important;
 }
 
 html.duo .home .results-bar .btn-group {
+  border-radius: 10px 0 0 10px;
   flex-direction: column;
-  height: 100%;
+  overflow: hidden;
   width: 100% !important;
 }
 
 html.duo .home .results-bar .results-actions-button {
+  align-items: center;
   border-radius: 0 !important;
-  flex: 1 1 0 !important;
+  display: flex;
+  flex: none !important;
+  flex-direction: column;
+  height: var(--duo-chip);
+  justify-content: center;
   margin: 0 !important;
   max-width: none !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
+  padding: 0 !important;
   width: 100% !important;
 }
 
-/* The count chip's words stack in the narrow strip. */
-html.duo .home .results-bar .filtered-count-display span {
+/* The count, and its "(avg)" / "(views)" / "(log)" word right under the
+   number it describes (it was pinned to the bottom of the chip, far from
+   the number). */
+html.duo .home .results-bar .filtered-count-display {
+  font-size: 0.85rem;
+}
+
+html.duo .home .results-bar .filtered-count-display > span {
+  align-items: center;
+  display: flex;
+  flex-direction: column-reverse;
+  line-height: 1;
+}
+
+html.duo .home .results-bar .filtered-count-display .average-label {
+  font-size: 0.5rem;
+  left: auto;
+  line-height: 1;
+  margin-top: 2px;
+  position: static;
+  transform: none;
+}
+
+html.duo .home .results-bar .filtered-count-display .average-value {
+  position: static;
+}
+
+/* The sort chip: its up/down arrow sits under the icon, not beside it. */
+html.duo .home .results-bar .chip-sort::after {
+  display: none;
+}
+
+html.duo .home .results-bar .chip-sort .order-arrow {
   display: block;
-  line-height: 1.15;
+  font-size: 0.8rem;
+  line-height: 0.7;
+  margin: 0;
 }
 
-/* The sort menu opens beside the spine, from the bottom, where the sort
-   button is. Bootstrap places it with inline styles, hence the !important. */
+/* The sort menu opens beside the spine, pinned to the screen (the spine is
+   shorter than the menu). Bootstrap places it with inline styles, hence the
+   !important. */
 html.duo .home .results-bar ul.dropdown-menu {
-  inset: auto 100% 0 auto !important;
-  max-height: calc(100dvh - 5rem);
+  inset: 0.5rem calc(var(--duo-spine) + 4px) auto auto !important;
+  max-height: calc(100dvh - 1rem);
   overflow-y: auto;
+  position: fixed !important;
   transform: none !important;
-}
-
-/* The bug button keeps the top-right corner of the page, beside the spine. */
-html.duo .cinema-roll:has(.home .results-bar) .bug-report-trigger {
-  right: calc(var(--duo-spine) + 0.75rem);
 }
 
 /* The wall runs to both edges of the page. */
@@ -216,6 +263,18 @@ html.duo .home ul.grid-layout.duo-mosaic > li > img.poster {
   height: 100%;
   object-fit: cover;
   width: 100%;
+}
+
+/* ---- A film's page: no margin on the right, folded or open --------------
+   The phone's own column is already a margin there, so the details run to
+   the page's edge and line up with the right edge of the banner ("we don't
+   need that right-hand padding anymore … it just looks kind of awkward"). */
+html.duo .movie-detail-page .movie-content {
+  padding-right: 0 !important;
+}
+
+html.duo .movie-detail-page .movie-content > .container {
+  padding-right: 0 !important;
 }
 
 /* ---- A film's page: the open book -------------------------------------
@@ -277,14 +336,19 @@ html.duo-open .movie-detail-page .loading-container {
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: 0.25rem !important;
   padding-top: 3.75rem !important;
   -webkit-overflow-scrolling: touch;
 }
 
 html.duo-open .movie-detail-page .movie-content > .container {
   max-width: none !important;
-  padding-right: 0.25rem !important;
+}
+
+/* The back link on the poster gets a proper tap target. */
+html.duo-open .movie-detail-page .movie-header .home-link {
+  left: 0;
+  padding: 14px 18px 14px 12px;
+  top: 0;
 }
 
 /* ---- The other screens, open ------------------------------------------

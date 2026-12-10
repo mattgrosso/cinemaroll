@@ -370,9 +370,10 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   body colour is), so a black film page gets a black column with no per-screen rule.
 - **The header shows the banner photo WHOLE or not at all.** Folded, the Duo keeps
   every phone's header ("it looks good on the folded phone"). Open, there is NO photo:
-  one short black line (`--duo-band`) with the name plain at the right (no corner box;
-  that belongs to the photo), clear of the bug button, and the rainbow's seven flat
-  colours as a rule under it (part of the header's own box). On Home the header floats
+  one short black line (`--duo-band`): the bug button small at the LEFT edge ("too
+  prominent" in the corner; back links shift right of it), the name plain at the right
+  (no corner box; that belongs to the photo) with the version tucked under it. No rule
+  under it (a rainbow one "competes with the rainbow bar on the side"). On Home the header floats
   and the search box shares the line; its block has a `min-height` of the line, never a
   negative margin (that let the top row of posters slide over the rule on the phone).
   Tried and thrown out, in order: no banner with a small name top-left ("kind of just
@@ -381,13 +382,15 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
 - **No `.top-strip` on the Duo** (`--top-strip: 0`): its status bar is down the side, so
   the 8px line guards nothing and showed as a grey bar ("it looks bad").
 - **Home is the "rainbow spine"** (picked from four mockups): posters edge to edge and
-  the SAME rainbow bar (same buttons, icons, order) stood on end, fixed to the right
-  edge beside the phone's column. It starts below `--top-strip`. The sort menu opens to
-  its left from the bottom. Open, the search box sits on the film strip; its
+  the SAME rainbow bar (same buttons, icons, order) stood on end at the right edge
+  beside the phone's column, as a compact block of seven 44px squares centred on the
+  edge. Stretched the full height it was "way too much padding around each of these
+  icons … bulky". The count's "(avg)" word sits under its number and the sort arrow
+  under its icon. The sort menu is pinned to the screen beside it. Open, the search box sits on the film strip; its
   suggestions open DOWNWARD on the Duo ("they expand off the top of the screen").
-- **The bug button stays top-right on every Duo screen** (beside the spine on Home). It
-  was parked mid-screen on the open film page once: "pinned awkwardly in like the
-  middle of the screen". Make room for it; don't move it.
+- **The bug button**: top-right when folded and on the open film page; at the left end
+  of the header line on open screens that have the header. It was parked mid-screen on
+  the open film page once: "pinned awkwardly in like the middle of the screen".
 - **The poster wall** (`assets/javascript/duoMosaic.js`): a film's SCORE picks its
   poster's size ("we should have that size difference mean something … rated higher get
   larger posters"): 9+ the biggest (half width open, full width folded), 7.5+ a 2x2,
@@ -405,9 +408,10 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   page is its OWN scroller and the screen is locked to 100dvh, so the poster can't move
   (sticky was the first try and drifted on his phone). A finger on the poster scrolls
   the right page too, with no rubber-band (`duoPosterScroll.js` takes the touches over;
-  "no matter where I scroll"). Anything on that page that
-  scrolls the window needs an open-Duo branch (`scrollArtworkIntoView`). Its right
-  padding is nearly nil: the phone's column is already a margin. Folded it is every
+  "no matter where I scroll"); it leaves a touch alone until it has moved 8 points, or
+  the back link on the poster never gets its click. Anything on that page that
+  scrolls the window needs an open-Duo branch (`scrollArtworkIntoView`). The film page
+  has NO right padding on the Duo, folded or open: the phone's column is the margin. Folded it is every
   phone's page (the full-screen poster was tried: "closed … we should still use the
   banner image").
 - **Other screens** were looked at one by one at both sizes (2026-12-09). Open, Insights
