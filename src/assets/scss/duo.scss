@@ -13,40 +13,58 @@
 
 html.duo {
   --duo-spine: 52px;
-  --duo-band: 7rem;
+  --duo-band: 9rem;
 }
 
-html.duo-open {
-  --duo-band: 8.5rem;
+/* ---- No thin line across the top ---------------------------------------
+   Other iPhones need App.vue's 8-point .top-strip to stop iOS blurring the
+   page under the status bar. The Duo's status bar is down the side, so the
+   line guards nothing and just shows as a grey bar (Matt: "it looks bad here
+   when the phone is open. It looks bad when the phone is closed too"). */
+html.duo {
+  --top-strip: 0px !important;
 }
 
-/* ---- The header, on every screen: a film strip ------------------------
-   Other phones show the whole banner photo; wide screens show a chain of
-   small posters ("the poster chain across the top is pretty ugly. The banner
-   images really aren't shaped to fit this"). The Duo shows the banner as one
-   short, wide band, like a frame of widescreen film, with the name where it
-   always is. A game's own banner has its name drawn into it, so it is shown
-   whole inside the band instead of cropped. */
-html.duo .header .top-posters {
+html.duo .top-strip {
   display: none !important;
 }
 
-html.duo .header .random-banner {
-  background: #000;
-  display: block !important;
-  height: var(--duo-band);
+/* ---- The header, open: the banner whole, as one frame -----------------
+   A banner photo only works at its own shape ("otherwise you end up with
+   partial pieces of images"; the first try stretched it into a wide thin
+   strip). Folded, the Duo keeps every phone's header: the whole photo, full
+   width. Open, where other wide screens show a chain of small posters ("the
+   poster chain across the top is pretty ugly"), the whole photo sits at the
+   right end of a black band as one 16:9 frame, with the name on it as
+   always. The band's left is free for the search box (Home) and back links. */
+html.duo-open .header .top-posters {
+  display: none !important;
 }
 
-html.duo .header .random-banner img {
+html.duo-open .header {
+  /* The rainbow bar's seven colours, in its order, as a thin rule under the
+     band: flat blocks, no fade. */
+  background: linear-gradient(90deg, #e71d36 0 14.28%, #ff9f1c 0 28.57%, #ffd700 0 42.85%, #24d776 0 57.14%, #1d8bf1 0 71.42%, #5a189a 0 85.71%, #cd7fe8 0) left bottom / 100% 5px no-repeat #000;
+  padding-bottom: 5px;
+}
+
+html.duo-open .header .random-banner {
+  aspect-ratio: 16 / 9;
+  display: block !important;
+  height: var(--duo-band);
+  margin-left: auto;
+  width: auto;
+}
+
+html.duo-open .header .random-banner img {
   display: block;
   height: 100%;
   object-fit: cover;
-  object-position: center 30%;
   width: 100%;
 }
 
-html.duo .header:has(.version-only) .random-banner img {
-  object-fit: contain;
+html.duo-open .header .home-link {
+  font-size: 2.3rem;
 }
 
 /* ---- Home: the rainbow spine ------------------------------------------
@@ -125,25 +143,33 @@ html.duo .home .results:not(.results-bar) {
   margin-right: -1rem;
 }
 
-/* Open, the search box sits on the film strip, opposite the name. */
+/* Open, the search box sits on the header's black band, left of the photo. */
 html.duo-open .home .search-bar {
-  margin: -4rem auto 1rem 0 !important;
+  margin: -5.75rem auto 2.75rem 0 !important;
   z-index: 2;
 }
 
 /* ---- Home: the poster wall --------------------------------------------
    assets/javascript/duoMosaic.js sizes each poster by its score and places
-   it (grid-column / grid-row, inline); the grid here is just equal cells. */
+   it (grid-column / grid-row, inline); the grid here is just equal cells
+   with a thin line of the page between them (the first wall had none and
+   was "pretty overwhelming … something thin to sort of break them up").
+   Row height comes from the wall's own width, so a big tile is exactly its
+   cells plus the lines between them. */
+html.duo .home .results:not(.results-bar) {
+  container-type: inline-size;
+}
+
 html.duo .home ul.grid-layout.duo-mosaic {
-  grid-template-columns: repeat(4, 1fr) !important;
+  --wall-cols: 4;
+  --wall-line: 4px;
+  gap: var(--wall-line) !important;
+  grid-auto-rows: calc((100cqw - (var(--wall-cols) - 1) * var(--wall-line)) / var(--wall-cols) * 1.5);
+  grid-template-columns: repeat(var(--wall-cols), 1fr) !important;
 }
 
 html.duo-open .home ul.grid-layout.duo-mosaic {
-  grid-template-columns: repeat(6, 1fr) !important;
-}
-
-html.duo .home ul.grid-layout.duo-mosaic > li {
-  aspect-ratio: 2 / 3;
+  --wall-cols: 6;
 }
 
 html.duo .home ul.grid-layout.duo-mosaic > li > img.poster {
@@ -157,30 +183,61 @@ html.duo .home ul.grid-layout.duo-mosaic > li > img.poster {
    still use the banner image … make it look basically like how it does on
    other phones"). Open, the poster is the left page (MovieDetail swaps it in
    for the backdrop) and everything the page has always shown is the right
-   page ("I don't want to lose any information"). */
+   page ("I don't want to lose any information").
+
+   The right page is its own scroller and the screen itself never scrolls,
+   so the poster cannot move ("I want the poster on the left to stay put …
+   it should really just scroll the information on the right-hand side").
+   Sticky positioning was the first try and drifted on his phone. */
+html.duo-open .cinema-roll:has(.movie-detail-page) {
+  height: 100dvh;
+  min-height: 0 !important;
+  overflow: hidden;
+}
+
+html.duo-open .cinema-roll:has(.movie-detail-page) .app-main {
+  min-height: 0;
+}
+
 html.duo-open .movie-detail-page {
-  align-items: start;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
 }
 
 html.duo-open .movie-detail-page .movie-header {
-  height: calc(100dvh - var(--top-strip, 0px)) !important;
-  position: sticky;
-  top: var(--top-strip, 0px);
+  height: 100% !important;
 }
 
 html.duo-open .movie-detail-page .movie-header .backdrop-image.duo-poster {
   object-position: center top;
 }
 
-/* The right page starts below the bug button's corner. */
+/* The poster names the film; the title over it is only wanted on a backdrop. */
+html.duo-open .movie-detail-page .movie-header:has(.duo-poster) .header-overlay {
+  display: none;
+}
+
+/* The right page starts below the bug button's corner, and runs nearly to
+   the screen's edge: the phone's own column is already a margin there. */
 html.duo-open .movie-detail-page .movie-content,
 html.duo-open .movie-detail-page .loading-container {
+  height: 100%;
   margin: 0 !important;
   max-width: none !important;
   min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.25rem !important;
   padding-top: 3.75rem !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.duo-open .movie-detail-page .movie-content > .container {
+  max-width: none !important;
+  padding-right: 0.25rem !important;
 }
 
 /* ---- The other screens, open ------------------------------------------

@@ -979,6 +979,9 @@ export default {
           // Scroll to top
           document.documentElement.scrollTop = 0;
           document.body.scrollTop = 0;
+          // The open iPhone Duo's right-hand page is its own scroller.
+          const page = this.$el?.querySelector?.('.movie-content');
+          if (page) page.scrollTop = 0;
           // Reload movie data for new movie
           this.loadMovieData(newId);
         }
@@ -2451,6 +2454,18 @@ export default {
       return years === 1 ? '1 year' : `${years} years`;
     },
 
+    // On an open iPhone Duo the right-hand page scrolls by itself (duo.scss),
+    // so the window has nowhere to go; everywhere else, as it always was.
+    scrollArtworkIntoView (section) {
+      if (duo.is && duo.open) {
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      const rect = section.getBoundingClientRect();
+      const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+      window.scrollTo({ top: rect.top + scrollTop - 100, behavior: 'smooth' });
+    },
+
     getPosterPath (result) {
       return result?.customPosterPath || result?.movie?.poster_path;
     },
@@ -2476,14 +2491,7 @@ export default {
         this.$nextTick(() => {
           const posterSection = document.querySelector('.poster-options-grid');
           if (posterSection) {
-            const rect = posterSection.getBoundingClientRect();
-            const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-            const targetPosition = rect.top + scrollTop - 100;
-
-            window.scrollTo({
-              top: targetPosition,
-              behavior: 'smooth'
-            });
+            this.scrollArtworkIntoView(posterSection);
           }
         });
       }
@@ -2599,14 +2607,7 @@ export default {
         this.$nextTick(() => {
           const backdropSection = document.querySelector('.backdrop-options-grid');
           if (backdropSection) {
-            const rect = backdropSection.getBoundingClientRect();
-            const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-            const targetPosition = rect.top + scrollTop - 100;
-
-            window.scrollTo({
-              top: targetPosition,
-              behavior: 'smooth'
-            });
+            this.scrollArtworkIntoView(backdropSection);
           }
         });
       }

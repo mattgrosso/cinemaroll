@@ -177,3 +177,32 @@ describe('Duo fixes that are only styles', () => {
     for (const block of filmRules) expect(block.split('{')[0]).not.toMatch(/html\.duo(-folded)?[ :]/);
   });
 });
+
+describe('Duo header and film page, second round', () => {
+  const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
+
+  it('the banner photo is never cropped into a strip: where it shows, it keeps 16:9', () => {
+    const at = scss.indexOf('html.duo-open .header .random-banner {');
+    const rule = scss.slice(at, scss.indexOf('}', at));
+    expect(rule).toMatch(/aspect-ratio: 16 \/ 9/);
+    // Folded keeps every phone's header: no folded or all-Duo banner rule.
+    expect(scss).not.toMatch(/html\.duo(-folded)? \.header/);
+  });
+
+  it('no thin line across the top on the Duo', () => {
+    expect(scss).toMatch(/html\.duo \{\s*--top-strip: 0px !important;/);
+    expect(scss).toMatch(/html\.duo \.top-strip \{\s*display: none !important;/);
+  });
+
+  it('open film page: the right page scrolls by itself and the title is not laid over the poster', () => {
+    const at = scss.indexOf('html.duo-open .movie-detail-page .movie-content,');
+    expect(scss.slice(at, scss.indexOf('}', at))).toMatch(/overflow-y: auto/);
+    expect(scss).toMatch(/\.movie-header:has\(\.duo-poster\) \.header-overlay \{\s*display: none;/);
+    expect(scss).not.toMatch(/position: sticky/);
+  });
+
+  it('the wall has thin lines between posters', () => {
+    expect(scss).toMatch(/--wall-line: [1-9]px/);
+    expect(scss).toMatch(/gap: var\(--wall-line\) !important/);
+  });
+});

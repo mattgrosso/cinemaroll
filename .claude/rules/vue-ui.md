@@ -368,11 +368,15 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   html gave a red column). `duo.js` therefore sets the body to the routed screen's own
   background after every navigation (`columnColourFor`; `!important`, because the app's
   body colour is), so a black film page gets a black column with no per-screen rule.
-- **The header on every screen is a "film strip"**: the banner photo as one short wide
-  band (`--duo-band`), the name where it always is; the poster chain never shows ("the
-  poster chain across the top is pretty ugly"). A game's own banner (name drawn in) is
-  shown whole inside the band. First try on Home had no banner and a small name at
-  top-left: "pretty small and kind of just vanishes".
+- **The header shows the banner photo WHOLE or not at all.** Folded, the Duo keeps
+  every phone's header. Open (where wide screens get the poster chain, "pretty ugly"),
+  the whole photo is one 16:9 frame at the right end of a black band with the rainbow's
+  seven flat colours as a rule under it; Home's search box sits on the band. Tried and
+  thrown out: no banner with a small name top-left ("kind of just vanishes"), and the
+  banner cropped into a wide thin strip ("partial pieces of images … looks like shit …
+  not a viable strategy"). Never crop a banner to another shape.
+- **No `.top-strip` on the Duo** (`--top-strip: 0`): its status bar is down the side, so
+  the 8px line guards nothing and showed as a grey bar ("it looks bad").
 - **Home is the "rainbow spine"** (picked from four mockups): posters edge to edge and
   the SAME rainbow bar (same buttons, icons, order) stood on end, fixed to the right
   edge beside the phone's column. It starts below `--top-strip`. The sort menu opens to
@@ -385,14 +389,20 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   poster's size ("we should have that size difference mean something … rated higher get
   larger posters"): 9+ the biggest (half width open, full width folded), 7.5+ a 2x2,
   the rest one cell, packed in order onto six cells across (four folded). A tile that
-  doesn't fit the gap in front of it is shrunk, never grown. Placement reaches the
+  doesn't fit the gap in front of it is shrunk, never grown. A 4px line of the page
+  separates tiles (without it the wall was "pretty overwhelming"); row height comes
+  from the wall's width in container units. Placement reaches the
   `<li>` as an inline style through DBGridLayoutSearchResult's `tileStyle` prop (the
   component has three roots, so a style on its tag is dropped); big tiles load a
   sharper poster. One-to-four-film lists keep the old count classes. The first try
   sized by position in the list and was replaced the same night.
 - **A film's page is the "open book", only when OPEN**: the poster replaces the backdrop
-  (`duoPosterPath`) as the sticky left page and the whole existing page is the right
-  page, nothing removed ("I don't want to lose any information"). Folded it is every
+  (`duoPosterPath`) as the left page, with no title over it, and the whole existing page
+  is the right page, nothing removed ("I don't want to lose any information"). The right
+  page is its OWN scroller and the screen is locked to 100dvh, so the poster can't move
+  (sticky was the first try and drifted on his phone). Anything on that page that
+  scrolls the window needs an open-Duo branch (`scrollArtworkIntoView`). Its right
+  padding is nearly nil: the phone's column is already a margin. Folded it is every
   phone's page (the full-screen poster was tried: "closed … we should still use the
   banner image").
 - **Other screens** were looked at one by one at both sizes (2026-12-09). Open, Insights
