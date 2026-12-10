@@ -1,7 +1,10 @@
 <template>
   <div class="movie-detail-page">
     <!-- Header with backdrop and title -->
-    <div class="movie-header">
+    <!-- The touch handlers do nothing unless an open iPhone Duo is showing
+         the poster here: then a finger on the poster scrolls the details
+         beside it (duoPosterScroll.js). -->
+    <div class="movie-header" @touchstart="onPosterTouch('start', $event)" @touchmove="onPosterTouch('move', $event)" @touchend="onPosterTouch('end', $event)" @touchcancel="onPosterTouch('end', $event)">
       <div class="home-link" :class="{'loading': isLoading}" @click="goBack" role="button" :aria-label="`Back to ${backLabel}`">
         <div v-if="isLoading" class="spinner-border spinner-border-sm text-light" role="status">
           <span class="visually-hidden">Loading...</span>
@@ -856,6 +859,7 @@ import { sortByAcademyCategoryOrder } from '../assets/javascript/academyAwards.j
 import { awardNameWithThe } from '../assets/javascript/personalAwards.js';
 import { warmImageCache, posterUrl, backdropUrl } from '../assets/javascript/offlinePosterCache.js';
 import { duo } from '../utils/duo.js';
+import { createPosterScroll } from '../assets/javascript/duoPosterScroll.js';
 import { orderPosterOptions, userLanguageFrom, POSTER_FIRST_PAGE, POSTER_PAGE_STEP } from '../assets/javascript/posterOptions.js';
 import { countDirectors, countCastCrew, countGenres, countKeywords, countStudios, countPlaces } from '../assets/javascript/entityCounts.js';
 import { periodNames, countPeriods } from '../assets/javascript/settingTimes.js';
@@ -936,6 +940,7 @@ export default {
   },
 
   beforeUnmount () {
+    this.posterScroll?.stop();
     // Show header again when leaving this page
     this.$store.commit('setShowHeader', true);
     window.removeEventListener('pageshow', this.clearBackSpinner);
@@ -2452,6 +2457,14 @@ export default {
       // Otherwise: show in years
       const years = Math.round(diffDays / 365);
       return years === 1 ? '1 year' : `${years} years`;
+    },
+
+    onPosterTouch (phase, event) {
+      if (!this.duoPosterPath) return;
+      if (!this.posterScroll) {
+        this.posterScroll = createPosterScroll(() => this.$el?.querySelector?.('.movie-content'));
+      }
+      this.posterScroll[phase](event);
     },
 
     // On an open iPhone Duo the right-hand page scrolls by itself (duo.scss),

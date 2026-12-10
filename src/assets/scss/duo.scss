@@ -13,7 +13,8 @@
 
 html.duo {
   --duo-spine: 52px;
-  --duo-band: 9rem;
+  --duo-band: 4.25rem;
+  --duo-rule: 5px;
 }
 
 /* ---- No thin line across the top ---------------------------------------
@@ -29,42 +30,87 @@ html.duo .top-strip {
   display: none !important;
 }
 
-/* ---- The header, open: the banner whole, as one frame -----------------
-   A banner photo only works at its own shape ("otherwise you end up with
-   partial pieces of images"; the first try stretched it into a wide thin
-   strip). Folded, the Duo keeps every phone's header: the whole photo, full
-   width. Open, where other wide screens show a chain of small posters ("the
-   poster chain across the top is pretty ugly"), the whole photo sits at the
-   right end of a black band as one 16:9 frame, with the name on it as
-   always. The band's left is free for the search box (Home) and back links. */
-html.duo-open .header .top-posters {
+/* ---- The header, open: a marquee line ---------------------------------
+   Folded, the Duo keeps every phone's header (the whole banner photo with
+   the name in its corner box: "it looks good on the folded phone").
+
+   Open, there is no photo at all. Wide screens normally get a chain of small
+   posters ("pretty ugly"); the photo cropped into a strip was "partial
+   pieces of images", and the photo whole in the corner "looks bad. It's not
+   good." So the open header is one short black line: the name in its own
+   lettering at the right, plain, without the corner box that belongs to the
+   photo, and the rainbow bar's seven colours as a flat rule underneath.
+   On Home the search box shares the line, on the left. */
+html.duo-open .header .top-posters,
+html.duo-open .header .random-banner {
   display: none !important;
 }
 
 html.duo-open .header {
-  /* The rainbow bar's seven colours, in its order, as a thin rule under the
-     band: flat blocks, no fade. */
-  background: linear-gradient(90deg, #e71d36 0 14.28%, #ff9f1c 0 28.57%, #ffd700 0 42.85%, #24d776 0 57.14%, #1d8bf1 0 71.42%, #5a189a 0 85.71%, #cd7fe8 0) left bottom / 100% 5px no-repeat #000;
-  padding-bottom: 5px;
+  /* The rule is part of the header's own box, so nothing can sit over it. */
+  background: linear-gradient(90deg, #e71d36 0 14.28%, #ff9f1c 0 28.57%, #ffd700 0 42.85%, #24d776 0 57.14%, #1d8bf1 0 71.42%, #5a189a 0 85.71%, #cd7fe8 0) left bottom / 100% var(--duo-rule) no-repeat #000;
+  height: calc(var(--duo-band) + var(--duo-rule));
+  padding-bottom: var(--duo-rule);
 }
 
-html.duo-open .header .random-banner {
-  aspect-ratio: 16 / 9;
-  display: block !important;
+html.duo-open .header .overflow-wrapper {
   height: var(--duo-band);
-  margin-left: auto;
+}
+
+/* The name: right-aligned, clear of the bug button's corner. */
+html.duo-open .header .home-link,
+html.duo-open .header .version-only {
+  align-items: baseline;
+  background: none;
+  border-radius: 0;
+  bottom: auto;
+  display: flex;
+  font-size: 2.1rem;
+  gap: 0.5rem;
+  line-height: var(--duo-band);
+  padding: 0;
+  right: 4.5rem;
+  top: 0;
+}
+
+html.duo-open .header .home-link .version,
+html.duo-open .header .version-only .version {
+  font-size: 0.6rem;
+  line-height: 1;
+  order: -1;
+  position: static;
+}
+
+/* On Home the header floats over the top of the page so the search box can
+   sit on the same line. The search box's own block is at least as tall as
+   the line and its rule, so the posters always start below them (the first
+   try pulled the search box up with a negative margin, and on the phone the
+   top row of posters slid up over the rule). */
+html.duo-open .cinema-roll:has(.app-main > .home) {
+  position: relative;
+}
+
+html.duo-open .cinema-roll:has(.app-main > .home) .header {
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
   width: auto;
 }
 
-html.duo-open .header .random-banner img {
-  display: block;
-  height: 100%;
-  object-fit: cover;
-  width: 100%;
+html.duo-open .cinema-roll:has(.app-main > .home .results-bar) .header {
+  right: var(--duo-spine);
 }
 
-html.duo-open .header .home-link {
-  font-size: 2.3rem;
+html.duo-open .home {
+  padding-top: 0 !important;
+}
+
+html.duo-open .home .search-bar {
+  margin: 0 auto 0.5rem 0 !important;
+  min-height: calc(var(--duo-band) + var(--duo-rule));
+  padding-top: calc((var(--duo-band) - 2.4rem) / 2);
+  z-index: 2;
 }
 
 /* ---- Home: the rainbow spine ------------------------------------------
@@ -143,12 +189,6 @@ html.duo .home .results:not(.results-bar) {
   margin-right: -1rem;
 }
 
-/* Open, the search box sits on the header's black band, left of the photo. */
-html.duo-open .home .search-bar {
-  margin: -5.75rem auto 2.75rem 0 !important;
-  z-index: 2;
-}
-
 /* ---- Home: the poster wall --------------------------------------------
    assets/javascript/duoMosaic.js sizes each poster by its score and places
    it (grid-column / grid-row, inline); the grid here is just equal cells
@@ -193,6 +233,13 @@ html.duo-open .cinema-roll:has(.movie-detail-page) {
   height: 100dvh;
   min-height: 0 !important;
   overflow: hidden;
+}
+
+/* The screen itself has nowhere to scroll and must not rubber-band. */
+html.duo-open:has(.movie-detail-page),
+html.duo-open:has(.movie-detail-page) body {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 html.duo-open .cinema-roll:has(.movie-detail-page) .app-main {
@@ -268,4 +315,10 @@ html.duo .home .typeahead-panel {
   margin-top: 4px;
   max-height: min(40dvh, 240px) !important;
   top: 100%;
+}
+
+/* Open, the search box's block is as tall as the header line, so "below the
+   box" is measured from the input, not from the block's bottom. */
+html.duo-open .home .typeahead-panel {
+  top: calc((var(--duo-band) - 2.4rem) / 2 + 2.5rem);
 }

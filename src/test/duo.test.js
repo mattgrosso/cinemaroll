@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { createPosterScroll } from '../assets/javascript/duoPosterScroll.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { duoState, columnColourFor } from '../utils/duo.js';
@@ -181,12 +182,18 @@ describe('Duo fixes that are only styles', () => {
 describe('Duo header and film page, second round', () => {
   const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
 
-  it('the banner photo is never cropped into a strip: where it shows, it keeps 16:9', () => {
-    const at = scss.indexOf('html.duo-open .header .random-banner {');
-    const rule = scss.slice(at, scss.indexOf('}', at));
-    expect(rule).toMatch(/aspect-ratio: 16 \/ 9/);
-    // Folded keeps every phone's header: no folded or all-Duo banner rule.
+  it('the banner photo is whole (folded, every phone\'s header) or absent (open): never cropped', () => {
+    expect(scss).toMatch(/html\.duo-open \.header \.top-posters,\s*html\.duo-open \.header \.random-banner \{\s*display: none !important;/);
+    // Folded keeps every phone's header: no folded or all-Duo header rule.
     expect(scss).not.toMatch(/html\.duo(-folded)? \.header/);
+    expect(scss).not.toMatch(/object-fit: contain|aspect-ratio: 16/);
+  });
+
+  it('the posters can never slide up over the header: no negative margins, and the search block is as tall as the line', () => {
+    const at = scss.indexOf('html.duo-open .home .search-bar {');
+    expect(at).toBeGreaterThan(-1);
+    expect(scss.slice(at, scss.indexOf('}', at))).not.toMatch(/margin[^;]*-\d/);
+    expect(scss.slice(at, scss.indexOf('}', at))).toMatch(/min-height: calc\(var\(--duo-band\) \+ var\(--duo-rule\)\)/);
   });
 
   it('no thin line across the top on the Duo', () => {
@@ -204,5 +211,42 @@ describe('Duo header and film page, second round', () => {
   it('the wall has thin lines between posters', () => {
     expect(scss).toMatch(/--wall-line: [1-9]px/);
     expect(scss).toMatch(/gap: var\(--wall-line\) !important/);
+  });
+});
+
+describe('a finger on the open film page\'s poster scrolls the details beside it', () => {
+  const rig = () => {
+    const page = { scrollTop: 100 };
+    const frames = [];
+    let clock = 0;
+    const scroll = createPosterScroll(() => page, { now: () => clock, raf: (fn) => frames.push(fn), caf: () => { frames.length = 0; } });
+    const touch = (y, cancelable = true) => ({ touches: [{ clientY: y }], cancelable, preventDefault: vi.fn() });
+    return { page, frames, scroll, touch, tick: (ms) => { clock += ms; } };
+  };
+
+  it('the details follow the finger and the screen never gets the gesture', () => {
+    const { page, scroll, touch, tick } = rig();
+    scroll.start(touch(400));
+    tick(16);
+    const move = touch(360);
+    scroll.move(move);
+    expect(page.scrollTop).toBe(140); // finger up 40, details down 40
+    expect(move.preventDefault).toHaveBeenCalled(); // no rubber-band bounce
+  });
+
+  it('lifting mid-flick coasts and then stops; a finger that rested does not fling', () => {
+    const a = rig();
+    a.scroll.start(a.touch(400)); a.tick(16); a.scroll.move(a.touch(370)); a.tick(16); a.scroll.move(a.touch(340));
+    a.scroll.end();
+    const lifted = a.page.scrollTop;
+    for (let i = 0; i < 400 && a.frames.length; i++) a.frames.shift()();
+    expect(a.page.scrollTop).toBeGreaterThan(lifted + 50);
+    expect(a.frames.length).toBe(0); // it came to rest
+
+    const b = rig();
+    b.scroll.start(b.touch(400)); b.tick(16); b.scroll.move(b.touch(340)); b.tick(500);
+    b.scroll.end();
+    expect(b.page.scrollTop).toBe(160);
+    expect(b.frames.length).toBe(0);
   });
 });

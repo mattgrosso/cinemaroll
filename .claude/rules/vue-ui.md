@@ -369,12 +369,15 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   background after every navigation (`columnColourFor`; `!important`, because the app's
   body colour is), so a black film page gets a black column with no per-screen rule.
 - **The header shows the banner photo WHOLE or not at all.** Folded, the Duo keeps
-  every phone's header. Open (where wide screens get the poster chain, "pretty ugly"),
-  the whole photo is one 16:9 frame at the right end of a black band with the rainbow's
-  seven flat colours as a rule under it; Home's search box sits on the band. Tried and
-  thrown out: no banner with a small name top-left ("kind of just vanishes"), and the
-  banner cropped into a wide thin strip ("partial pieces of images … looks like shit …
-  not a viable strategy"). Never crop a banner to another shape.
+  every phone's header ("it looks good on the folded phone"). Open, there is NO photo:
+  one short black line (`--duo-band`) with the name plain at the right (no corner box;
+  that belongs to the photo), clear of the bug button, and the rainbow's seven flat
+  colours as a rule under it (part of the header's own box). On Home the header floats
+  and the search box shares the line; its block has a `min-height` of the line, never a
+  negative margin (that let the top row of posters slide over the rule on the phone).
+  Tried and thrown out, in order: no banner with a small name top-left ("kind of just
+  vanishes"); the banner cropped into a wide thin strip ("partial pieces of images …
+  not a viable strategy"); the banner whole as a frame in the corner ("looks bad").
 - **No `.top-strip` on the Duo** (`--top-strip: 0`): its status bar is down the side, so
   the 8px line guards nothing and showed as a grey bar ("it looks bad").
 - **Home is the "rainbow spine"** (picked from four mockups): posters edge to edge and
@@ -400,7 +403,9 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   (`duoPosterPath`) as the left page, with no title over it, and the whole existing page
   is the right page, nothing removed ("I don't want to lose any information"). The right
   page is its OWN scroller and the screen is locked to 100dvh, so the poster can't move
-  (sticky was the first try and drifted on his phone). Anything on that page that
+  (sticky was the first try and drifted on his phone). A finger on the poster scrolls
+  the right page too, with no rubber-band (`duoPosterScroll.js` takes the touches over;
+  "no matter where I scroll"). Anything on that page that
   scrolls the window needs an open-Duo branch (`scrollArtworkIntoView`). Its right
   padding is nearly nil: the phone's column is already a margin. Folded it is every
   phone's page (the full-screen poster was tried: "closed … we should still use the
