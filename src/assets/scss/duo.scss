@@ -1274,3 +1274,25 @@ html.duo-native .home .active-filters-section .btn-link {
 html.duo-native .home .results-bar {
   padding-top: calc(var(--duo-status) + var(--spine-head) + var(--spine-filters, 0px));
 }
+
+/* A chip's X needs air on its right, or the chip looks cut off (Matt,
+   2026-12-10: "don't look like they have enough padding on the right-hand
+   side, so they look a little bit broken"). */
+html.duo-native .home .active-filters-section .badge {
+  padding-right: 9px !important;
+}
+
+html.duo-native .home .active-filters-section .badge .btn-close {
+  margin-left: 6px !important;
+}
+
+/* Unfolded, the poster wall ran hard into the top and left edges of the
+   phone: "I like that we're using the space, but … I want a little bit of
+   breathing room up there." */
+html.duo-native.duo-open .app-main > .home {
+  padding-top: 8px !important;
+}
+
+html.duo-native.duo-open .home .results:not(.results-bar) {
+  margin-left: calc(-1rem + 8px);
+}
