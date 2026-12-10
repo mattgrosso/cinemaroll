@@ -368,6 +368,11 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   html gave a red column). `duo.js` therefore sets the body to the routed screen's own
   background after every navigation (`columnColourFor`; `!important`, because the app's
   body colour is), so a black film page gets a black column with no per-screen rule.
+  FOLDED, on a screen with the banner header and no colour of its own, the column takes
+  the banner photo's main colour instead (`bannerColour.js`: heaviest of twelve hue
+  families, held dark-to-middle; a black-and-white photo gives grey). The folded page
+  beside a plain grey column was "just so bland … pick a color from the banner image".
+  `.cinema-roll` paints its own `#212529` on the Duo so the tint stays in the column.
 - **The header shows the banner photo WHOLE or not at all.** Folded, the Duo keeps
   every phone's header ("it looks good on the folded phone"). Open, there is NO photo:
   one short black line (`--duo-band`): the bug button small at the LEFT edge ("too
@@ -388,7 +393,12 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   menu pinned to the screen beside it. A compact block of square buttons centred on
   the edge was tried: "that's awful, and I hate it. It has to go full height, or else
   what's the point?" Folded, the bar is every phone's horizontal one ("leave it like it
-  used to be"); only the wall and the missing right margins differ from a phone.
+  used to be"). Folded Home keeps the phone's 1rem inset on the LEFT for the search box,
+  bar and wall, and runs to the page's edge on the right (the column is the margin):
+  the wall flush left with the column on the right was "awkward and lopsided".
+  Open-spine details he has ruled on: icons 1.35rem (1.6 was "10% too large"), the sort
+  arrow BESIDE its icon (under it "doesn't look right"), the sort menu growing up from
+  the bottom of the screen beside the sort button.
 - **A fold must never be missed.** `duo.js` re-reads the shape on resize,
   orientationchange, pageshow, focus, visibilitychange, visualViewport resize and a
   ResizeObserver on `<html>`, each time again at 150/500/1500ms, takes the larger of

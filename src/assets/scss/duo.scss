@@ -29,6 +29,13 @@ html.duo .top-strip {
   display: none !important;
 }
 
+/* The page paints its own grey, so the body behind it can carry a different
+   colour for the phone's column alone (folded, a colour from the banner
+   photo: utils/duo.js and bannerColour.js). */
+html.duo .cinema-roll {
+  background-color: #212529;
+}
+
 /* ---- The header, open: one plain line ---------------------------------
    Folded, the Duo keeps every phone's header (the whole banner photo with
    the name in its corner box: "it looks good on the folded phone").
@@ -178,7 +185,7 @@ html.duo-open .home .results-bar .results-actions-button {
 
 html.duo-open .home .results-bar .results-actions-button > i,
 html.duo-open .home .results-bar .results-actions-button .film-club-glyph {
-  font-size: 1.6rem;
+  font-size: 1.35rem;
 }
 
 /* The count, and its "(avg)" / "(views)" / "(log)" word right under the
@@ -208,36 +215,48 @@ html.duo-open .home .results-bar .filtered-count-display .average-value {
   position: static;
 }
 
-/* The sort chip: its up/down arrow sits under the icon, not beside it. */
+/* The sort chip: its small up/down arrow sits beside the icon, on the same
+   line (under it, on a line of its own, "doesn't look right"). */
+html.duo-open .home .results-bar .chip-sort {
+  flex-direction: row;
+}
+
 html.duo-open .home .results-bar .chip-sort::after {
   display: none;
 }
 
 html.duo-open .home .results-bar .chip-sort .order-arrow {
-  display: block;
-  font-size: 1.1rem;
-  line-height: 0.7;
-  margin: 0;
+  font-size: 0.85rem;
+  margin: 0 -4px 0 -2px;
 }
 
-/* The sort menu opens beside the spine, pinned to the screen. Bootstrap
-   places it with inline styles, hence the !important. */
+/* The sort menu opens beside the sort button, which is at the bottom of the
+   spine: it grows upward from the bottom of the screen. Bootstrap places it
+   with inline styles, hence the !important. */
 html.duo-open .home .results-bar ul.dropdown-menu {
-  inset: 0.5rem calc(var(--duo-spine) + 4px) auto auto !important;
+  inset: auto calc(var(--duo-spine) + 4px) 0.5rem auto !important;
   max-height: calc(100dvh - 1rem);
   overflow-y: auto;
   position: fixed !important;
   transform: none !important;
 }
 
-/* The wall runs to both edges of the page, folded or open. */
 html.duo .home {
   max-width: none !important;
 }
 
-html.duo .home .results:not(.results-bar) {
+/* Open, the wall runs to both edges of the page. */
+html.duo-open .home .results:not(.results-bar) {
   margin-left: -1rem;
   margin-right: -1rem;
+}
+
+/* Folded, everything on Home keeps the phone's inset on the left and runs to
+   the page's edge on the right, where the phone's own column is the margin.
+   (The wall flush to the left edge with that column on the right "feels just
+   awkward and lopsided".) */
+html.duo-folded .home {
+  padding-right: 0 !important;
 }
 
 /* ---- Home: the poster wall --------------------------------------------

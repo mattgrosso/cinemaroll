@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createPosterScroll } from '../assets/javascript/duoPosterScroll.js';
+import { colourFromPixels, sampleUrl } from '../assets/javascript/bannerColour.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { duoState, columnColourFor, isOpenPage } from '../utils/duo.js';
@@ -319,5 +320,43 @@ describe('Duo, round five', () => {
   it('the film page has no right margin on the Duo, folded or open', () => {
     expect(rule('html.duo .movie-detail-page .movie-content')).toMatch(/padding-right: 0 !important/);
     expect(rule('html.duo .movie-detail-page .movie-content > .container')).toMatch(/padding-right: 0 !important/);
+  });
+});
+
+describe('folded, the phone\'s column takes a colour from the banner photo', () => {
+  const pixels = (...rgb) => Uint8ClampedArray.from(rgb.flatMap((c) => [...c, 255]));
+  const parts = (colour) => colour.match(/\d+/g).map(Number);
+
+  it('a red photo gives a red column, dark enough for the clock to read on', () => {
+    const [r, g, b] = parts(colourFromPixels(pixels([230, 40, 30], [200, 30, 40], [10, 10, 10], [240, 240, 240])));
+    expect(r).toBeGreaterThan(g * 2);
+    expect(r).toBeGreaterThan(b * 2);
+    expect((Math.max(r, g, b) + Math.min(r, g, b)) / 510).toBeLessThanOrEqual(0.37);
+  });
+
+  it('the colourful part of a mostly grey photo wins', () => {
+    const grey = Array(20).fill([120, 120, 120]);
+    const [r, g, b] = parts(colourFromPixels(pixels(...grey, [20, 90, 220], [30, 100, 230])));
+    expect(b).toBeGreaterThan(r);
+    expect(b).toBeGreaterThan(g);
+  });
+
+  it('a black-and-white photo gives a grey, never an invented colour', () => {
+    const [r, g, b] = parts(colourFromPixels(pixels([20, 20, 20], [200, 200, 200], [90, 90, 90])));
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThanOrEqual(6);
+  });
+
+  it('asks TMDB for its smallest copy in a canvas-readable way; other banners as they are', () => {
+    expect(sampleUrl('https://image.tmdb.org/t/p/w500/abc.jpg')).toBe('https://image.tmdb.org/t/p/w300/abc.jpg?canvas=1');
+    expect(sampleUrl('/img/games/trivia.png')).toBe('/img/games/trivia.png');
+    expect(sampleUrl(null)).toBe(null);
+  });
+
+  it('only when folded, with the photo showing, on a screen with no colour of its own', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/utils/duo.js'), 'utf8');
+    expect(source).toMatch(/!duo\.open && !own && bannerTint && bannerShown\(\) \? bannerTint : own/);
+    const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
+    // Without the page painting its own grey, the tint would flood the whole screen.
+    expect(scss).toMatch(/html\.duo \.cinema-roll \{\s*background-color: #212529;/);
   });
 });

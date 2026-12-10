@@ -9,6 +9,7 @@
 // reactive `duo` object. Other phones never get the class, so they keep the
 // layout they had (Matt: "we should just leave it the way it was").
 import { reactive } from 'vue';
+import { bannerColour } from '../assets/javascript/bannerColour.js';
 
 export const duo = reactive({ is: false, open: false });
 
@@ -56,6 +57,7 @@ function apply () {
   root.classList.toggle('duo', next.is);
   root.classList.toggle('duo-open', next.is && next.open);
   root.classList.toggle('duo-folded', next.is && !next.open);
+  if (next.is) paintColumn();
 }
 
 // Opening or closing the phone is only a resize to the page, and iOS does not
@@ -84,10 +86,16 @@ export function columnColourFor (background) {
   return background;
 }
 
+// Folded, with the banner photo in the header, the column takes a colour
+// from that photo instead (bannerColour.js).
+let bannerTint = null;
+let bannerShown = () => false;
+
 function paintColumn () {
   if (!duo.is) return;
   const screen = document.querySelector('.app-main > *');
-  const colour = columnColourFor(screen && getComputedStyle(screen).backgroundColor);
+  const own = columnColourFor(screen && getComputedStyle(screen).backgroundColor);
+  const colour = !duo.open && !own && bannerTint && bannerShown() ? bannerTint : own;
   // The app's own body colour is set !important, so this must be too.
   for (const el of [document.body, document.documentElement]) {
     if (colour) el.style.setProperty('background-color', colour, 'important');
@@ -100,7 +108,7 @@ function paintColumnSoon () {
   paintTimers = [60, 400, 1500].map((ms) => setTimeout(paintColumn, ms));
 }
 
-export function startDuo (router) {
+export function startDuo (router, store) {
   apply();
   for (const signal of ['resize', 'orientationchange', 'pageshow', 'focus']) window.addEventListener(signal, recheck);
   document.addEventListener('visibilitychange', recheck);
@@ -110,4 +118,14 @@ export function startDuo (router) {
   if (!duo.is) return;
   paintColumnSoon();
   if (router) router.afterEach(paintColumnSoon);
+  if (store) {
+    bannerShown = () => !!store.state.showHeader && !!store.state.bannerUrl;
+    const tint = async (url) => {
+      bannerTint = await bannerColour(url);
+      // Only if the header still shows the photo that was measured.
+      if (store.state.bannerUrl === url) paintColumn();
+    };
+    store.watch((state) => state.bannerUrl, tint, { immediate: true });
+    store.watch((state) => state.showHeader, paintColumnSoon);
+  }
 }
