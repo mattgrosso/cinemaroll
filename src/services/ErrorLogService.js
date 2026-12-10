@@ -3,6 +3,8 @@
  * Provides mobile-friendly error logging with persistence and visibility controls
  */
 
+import { isStaleChunkError, staleChunkReloadTriggered } from '../utils/staleChunkReload.js';
+
 class ErrorLogService {
   constructor () {
     this.logs = [];
@@ -203,8 +205,17 @@ export function isRefusedWithNoSignIn (reason, isSignedIn) {
   return /permission[ _]denied/i.test(String(reason?.message ?? reason ?? ''));
 }
 
+// A screen file that failed or timed out after the router already reloaded
+// over it is handled: the same rejection also escapes the router.push() that
+// asked for the screen (Sentry, 2026-12-10: the iOS shell's search button).
+// A stale chunk with NO reload (the once-per-route guard) stays an error.
+export function isHandledStaleChunk (reason, reloading = staleChunkReloadTriggered) {
+  return reloading() && isStaleChunkError(reason);
+}
+
 window.addEventListener('unhandledrejection', (event) => {
-  const level = isRefusedWithNoSignIn(event.reason, errorLogService.isSignedIn) ? 'warn' : 'error';
+  const quiet = isRefusedWithNoSignIn(event.reason, errorLogService.isSignedIn) || isHandledStaleChunk(event.reason);
+  const level = quiet ? 'warn' : 'error';
   errorLogService[level](`Unhandled Promise Rejection: ${event.reason}`, {
     promise: event.promise?.toString(),
     reason: event.reason?.toString(),

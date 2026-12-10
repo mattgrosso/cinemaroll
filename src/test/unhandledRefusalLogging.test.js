@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import errorLogService, { isRefusedWithNoSignIn } from '@/services/ErrorLogService.js'
+import { handleRouterChunkError, resetStaleChunkReload } from '@/utils/staleChunkReload.js'
 
 // Sentry, 2026-10-15: on an expired sign-in, a database read with no catch of
 // its own rejected unhandled ("Error: Permission denied") and the global
@@ -23,6 +24,7 @@ describe('the global unhandled-rejection handler', () => {
   })
   afterEach(() => {
     errorLogService.setSignedInCheck(null)
+    resetStaleChunkReload()
     vi.restoreAllMocks()
   })
 
@@ -50,5 +52,27 @@ describe('the global unhandled-rejection handler', () => {
     expect(isRefusedWithNoSignIn(new Error('permission_denied at /x: nope'), out)).toBe(true)
     expect(isRefusedWithNoSignIn('Permission denied', out)).toBe(true)
     expect(isRefusedWithNoSignIn(new Error('Permission denied'), null)).toBe(false)
+  })
+
+  // Sentry, 2026-12-10: in the iOS shell the search button pushed Home, Home's
+  // file missed lazyScreen's deadline, and the router reloaded. The same
+  // rejection escaped the push unhandled and was filed as an error.
+  function timedOutChunk () {
+    const error = new Error('Loading chunk timed out')
+    error.name = 'ChunkLoadError'
+    return error
+  }
+
+  it('warns on a screen that timed out once the router is reloading over it', () => {
+    const storage = { getItem: () => null, setItem: () => {} }
+    expect(handleRouterChunkError(timedOutChunk(), { fullPath: '/' }, storage, () => {})).toBe(true)
+    rejectUnhandled(timedOutChunk())
+    expect(rejections(errorSpy)).toHaveLength(0)
+    expect(rejections(warnSpy)).toHaveLength(1)
+  })
+
+  it('stays an error for a screen that timed out with no reload', () => {
+    rejectUnhandled(timedOutChunk())
+    expect(rejections(errorSpy)).toHaveLength(1)
   })
 })

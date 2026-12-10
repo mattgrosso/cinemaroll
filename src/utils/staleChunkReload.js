@@ -17,8 +17,11 @@ export function isStaleChunkError (error) {
   // Vite (since the 2026-09-14 move) fails a screen whose stylesheet is gone
   // with "Unable to preload CSS for /css/X.css" (Sentry, 2026-10-08: Login,
   // Chrome on Windows), and Chrome words a missing module "Failed to fetch
-  // dynamically imported module".
-  return /Loading (CSS )?chunk .* failed|(error loading|failed to fetch) dynamically imported module|Importing a module script failed|Unable to preload CSS/i
+  // dynamically imported module". "Loading chunk timed out" is lazyScreen's
+  // own deadline below: by the time it reaches Sentry it is only a message
+  // (Sentry, 2026-12-10: "[ErrorLog] Unhandled Promise Rejection: ChunkLoadError:
+  // Loading chunk timed out"), so the name check above can't see it.
+  return /Loading (CSS )?chunk .* failed|Loading chunk timed out|(error loading|failed to fetch) dynamically imported module|Importing a module script failed|Unable to preload CSS/i
     .test(error.message || '');
 }
 

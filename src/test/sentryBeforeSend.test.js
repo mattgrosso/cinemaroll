@@ -19,6 +19,20 @@ describe('beforeSendError', () => {
     expect(beforeSendError({ message: 'Loading chunk 12 failed' }, { originalException: new Error('Loading chunk 12 failed') })).toBeNull();
   });
 
+  // Sentry, 2026-12-10: lazyScreen's 8-second deadline, re-said through the
+  // global rejection handler's console.error, arrived as only this message.
+  const timedOut = { message: '[ErrorLog] Unhandled Promise Rejection: ChunkLoadError: Loading chunk timed out [object Object]' };
+
+  it('drops a timed-out screen once the page is reloading over it', async () => {
+    const { beforeSendError } = await load(true);
+    expect(beforeSendError(timedOut, {})).toBeNull();
+  });
+
+  it('still reports a timed-out screen with no reload', async () => {
+    const { beforeSendError } = await load(false);
+    expect(beforeSendError(timedOut, {})).toBe(timedOut);
+  });
+
   it('still reports a stale-chunk error the guard refused to reload for', async () => {
     const { beforeSendError } = await load(false);
     expect(beforeSendError(preloadError, {})).toBe(preloadError);

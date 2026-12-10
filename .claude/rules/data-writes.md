@@ -209,6 +209,11 @@ Route screens go through `lazyScreen` (8s deadline under a worker, then the
 stale-chunk reload), the outgoing version's files survive an update in
 `cinema-roll-previous-app` (`public/keep-previous-app-sw.js`), and nothing in
 `index.html`'s head may load from another host - fonts are bundled.
+**A deadline the router reloaded over is not a Sentry error (2026-12-10).** The
+same rejection also escapes the `router.push()` that asked for the screen (the
+iOS shell's search button has no catch). `isStaleChunkError` knows lazyScreen's
+"Loading chunk timed out" wording, and the global rejection handler warns
+(`isHandledStaleChunk`) once a reload has started; no reload stays an error.
 
 
 **Never ask the worker for an update twice at once (2026-10-01).** Every
