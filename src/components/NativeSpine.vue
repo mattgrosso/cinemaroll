@@ -28,13 +28,13 @@
 import { duo } from '../utils/duo.js';
 
 export const SPINE_ITEMS = [
-  { id: 'settings', label: 'Settings', icon: 'bi-gear', on: 'bi-gear-fill', to: { path: '/', query: { open: 'settings' } } },
+  { id: 'settings', label: 'Settings', icon: 'bi-gear', on: 'bi-gear-fill', to: { path: '/', query: { spine: 'settings' } } },
   { id: 'games', label: 'Games', icon: 'bi-dice-5', on: 'bi-dice-5-fill', to: { path: '/games' }, under: ['/games'] },
   { id: 'home', label: 'Home', icon: 'bi-house', on: 'bi-house-fill', to: { path: '/' } },
   { id: 'insights', label: 'Insights', icon: 'bi-lightbulb', on: 'bi-lightbulb-fill', to: { path: '/insights' }, under: ['/insights', '/trophy-case', '/year-in-review', '/web', '/newsletter'] },
   { id: 'club', label: 'Film Club', icon: 'bi-suit-club', on: 'bi-suit-club-fill', to: { path: '/film-club' }, under: ['/film-club', '/club-venn'] },
   { id: 'watchlist', label: 'Watchlist', icon: 'bi-binoculars', on: 'bi-binoculars-fill', to: { path: '/watchlist' }, under: ['/watchlist', '/showtimes'] },
-  { id: 'search', label: 'Search your films', icon: 'bi-search', on: 'bi-search', to: { path: '/', query: { open: 'search' } } }
+  { id: 'search', label: 'Search your films', icon: 'bi-search', on: 'bi-search', to: { path: '/', query: { spine: 'search' } } }
 ];
 
 // Screens shown before there is an account to move around in.

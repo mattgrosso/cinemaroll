@@ -38,9 +38,9 @@ describe('the shell\'s rainbow on other screens', () => {
 
   it('sends Settings and Search to Home, which opens them', () => {
     const to = (id) => SPINE_ITEMS.find((item) => item.id === id).to;
-    expect(to('settings')).toEqual({ path: '/', query: { open: 'settings' } });
-    expect(to('search')).toEqual({ path: '/', query: { open: 'search' } });
+    expect(to('settings')).toEqual({ path: '/', query: { spine: 'settings' } });
+    expect(to('search')).toEqual({ path: '/', query: { spine: 'search' } });
     const home = fs.readFileSync('src/components/Home.vue', 'utf8');
-    expect(home).toContain("'$route.query.open'");
+    expect(home).toContain("'$route.query.spine'");
   });
 });

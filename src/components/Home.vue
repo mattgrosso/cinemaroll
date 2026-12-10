@@ -2250,7 +2250,7 @@ export default {
     }
   },
   watch: {
-    '$route.query.open' () {
+    '$route.query.spine' () {
       this.openFromSpine();
     },
     // A brand-new account starts the first look: stamped once on the account,
@@ -5234,12 +5234,12 @@ export default {
       return getListOfYearsFromRangeUtil(yearRange);
     },
     // The iOS shell's rainbow on other screens (NativeSpine) sends Settings
-    // and Search here as /?open=settings and /?open=search.
+    // and Search here as /?spine=settings and /?spine=search (`open` is the chores').
     async openFromSpine () {
-      const what = this.$route?.query?.open;
+      const what = this.$route?.query?.spine;
       if (what !== 'settings' && what !== 'search') return;
       const query = { ...this.$route.query };
-      delete query.open;
+      delete query.spine;
       this.$router.replace({ path: '/', query }).catch(() => {});
       if (what === 'settings') {
         this.showSettingsPanel = true;
