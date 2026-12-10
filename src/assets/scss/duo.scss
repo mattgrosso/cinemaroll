@@ -258,13 +258,11 @@ html.duo-open .home .results:not(.results-bar) {
   margin-right: -1rem;
 }
 
-/* Folded, everything on Home keeps the phone's inset on the left and runs to
-   the page's edge on the right, where the phone's own column is the margin.
-   (The wall flush to the left edge with that column on the right "feels just
-   awkward and lopsided".) */
-html.duo-folded .home {
-  padding-right: 0 !important;
-}
+/* Folded, Home keeps the phone's inset on BOTH sides. Running everything to
+   the right edge was tried (the phone's column as the margin), but once the
+   column took a colour from the banner photo the content sat hard against a
+   block of colour: "we do actually need some padding between the content and
+   the side bar for the closed phone". */
 
 /* ---- Home: the poster wall --------------------------------------------
    assets/javascript/duoMosaic.js sizes each poster by its score and places
@@ -434,7 +432,7 @@ html.duo .home .home-notices .notice-placeholder {
   border-width: 0 0 1px;
   margin: 0 0 4px -1rem;
   padding: 0.45rem 3rem 0.45rem 1rem;
-  width: calc(100% + 1rem);
+  width: calc(100% + 2rem);
 }
 
 html.duo-open .home .home-notices .prompt-card,

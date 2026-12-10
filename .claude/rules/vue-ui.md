@@ -393,9 +393,10 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   menu pinned to the screen beside it. A compact block of square buttons centred on
   the edge was tried: "that's awful, and I hate it. It has to go full height, or else
   what's the point?" Folded, the bar is every phone's horizontal one ("leave it like it
-  used to be"). Folded Home keeps the phone's 1rem inset on the LEFT for the search box,
-  bar and wall, and runs to the page's edge on the right (the column is the margin):
-  the wall flush left with the column on the right was "awkward and lopsided".
+  used to be"). Folded Home keeps the phone's 1rem inset on BOTH sides. Running to the
+  right edge was tried and undone: with the column tinted from the banner, "we do
+  actually need some padding between the content and the side bar". (The folded film
+  page still runs to the edge: its column is its own black.)
   Open-spine details he has ruled on: icons 1.35rem (1.6 was "10% too large"), the sort
   chip's icon AND arrow both drawn smaller so the pair takes one icon's width on one line
   (arrow under it, or beside it at full size, "doesn't look right"), the sort menu growing up from

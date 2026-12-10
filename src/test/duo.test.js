@@ -386,7 +386,7 @@ describe('Duo: notices are strips, and every list gets the wall', () => {
     const at = scss.indexOf('html.duo .home .home-notices .prompt-card,');
     const frame = scss.slice(at, scss.indexOf('}', at));
     expect(frame).toMatch(/border-radius: 0;/);
-    expect(frame).toMatch(/width: calc\(100% \+ 1rem\)/);
+    expect(frame).toMatch(/width: calc\(100% \+ 2rem\)/);
     const pill = scss.slice(scss.indexOf('html.duo .home .home-notices .prompt-action {'));
     expect(pill.slice(0, pill.indexOf('}'))).toMatch(/min-height: 2\.5rem/);
   });
@@ -400,5 +400,12 @@ describe('Duo: notices are strips, and every list gets the wall', () => {
       expect(section, part).toContain(part);
       expect(scss, part).toContain(part);
     }
+  });
+});
+
+describe('Duo folded Home keeps its right margin', () => {
+  it('nothing removes Home\'s right padding when folded (the tinted column needs the gap)', () => {
+    const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
+    expect(scss).not.toMatch(/html\.duo(-folded)? \.home \{[^}]*padding-right: 0/);
   });
 });
