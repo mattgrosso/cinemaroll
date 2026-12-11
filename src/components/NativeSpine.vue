@@ -10,11 +10,18 @@
         v-if="signedIn"
         type="button"
         class="native-spine-search"
-        :class="{ 'spine-search-on': searchOpen, 'spine-search-live': onHome && queryActive }"
-        :aria-label="searchOpen ? 'Close search' : 'Search your films'"
+        :class="{ 'spine-search-on': searchOpen && !clearsSearch, 'spine-search-live': clearsSearch }"
+        :aria-label="clearsSearch ? 'Clear the search' : searchOpen ? 'Close search' : 'Search your films'"
         @click="toggleSearch"
       >
-        <i class="bi" :class="searchOpen ? 'bi-x-lg' : 'bi-search'"></i>
+        <!-- Something is searched: the magnifier with an X in its lens, and a
+             tap clears it. Otherwise the magnifier opens search and a plain X
+             puts an empty search away. -->
+        <template v-if="clearsSearch">
+          <i class="bi bi-search"></i>
+          <i class="bi bi-x-lg spine-search-x" aria-hidden="true"></i>
+        </template>
+        <i v-else class="bi" :class="searchOpen ? 'bi-x-lg' : 'bi-search'"></i>
       </button>
     </div>
     <!-- Home stands its own bar under the head (Home.vue's .results-bar). -->
@@ -50,7 +57,7 @@
 // branding" (the name above the bands), and of search: "I want it to be sort
 // of pinned over to the right, or like with a cool animation".
 import { duo } from '../utils/duo.js';
-import { spine, SPINE_SLOTS } from '../utils/spine.js';
+import { spine, SPINE_SLOTS, clearSearch } from '../utils/spine.js';
 
 // Screens shown before there is an account to move around in.
 const WITHOUT = ['/login', '/native-signin', '/share'];
@@ -75,6 +82,8 @@ export default {
     signedIn () { return spineSignedIn({ path: this.$route.path, dbLoaded: this.$store.state.dbLoaded }); },
     searchOpen () { return this.onHome && spine.searchOpen; },
     queryActive () { return spine.queryActive; },
+    // On Home with something searched, the button clears it.
+    clearsSearch () { return this.onHome && this.queryActive; },
     hasCurrent () { return spine.items.some((item) => item.current); },
     slots () {
       return spineSlots(spine.items, { id: 'back', label: 'Back', quiet: true, icon: 'bi-arrow-left', action: this.goBack });
@@ -106,6 +115,11 @@ export default {
     toggleSearch () {
       if (!this.onHome) {
         this.$router.push({ path: '/', query: { spine: 'search' } });
+        return;
+      }
+      if (this.clearsSearch && clearSearch()) {
+        spine.searchOpen = false;
+        document.getElementById('search')?.blur();
         return;
       }
       if (spine.searchOpen) {

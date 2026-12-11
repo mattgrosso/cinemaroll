@@ -477,6 +477,17 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   Suggestions open down from the band; the quick filters are a sheet under it. The band's extra
   parts (`.search-clear`, `.year-stepper`, `.band-clear`) are in the template for everyone and
   hidden outside the shell. The column never holds chips again.
+  **Second round (2026-12-11):** the band GROWS into place and folds away (keyframes
+  `duo-search-band-grow` / `duo-search-chips-grow` in Home.vue, since duo.scss may only hold
+  `html.duo` rules; closing is a max-height transition); it has 14 points of air above it ("too
+  tight to the top edge"); put away it takes NO space and pulls nothing up, so the posters keep
+  the page's top padding (a negative margin on the zero-height box had "smashed" the grid to
+  the top: it now applies only while `home-search-open` or `home-has-query`). **The column's
+  search button clears**: while anything is searched it is the magnifier with an X in its lens
+  (`.spine-search-x`), ringed blue, and a tap calls `clearSearch()` (spine.js; Home registers
+  `clearAllFilters` with `setSearchClearer`). Otherwise it opens search, and a plain X puts an
+  empty search away. The band's own Clear stays. Home re-measures the notice pane and the
+  screen's rows whenever either band row changes height (`measureSpineFilters`'s observer).
 - **A chip left on narrows the next search, so Home says so.** When a typed search finds nothing
   while chips are on, `.filtered-miss` reads 'Nothing matches "simple plan" within 1998. That is
   all that was searched.' with **Search my whole library** (`searchWholeLibrary`: drops the

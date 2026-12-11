@@ -1891,7 +1891,7 @@
 </template>
 
 <script>
-import { spine } from '../utils/spine.js';
+import { spine, setSearchClearer } from '../utils/spine.js';
 import { Collapse } from 'bootstrap';
 import { isShort, withoutShorts } from '../assets/javascript/shorts.js';
 import { WORDING } from '../assets/javascript/inflation.js';
@@ -2575,6 +2575,8 @@ export default {
   },
   mounted () {
     document.addEventListener('pointerdown', this.closeSpineSearchFromOutside);
+    // The column's search button clears the whole search through this (NativeSpine).
+    setSearchClearer(() => this.clearAllFilters());
     this.measureSpineFilters();
     this.openFromSpine();
     this.armLoadingSpinner();
@@ -2858,6 +2860,7 @@ export default {
   beforeUnmount () {
     document.removeEventListener('pointerdown', this.closeSpineSearchFromOutside);
     spine.queryActive = false;
+    setSearchClearer(null);
     this.spineFiltersObserver?.disconnect();
     document.documentElement.style.removeProperty('--spine-filters');
     document.removeEventListener('visibilitychange', this.saveHomePaintIfHidden);
@@ -5362,22 +5365,21 @@ export default {
       await this.$nextTick();
       this.$refs.searchInput?.focus({ preventScroll: true });
     },
-    // In the iOS shell the chips sit in the phone's column above the
-    // rainbow, and the rainbow starts below them (duo.scss, --spine-filters).
+    // In the iOS shell the search band (the box and the chips' row, duo.scss)
+    // grows and folds away at the top of the page, moving the wall under it.
+    // Whatever is measured from the wall (the notice pane's place, the rows a
+    // screen holds) is measured again whenever either row changes height.
     measureSpineFilters () {
-      if (!duo.native) return;
-      const block = this.$refs.activeFilters;
-      const height = block ? Math.ceil(block.getBoundingClientRect().height) : 0;
-      if (height !== this.spineFiltersHeight) {
-        this.spineFiltersHeight = height;
-        document.documentElement.style.setProperty('--spine-filters', `${height}px`);
-      }
-      if (block && this.spineFiltersWatched !== block && typeof ResizeObserver === 'function') {
-        this.spineFiltersObserver?.disconnect();
-        this.spineFiltersObserver = new ResizeObserver(() => this.measureSpineFilters());
-        this.spineFiltersObserver.observe(block);
-        this.spineFiltersWatched = block;
-      }
+      if (!duo.native || typeof ResizeObserver !== 'function') return;
+      const rows = [this.$refs.homeRoot?.querySelector?.('.search-bar'), this.$refs.activeFilters].filter(Boolean);
+      const watched = this.spineFiltersWatched || [];
+      if (watched.length === rows.length && rows.every((row, index) => row === watched[index])) return;
+      this.spineFiltersObserver?.disconnect();
+      this.spineFiltersObserver = new ResizeObserver(() => { this.measureDuoScreen(); this.measureDuoPane(); });
+      rows.forEach((row) => this.spineFiltersObserver.observe(row));
+      this.spineFiltersWatched = rows;
+      this.measureDuoScreen();
+      this.measureDuoPane();
     },
     quickFiltersShowing () {
       return !!document.querySelector('#quick-links-accordion.show, #quick-links-accordion.collapsing');
@@ -9068,15 +9070,24 @@ export default {
   display: none;
 }
 
-/* The shell's search band arriving (duo.scss names this animation). */
-@keyframes duo-search-band-in {
-  from { opacity: 0; transform: translateY(-10px); }
-  to { opacity: 1; transform: none; }
+/* The shell's search band growing into place (duo.scss names these). The
+   box is clipped while it grows; once the animation is over the rule's own
+   overflow: visible is back, so the suggestions can hang below it. */
+@keyframes duo-search-band-grow {
+  from { max-height: 0; opacity: 0; overflow: hidden; padding-bottom: 0; padding-top: 0; }
+  to { max-height: 70px; opacity: 1; overflow: hidden; }
+}
+
+@keyframes duo-search-chips-grow {
+  from { max-height: 0; opacity: 0; overflow: hidden; padding-bottom: 0; padding-top: 0; }
+  to { max-height: 120px; opacity: 1; overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home .search-bar {
+  .home .search-bar,
+  .home .active-filters-section {
     animation: none !important;
+    transition: none !important;
   }
 }
 </style>

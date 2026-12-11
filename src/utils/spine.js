@@ -33,6 +33,23 @@ export const spine = reactive({
  * One button: { id, label, icon, current?, badge?, disabled?, action }.
  * `icon` is a Bootstrap Icons class; `label` is the word under it.
  */
+// Home hands over the way to take its whole search off, so the column's
+// search button can do it (Matt, 2026-12-11: "if the search bar on the right
+// hand bar, when I clicked … would also clear it"). Kept out of the reactive
+// object, like `owner`.
+let searchClearer = null;
+
+export function setSearchClearer (clear) {
+  searchClearer = typeof clear === 'function' ? clear : null;
+}
+
+/** Takes Home's search off; false when Home isn't there to do it. */
+export function clearSearch () {
+  if (!searchClearer) return false;
+  searchClearer();
+  return true;
+}
+
 export function cleanItems (items) {
   // A gap (null) holds its band, so a button keeps its place when the one
   // above it comes and goes.

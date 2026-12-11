@@ -1306,37 +1306,52 @@ html.duo-native .home .active-filters-section {
 
 /* Put away, the band has no height but is still THERE: the column's search
    button focuses the box in the tap itself (or iOS won't raise the keyboard),
-   and a box that is display: none cannot take focus. */
+   and a box that is display: none cannot take focus. It GROWS into place and
+   folds away again (Matt, 2026-12-11: "an animation of this search bar
+   growing into place so it'll look kind of nice and smooth"): opening is the
+   keyframes in Home.vue (the box is clipped while it grows, then free, so the
+   suggestions can hang below it); closing is the transition here. */
 html.duo-native .home .search-bar {
-  height: 0;
+  max-height: 0;
   min-height: 0;
   opacity: 0;
   overflow: hidden;
   padding: 0 0.75rem;
   pointer-events: none;
   top: 0;
+  transition: max-height 0.24s ease, opacity 0.18s ease, padding 0.24s ease, margin-top 0.24s ease;
 }
 
+/* Room above the box: it was "too tight to the top edge". */
 html.duo-native .home.home-search-open .search-bar,
 html.duo-native .home.home-has-text .search-bar {
-  animation: duo-search-band-in 0.2s ease-out;
-  height: auto;
+  animation: duo-search-band-grow 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+  max-height: 160px;
   opacity: 1;
   overflow: visible;
-  padding: 6px 0.75rem;
+  padding: 14px 0.75rem 8px;
   pointer-events: auto;
+}
+
+/* The chips' row grows in the same way when the first chip arrives. */
+html.duo-native .home .active-filters-section {
+  animation: duo-search-chips-grow 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
 /* (The keyframes, and the still version for Reduce Motion, are in Home.vue:
    this file holds only rules that start html.duo.) */
 
-/* The page's own top padding is above the band; pull the band up over it. */
-html.duo-native.duo-folded .home > .search-bar:first-child,
-html.duo-native.duo-folded .home > .active-filters-section:first-child {
+/* While the band is showing it starts at the very top of the screen, over
+   the page's own top padding. Put away it takes nothing, and that padding is
+   the air above the posters again (the first cut pulled the posters up with
+   it: "the grid is once again smashed right against the top edge"). */
+html.duo-native.duo-folded .home.home-search-open > .search-bar,
+html.duo-native.duo-folded .home.home-has-query > .search-bar {
   margin-top: -0.75rem !important;
 }
 
-html.duo-native.duo-open .home > .search-bar:first-child {
+html.duo-native.duo-open .home.home-search-open > .search-bar,
+html.duo-native.duo-open .home.home-has-query > .search-bar {
   margin-top: -8px !important;
 }
 
@@ -1426,13 +1441,15 @@ html.duo-native .home #quick-links-accordion {
 /* What the list is narrowed to. Under the box when the box is showing. */
 html.duo-native .home .active-filters-section {
   border-bottom: 1px solid #2a2d32;
-  padding: 5px 0.75rem 6px;
+  padding: 14px 0.75rem 10px;
   top: 0;
 }
 
+/* Under the box, the box's own bottom padding is the gap. */
 html.duo-native .home.home-search-open .active-filters-section,
 html.duo-native .home.home-has-text .active-filters-section {
-  top: 52px;
+  padding-top: 4px;
+  top: 62px;
 }
 
 html.duo-native .home .active-filters-section > .d-flex {
@@ -1571,9 +1588,25 @@ html.duo-native .home .active-filters-section .band-clear:active {
   background: #2a2d32;
 }
 
-/* The column's search button, lit while anything is searched. */
-html.duo-native .native-spine-search.spine-search-live:not(.spine-search-on) {
+/* The column's search button while anything is searched: ringed, and its
+   icon is the magnifier with an X in the lens, because a tap now CLEARS the
+   search ("instead of having to clear up at the top right … something that
+   maybe combines the spyglass with an X"). */
+html.duo-native .native-spine-search.spine-search-live {
+  background: rgba(0, 0, 0, 0.32);
   box-shadow: inset 0 0 0 2px #0d6efd;
+  color: #fff;
+  position: relative;
+}
+
+html.duo-native .native-spine-search .spine-search-x {
+  font-size: 0.72rem;
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  /* The lens's centre sits up and to the left of the glyph's own centre. */
+  transform: translate(-64%, -66%);
+  -webkit-text-stroke: 0.8px currentColor;
 }
 
 /* Unfolded, the poster wall ran hard into the top and left edges of the

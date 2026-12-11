@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import { spineSignedIn, spineSlots } from '../components/NativeSpine.vue';
-import { spine, setSpine, clearSpine, cleanItems, SPINE_SLOTS } from '../utils/spine.js';
+import { spine, setSpine, clearSpine, cleanItems, SPINE_SLOTS, setSearchClearer, clearSearch } from '../utils/spine.js';
 import { GAME_BANDS, gameBands } from '../components/games/GameHowTo.vue';
 import { GAMES } from '../assets/javascript/games/gameList.js';
 
@@ -79,7 +79,7 @@ describe('the column\'s bands', () => {
     expect(css).not.toMatch(/html\.duo-native \.home \.active-filters-section \{[^}]*width: var\(--duo-column\)/);
     // Hidden until there is something to show.
     // No height, but still there, so the box can take focus in the tap.
-    expect(rule('html.duo-native .home .search-bar {')).toContain('height: 0;');
+    expect(rule('html.duo-native .home .search-bar {')).toContain('max-height: 0;');
     expect(rule('html.duo-native .home .search-bar {')).not.toContain('display: none');
     expect(css).toContain('html.duo-native .home.home-has-text .search-bar');
     // A year is a stepper there, and one Clear takes everything off.
@@ -89,6 +89,25 @@ describe('the column\'s bands', () => {
     expect(home).toMatch(/class="band-clear" @click="clearAllFilters"/);
     // Outside the shell none of the band's parts are drawn.
     expect(home).toMatch(/\.search-clear,\n\.year-stepper,\n\.band-clear \{\n {2}display: none;/);
+  });
+
+  it('with something searched, the column\'s search button clears it, and says so with its icon', () => {
+    let cleared = 0;
+    expect(clearSearch()).toBe(false);
+    setSearchClearer(() => { cleared += 1; });
+    expect(clearSearch()).toBe(true);
+    expect(cleared).toBe(1);
+    setSearchClearer(null);
+    const source = fs.readFileSync('src/components/NativeSpine.vue', 'utf8');
+    expect(source).toContain('clearsSearch () { return this.onHome && this.queryActive; }');
+    expect(source).toMatch(/if \(this\.clearsSearch && clearSearch\(\)\)/);
+    // The magnifier with an X in its lens.
+    expect(source).toMatch(/<i class="bi bi-search"><\/i>\s*<i class="bi bi-x-lg spine-search-x"/);
+    const home = fs.readFileSync('src/components/Home.vue', 'utf8');
+    expect(home).toContain('setSearchClearer(() => this.clearAllFilters())');
+    // Put away, the band takes nothing, so the posters keep their air at the top.
+    expect(css).not.toMatch(/html\.duo-native\.duo-folded \.home > \.search-bar:first-child/);
+    expect(css).toContain('html.duo-native.duo-folded .home.home-has-query > .search-bar');
   });
 
   it('Settings and Search arrive at Home as ?spine=, which Home reads', () => {
