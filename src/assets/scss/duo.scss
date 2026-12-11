@@ -1199,42 +1199,6 @@ html.duo-native.duo-folded .app-main > .home {
   padding-top: 0.75rem !important;
 }
 
-/* Search slides out of the column, level with its button, and back in when
-   it is left. It sits under the strip, so it comes from behind it. */
-html.duo-native .home .search-bar {
-  margin: 0 !important;
-  max-width: none;
-  min-height: 0;
-  opacity: 0;
-  padding: 0;
-  pointer-events: none;
-  position: fixed;
-  right: calc(var(--duo-column) + 8px);
-  top: calc(var(--duo-status) + 50px);
-  transform: translateX(calc(100% + 16px));
-  transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.08), opacity 0.2s ease;
-  width: min(360px, calc(100vw - var(--duo-column) - 24px));
-  z-index: 984;
-}
-
-html.duo-native .home.home-search-open .search-bar {
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
-}
-
-html.duo-native .home .search-bar .search-input-group {
-  margin: 0 !important;
-}
-
-html.duo-native .home .search-bar input#search {
-  border: 0;
-  border-radius: 999px !important;
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
-  height: 40px;
-  padding-left: 1rem;
-}
-
 /* ---- Settings is a screen of its own in the shell ------------------------
    On every phone Settings opens in line, above the grid. With the rainbow as
    the way around, that read wrong (Matt, 2026-12-10: "when I scroll down, I
@@ -1310,146 +1274,306 @@ html.duo-native.duo-open .connections-game .solved-groups {
   grid-template-columns: 1fr 1fr;
 }
 
-/* ---- Search's two companions hang off the column too ---------------------
-   Matt, 2026-12-10: the lightning bolt "opens up an awkward panel that's
-   sort of on the page", and the chips "just like up at the top … doesn't
-   really work anymore … somewhere clever". Both now belong to the column,
-   like search itself.
+/* ---- Search is one band across the top of Home ---------------------------
+   The fourth try at where search lives in the shell (all 2026-12-10). The box
+   slid out of the column level with its button, which is a third of the way
+   down the screen, so it lay over the posters. The chips were a tag over the
+   posters ("awkward and broken looking"), then small in the column, where
+   they pushed the bands down and "don't really fit", a year chip bringing a
+   hundred year buttons with it ("years interfere"); and once the box slid
+   away nothing said a search was on ("no obvious way to clear it").
 
-   The quick filters open as a sheet under the search box, the same width,
-   over the page instead of in it. The chips for what you are filtered by
-   are a tag hanging off the column where the search box comes out: the
-   search you typed ends up exactly where you typed it. The tag stays put as
-   the list scrolls, steps down while the search box is out, and stands
-   aside while the quick filters are open. */
+   Now the whole search is a band IN the page, across its top, the colour of
+   the column's head so it reads as part of it:
+     - the box, while you are typing (or while typed words are still in it);
+     - under it, what the list is narrowed to: each chip at a readable size,
+       a year as a stepper (back a year, the year, on a year, X), and at the
+       right end one Clear that takes everything off;
+     - nothing at all when nothing is searched.
+   It sticks to the top as the list scrolls, so what is on and the way to
+   take it off are always in sight, and the column keeps its bands where
+   they are. The quick filters open as a sheet under it. */
+html.duo-native .home .search-bar,
+html.duo-native .home .active-filters-section {
+  background: #15171a;
+  /* From the screen's left edge to the column, whatever Home's own margins are. */
+  margin: 0 0 0 -1rem !important;
+  max-width: none;
+  position: sticky;
+  width: calc(100vw - var(--duo-column));
+  z-index: 984;
+}
+
+/* Put away, the band has no height but is still THERE: the column's search
+   button focuses the box in the tap itself (or iOS won't raise the keyboard),
+   and a box that is display: none cannot take focus. */
+html.duo-native .home .search-bar {
+  height: 0;
+  min-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding: 0 0.75rem;
+  pointer-events: none;
+  top: 0;
+}
+
+html.duo-native .home.home-search-open .search-bar,
+html.duo-native .home.home-has-text .search-bar {
+  animation: duo-search-band-in 0.2s ease-out;
+  height: auto;
+  opacity: 1;
+  overflow: visible;
+  padding: 6px 0.75rem;
+  pointer-events: auto;
+}
+
+/* (The keyframes, and the still version for Reduce Motion, are in Home.vue:
+   this file holds only rules that start html.duo.) */
+
+/* The page's own top padding is above the band; pull the band up over it. */
+html.duo-native.duo-folded .home > .search-bar:first-child,
+html.duo-native.duo-folded .home > .active-filters-section:first-child {
+  margin-top: -0.75rem !important;
+}
+
+html.duo-native.duo-open .home > .search-bar:first-child {
+  margin-top: -8px !important;
+}
+
+html.duo-native .home .search-bar .search-input-group {
+  align-items: center;
+  background: #f8f9fa;
+  border-radius: 999px;
+  display: flex;
+  flex-wrap: nowrap;
+  margin: 0 !important;
+}
+
+html.duo-native .home .search-bar input#search {
+  background: transparent;
+  border: 0;
+  border-radius: 999px !important;
+  box-shadow: none;
+  color: #15171a;
+  flex: 1 1 auto;
+  font-size: 16px !important;
+  height: 40px;
+  min-width: 0;
+  padding: 0 0.25rem 0 1rem;
+}
+
+/* The bolt and the X sit in the box's right end, each a 40-point tap. */
+html.duo-native .home .search-bar .search-quick-links-toggle,
+html.duo-native .home .search-bar .search-clear {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: #15171a;
+  display: flex;
+  flex: 0 0 40px;
+  height: 40px;
+  justify-content: center;
+  padding: 0;
+  position: static;
+  width: 40px;
+}
+
+html.duo-native .home .search-bar .search-clear:active,
+html.duo-native .home .search-bar .search-quick-links-toggle:active {
+  opacity: 0.5;
+}
+
+html.duo-native .home .search-bar .search-pending {
+  position: static;
+  transform: none;
+}
+
+/* Suggestions as you type open DOWN from the band (they opened up, over a
+   header photo the shell does not have). */
+html.duo-native .home .search-bar .typeahead-panel {
+  bottom: auto;
+  left: 0.75rem;
+  margin: 4px 0 0;
+  max-height: 45dvh !important;
+  right: 0.75rem;
+  top: 100%;
+}
+
+html.duo-native .home .search-bar .did-you-mean-inline,
+html.duo-native .home .search-bar .watch-lookup-line {
+  margin: 6px 0.25rem 0 !important;
+}
+
+/* The quick filters: a sheet under the band, over the page. */
 html.duo-native .home #quick-links-accordion {
   background: #17191c;
   border: 1px solid #2e3136;
   border-radius: 16px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  left: 8px;
   margin: 0 !important;
-  max-height: calc(100dvh - var(--duo-status) - 50px - 48px - 16px);
+  max-height: calc(100dvh - 76px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0.6rem 0.5rem;
   position: fixed;
   right: calc(var(--duo-column) + 8px);
-  top: calc(var(--duo-status) + 50px + 48px);
-  width: min(360px, calc(100vw - var(--duo-column) - 24px));
-  z-index: 984;
+  top: 60px;
+  width: auto;
+  z-index: 985;
 }
 
-html.duo-native .home #quick-links-accordion .quick-links-badges {
-  max-height: none;
-  overflow: visible;
-}
-
-html.duo-native .home #quick-links-accordion .badge {
-  font-size: 0.85rem;
-  margin-bottom: 0.4rem;
-  padding: 0.5rem 0.65rem;
-}
-
-/* The chips for what you are filtered by live IN the column, small, between
-   the head and the bands. The tag hanging over the posters was the first
-   try: "overlapping the posters in an awkward and broken looking place …
-   make the chips a lot smaller and put them into the sidebar". Home measures
-   the block and the bands start below it (--spine-filters, Home.vue). A
-   touch anywhere on a chip takes it off. */
+/* What the list is narrowed to. Under the box when the box is showing. */
 html.duo-native .home .active-filters-section {
-  background: #15171a;
-  margin: 0 !important;
-  max-height: calc(100dvh - var(--duo-status) - var(--spine-head) - env(safe-area-inset-bottom) - 280px);
-  max-width: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0 4px 5px;
-  position: fixed;
-  right: 0;
-  top: calc(var(--duo-status) + var(--spine-head));
-  transition: top 0.25s ease;
-  width: var(--duo-column);
-  z-index: 986;
+  border-bottom: 1px solid #2a2d32;
+  padding: 5px 0.75rem 6px;
+  top: 0;
+}
+
+html.duo-native .home.home-search-open .active-filters-section,
+html.duo-native .home.home-has-text .active-filters-section {
+  top: 52px;
 }
 
 html.duo-native .home .active-filters-section > .d-flex {
-  gap: 3px;
+  align-items: center !important;
+  gap: 6px;
 }
 
-html.duo-native .home .active-filters-section > .d-flex > div {
-  display: flex !important;
-  flex: 1 1 100%;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
+html.duo-native .home .active-filters-section > .d-flex > div:not(.year-scroller):not(.year-stepper) {
+  display: contents !important;
 }
 
 html.duo-native .home .active-filters-section .badge {
   align-items: center !important;
-  border-radius: 8px;
-  display: flex !important;
-  flex: 1 1 100%;
-  font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
-  font-size: 10.5px !important;
+  border-radius: 999px;
+  display: inline-flex !important;
+  font-size: 0.85rem !important;
   font-weight: 600 !important;
-  justify-content: space-between;
   line-height: 1.15 !important;
   margin: 0 !important;
-  min-height: 30px;
-  min-width: 0;
-  overflow-wrap: break-word;
-  padding: 4px 5px 4px 7px !important;
+  max-width: 100%;
+  min-height: 34px;
+  overflow-wrap: anywhere;
+  padding: 4px 12px 4px 12px !important;
   position: relative;
   text-align: left;
   white-space: normal;
-  width: 100%;
 }
 
 html.duo-native .home .active-filters-section .badge .btn-close {
   flex: 0 0 auto;
-  font-size: 7px !important;
-  margin-left: 3px !important;
+  font-size: 9px !important;
+  margin-left: 8px !important;
   position: static;
 }
 
 /* The little X is the whole chip's worth of target. */
 html.duo-native .home .active-filters-section .badge .btn-close::after {
   content: "";
-  inset: 0;
+  inset: -3px 0;
   position: absolute;
 }
 
+/* A year is a stepper, not a hundred buttons. */
 html.duo-native .home .active-filters-section .year-scroller {
-  gap: 3px;
-  padding: 0;
+  display: none !important;
 }
 
-html.duo-native .home .active-filters-section .year-scroller .btn {
-  font-size: 11px;
-  padding: 3px 5px;
-}
-
-html.duo-native .home .active-filters-section .btn-link {
-  flex: 1 1 0;
-  justify-content: center;
-  margin: 0 !important;
+html.duo-native .home .active-filters-section .year-stepper {
+  align-items: center;
+  background: #0d6efd;
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
   min-height: 34px;
 }
 
-/* The bands start under the chips. */
-html.duo-native .home .results-bar {
-  padding-top: calc(var(--duo-status) + var(--spine-head) + var(--spine-filters, 0px));
+html.duo-native .home .active-filters-section .year-stepper button {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: #fff;
+  display: flex;
+  height: 34px;
+  justify-content: center;
+  padding: 0;
+  position: relative;
+  width: 34px;
 }
 
-/* A chip's X needs air on its right, or the chip looks cut off (Matt,
-   2026-12-10: "don't look like they have enough padding on the right-hand
-   side, so they look a little bit broken"). */
-html.duo-native .home .active-filters-section .badge {
-  padding-right: 9px !important;
+/* Drawn 34 tall to keep the band slim; the tap reaches 40. */
+html.duo-native .home .active-filters-section .year-stepper button::after {
+  content: "";
+  inset: -3px 0;
+  position: absolute;
 }
 
-html.duo-native .home .active-filters-section .badge .btn-close {
-  margin-left: 6px !important;
+html.duo-native .home .active-filters-section .year-stepper button:disabled {
+  opacity: 0.35;
+}
+
+html.duo-native .home .active-filters-section .year-stepper button:active:not(:disabled) {
+  opacity: 0.55;
+}
+
+html.duo-native .home .active-filters-section .year-stepper-year {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 2.6rem;
+  text-align: center;
+}
+
+html.duo-native .home .active-filters-section .year-stepper-remove {
+  border-left: 1px solid rgba(255, 255, 255, 0.35) !important;
+  font-size: 0.7rem;
+}
+
+/* Wikipedia and Add a filter stay small; Clear is a word, at the right end. */
+html.duo-native .home .active-filters-section .btn-link {
+  align-items: center;
+  color: #c9ccd1 !important;
+  justify-content: center;
+  margin: 0 !important;
+  min-height: 34px;
+  min-width: 34px;
+  opacity: 1 !important;
+}
+
+html.duo-native .home .active-filters-section .filters-clear-all {
+  display: none !important;
+}
+
+html.duo-native .home .active-filters-section .band-clear {
+  align-items: center;
+  background: none;
+  border: 1px solid #5b616a;
+  border-radius: 999px;
+  color: #fff;
+  display: inline-flex;
+  font-size: 0.82rem;
+  font-weight: 700;
+  gap: 6px;
+  margin-left: auto;
+  min-height: 34px;
+  padding: 0 12px;
+  position: relative;
+}
+
+html.duo-native .home .active-filters-section .band-clear::after {
+  content: "";
+  inset: -3px 0;
+  position: absolute;
+}
+
+html.duo-native .home .active-filters-section .band-clear:active {
+  background: #2a2d32;
+}
+
+/* The column's search button, lit while anything is searched. */
+html.duo-native .native-spine-search.spine-search-live:not(.spine-search-on) {
+  box-shadow: inset 0 0 0 2px #0d6efd;
 }
 
 /* Unfolded, the poster wall ran hard into the top and left edges of the

@@ -65,16 +65,30 @@ describe('the column\'s bands', () => {
     }
   });
 
-  it('there is no header in the shell; the quick filters are a sheet and the chips sit in the column', () => {
+  it('there is no header in the shell; search is one band across the top of Home, and the column keeps its bands', () => {
     expect(css).toMatch(/html\.duo-native \.header \{\s*display: none !important;/);
     const rule = (selector) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)));
     expect(rule('html.duo-native .home #quick-links-accordion {')).toContain('position: fixed');
-    // In the column, not over the posters (Matt: "overlapping the posters in
-    // an awkward and broken looking place").
-    const chips = rule('html.duo-native .home .active-filters-section {');
-    expect(chips).toContain('right: 0;');
-    expect(chips).toContain('width: var(--duo-column);');
-    expect(css).toContain('var(--spine-filters, 0px)');
+    // The box and the chips are IN the page, stuck to its top: not floating
+    // over the posters, and not in the column (Matt, in turn: "overlapping
+    // the posters in an awkward and broken looking place"; "the chips don't
+    // really fit"; "years interfere"; "no obvious way to clear it").
+    const band = rule('html.duo-native .home .search-bar,\nhtml.duo-native .home .active-filters-section {');
+    expect(band).toContain('position: sticky');
+    expect(css).not.toContain('--spine-filters');
+    expect(css).not.toMatch(/html\.duo-native \.home \.active-filters-section \{[^}]*width: var\(--duo-column\)/);
+    // Hidden until there is something to show.
+    // No height, but still there, so the box can take focus in the tap.
+    expect(rule('html.duo-native .home .search-bar {')).toContain('height: 0;');
+    expect(rule('html.duo-native .home .search-bar {')).not.toContain('display: none');
+    expect(css).toContain('html.duo-native .home.home-has-text .search-bar');
+    // A year is a stepper there, and one Clear takes everything off.
+    expect(rule('html.duo-native .home .active-filters-section .year-scroller {')).toContain('display: none');
+    const home = fs.readFileSync('src/components/Home.vue', 'utf8');
+    expect(home).toContain('class="year-stepper"');
+    expect(home).toMatch(/class="band-clear" @click="clearAllFilters"/);
+    // Outside the shell none of the band's parts are drawn.
+    expect(home).toMatch(/\.search-clear,\n\.year-stepper,\n\.band-clear \{\n {2}display: none;/);
   });
 
   it('Settings and Search arrive at Home as ?spine=, which Home reads', () => {

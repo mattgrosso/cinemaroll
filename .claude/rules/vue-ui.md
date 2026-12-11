@@ -461,6 +461,22 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   `nativeStatusHeight` refuses a measured height under `NATIVE_STATUS_FLOOR` (150 folded, 90
   open) and uses the fixed one. Why the shell reported 124 folded was NOT found; if the head
   sits wrong again, log `window.__cinemarollStatus` from the phone.
+- **In the shell, search is ONE band across the top of Home** (2026-12-10, the fourth place tried
+  that day; Matt: "Once there's a search there's no obvious way to clear it … Years interfere
+  and the chips don't really fit. Let's make something clever and perfect"). Rejected before it,
+  in order: the box sliding out of the column level with its button (it lay over the posters), the
+  chips as a tag over the posters ("awkward and broken looking"), the chips small in the column
+  (they pushed the bands down and didn't fit; a year chip brought every year with it). Now
+  `.search-bar` and `.active-filters-section` are sticky rows at the top of the page, the head's
+  dark, from the left edge to the column: the box while typing or while words are in it
+  (`home-search-open`, `home-has-text`), under it the chips at a readable size, a year as a
+  STEPPER (`.year-stepper`: back, the year, on, X; the scroller is hidden there), and one
+  **Clear** at the right end (`.band-clear`). Nothing searched, nothing shown. The column's search
+  button is ringed blue while `spine.queryActive`. Put away, the box has no height but is NOT
+  `display: none`: NativeSpine focuses it in the tap, or iOS won't raise the keyboard.
+  Suggestions open down from the band; the quick filters are a sheet under it. The band's extra
+  parts (`.search-clear`, `.year-stepper`, `.band-clear`) are in the template for everyone and
+  hidden outside the shell. The column never holds chips again.
 - **A chip left on narrows the next search, so Home says so.** When a typed search finds nothing
   while chips are on, `.filtered-miss` reads 'Nothing matches "simple plan" within 1998. That is
   all that was searched.' with **Search my whole library** (`searchWholeLibrary`: drops the

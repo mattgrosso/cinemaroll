@@ -23,8 +23,10 @@ let owner = null;
 
 export const spine = reactive({
   items: [],
-  // Home's search box, slid out of the strip (assets/scss/duo.scss).
-  searchOpen: false
+  // Home's search band, showing (assets/scss/duo.scss).
+  searchOpen: false,
+  // Something is searched or narrowed on Home: the search button is lit.
+  queryActive: false
 });
 
 /**

@@ -339,7 +339,8 @@ describe('Duo header and film page, second round', () => {
     const at = scss.indexOf('html.duo-open .movie-detail-page .movie-content,');
     expect(scss.slice(at, scss.indexOf('}', at))).toMatch(/overflow-y: auto/);
     expect(scss).toMatch(/\.movie-header:has\(\.duo-poster\) \.header-overlay \{\s*display: none;/);
-    expect(scss).not.toMatch(/position: sticky/);
+    // No film-page rule is sticky (it drifted on his phone). Home's search band in the shell is, in the page's own scroll.
+    for (const rule of scss.match(/[^{}]*\{[^{}]*position: sticky[^{}]*\}/g) || []) expect(rule).not.toMatch(/movie-detail|movie-content|movie-header/);
   });
 
   it('the wall has thin lines between posters', () => {

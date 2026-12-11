@@ -1,7 +1,7 @@
 <template>
   <!-- px/pb only — top padding is set in CSS so the header→input gap
        exactly matches the input→rainbow gap (0.75rem). -->
-  <div ref="homeRoot" class="home px-3 pb-3 mx-auto" :class="{ 'home-settings-open': showSettingsPanel, 'home-search-open': spineSearchOpen }">
+  <div ref="homeRoot" class="home px-3 pb-3 mx-auto" :class="{ 'home-settings-open': showSettingsPanel, 'home-search-open': spineSearchOpen, 'home-has-text': Boolean((inputValue || '').trim()), 'home-has-query': queryActive }">
 
     <div v-if="$store.state.dbLoaded" class="search-bar mx-auto">
       <div class="input-group search-input-group mb-1 col-12 md-col-6">
@@ -43,6 +43,11 @@
           aria-label="Toggle quick filters"
         >
           <i class="bi bi-lightning-charge"/>
+        </button>
+        <!-- Takes the typed words out of the box. Drawn only in the iOS shell's
+             search band (duo.scss); mousedown.prevent so the box keeps focus. -->
+        <button v-if="(inputValue || '').trim()" type="button" class="search-clear" aria-label="Clear what you typed" @mousedown.prevent @click="clearTypedSearch">
+          <i class="bi bi-x-lg"/>
         </button>
       </div>
       <!-- Typeahead over the dimensions of your own library — the director,
@@ -293,6 +298,15 @@
             @click="selectYear(year)"
           >{{ year }}</button>
         </div>
+        <!-- The same year chip as a stepper, for the iOS shell's search band
+             (duo.scss), where the scroller's hundred buttons "interfere":
+             back a year, the year, on a year, and an X that takes it off. -->
+        <div v-if="hasActiveYearChip" class="year-stepper">
+          <button type="button" :disabled="yearBefore == null" aria-label="The year before" @click="selectYear(yearBefore)"><i class="bi bi-chevron-left"></i></button>
+          <span class="year-stepper-year">{{ activeYearChipValue }}</span>
+          <button type="button" :disabled="yearAfter == null" aria-label="The year after" @click="selectYear(yearAfter)"><i class="bi bi-chevron-right"></i></button>
+          <button type="button" class="year-stepper-remove" aria-label="Take the year off" @click="removeYearChips"><i class="bi bi-x-lg"></i></button>
+        </div>
 
         <!-- Additional Filter Chips — every active chip EXCEPT a year one
              (which renders as the scroller above instead). When no year
@@ -325,9 +339,11 @@
         </button>
 
         <!-- Small Clear All Button -->
-        <button class="btn btn-link text-light p-0 my-1 d-inline-flex align-items-center ms-1" style="font-size: 0.9rem; text-decoration: none; opacity: 0.7;" @click="clearAllFilters" title="Clear All">
+        <button class="btn btn-link text-light p-0 my-1 d-inline-flex align-items-center ms-1 filters-clear-all" style="font-size: 0.9rem; text-decoration: none; opacity: 0.7;" @click="clearAllFilters" title="Clear All">
           <i class="bi bi-x-circle" style="font-size: 1rem;"></i>
         </button>
+        <!-- The shell's band says it in a word, at the right end (duo.scss). -->
+        <button type="button" class="band-clear" @click="clearAllFilters">Clear <i class="bi bi-x-lg"></i></button>
       </div>
     </div>
 
@@ -2273,6 +2289,8 @@ export default {
     '$route.query.spine' () {
       this.openFromSpine();
     },
+    // The column's search button is lit while anything is searched (NativeSpine).
+    queryActive: { immediate: true, handler (on) { spine.queryActive = Boolean(on); } },
     // Search slid back into the column: the quick filters go with it.
     spineSearchOpen (open) {
       if (open) return;
@@ -2839,6 +2857,7 @@ export default {
   },
   beforeUnmount () {
     document.removeEventListener('pointerdown', this.closeSpineSearchFromOutside);
+    spine.queryActive = false;
     this.spineFiltersObserver?.disconnect();
     document.documentElement.style.removeProperty('--spine-filters');
     document.removeEventListener('visibilitychange', this.saveHomePaintIfHidden);
@@ -4207,6 +4226,19 @@ export default {
     // The notice pane's size in cells, when Home's notice sits in the wall
     // (open Duo, the main wall showing, the notice a card and not an opened
     // chore's form); null everywhere else, and the notice is as it was.
+    // Anything searched or narrowed at all: typed words, a chip, a quick list.
+    queryActive () {
+      return Boolean((this.inputValue || '').trim()) || this.activeFiltersMinusTemps.length > 0 || this.activeQuickLinkList !== 'title';
+    },
+    // The years either side of the year chip, among the years the library has.
+    yearBefore () {
+      const years = this.availableYearsAscending.map(Number).filter((year) => year < this.activeYearChipValue);
+      return this.activeYearChipValue == null || !years.length ? null : Math.max(...years);
+    },
+    yearAfter () {
+      const years = this.availableYearsAscending.map(Number).filter((year) => year > this.activeYearChipValue);
+      return this.activeYearChipValue == null || !years.length ? null : Math.min(...years);
+    },
     // In the iOS shell Home's bar IS the column's bands, and bands never leave
     // (a search with no results used to leave the column empty under the head).
     spineAlwaysOn () {
@@ -4214,7 +4246,10 @@ export default {
     },
     // Words for a search that found nothing while chips were on, or ''.
     filteredMiss () {
-      const term = (this.searchValue || '').trim();
+      // What was typed: still in the box, or already made a chip of its own.
+      const typed = (this.searchValue || '').trim();
+      const wordChips = this.activeFiltersMinusTemps.filter((filter) => filter.type === 'general');
+      const term = typed || String(wordChips[wordChips.length - 1]?.value ?? '').trim();
       const chips = this.activeFiltersMinusTemps.filter((filter) => String(filter.value ?? '').trim().toLowerCase() !== term.toLowerCase());
       if (!term || !chips.length) return '';
       const names = chips.map((filter) => filter.display).join(', ');
@@ -6899,9 +6934,19 @@ export default {
       this.$router.replace({ query }).catch(() => {});
       return true;
     },
+    // The X in the shell's search box: the typed words go, the chips stay.
+    clearTypedSearch () {
+      this.inputValue = '';
+      this.activeFilters = this.activeFilters.filter((filter) => !filter.temp);
+      this.debouncedSetSearchValue?.('');
+      this.$refs.searchInput?.focus({ preventScroll: true });
+    },
+    removeYearChips () {
+      this.activeFilters = this.activeFilters.filter((filter) => filter.type !== 'year');
+    },
     // Drop the chips, keep what was typed: the same search over everything.
     searchWholeLibrary () {
-      this.activeFilters = this.activeFilters.filter((filter) => filter.temp);
+      this.activeFilters = this.activeFilters.filter((filter) => filter.temp || filter.type === 'general');
       this.activeQuickLinkList = 'title';
     },
     clearAllFilters () {
@@ -9013,6 +9058,26 @@ export default {
   flex: none;
   font-weight: 700;
   min-height: 40px;
+}
+
+/* Parts of the iOS shell's search band (assets/scss/duo.scss draws them);
+   everywhere else they are not shown, and the page is as it was. */
+.search-clear,
+.year-stepper,
+.band-clear {
+  display: none;
+}
+
+/* The shell's search band arriving (duo.scss names this animation). */
+@keyframes duo-search-band-in {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home .search-bar {
+    animation: none !important;
+  }
 }
 </style>
 

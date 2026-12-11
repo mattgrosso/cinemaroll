@@ -10,7 +10,7 @@
         v-if="signedIn"
         type="button"
         class="native-spine-search"
-        :class="{ 'spine-search-on': searchOpen }"
+        :class="{ 'spine-search-on': searchOpen, 'spine-search-live': onHome && queryActive }"
         :aria-label="searchOpen ? 'Close search' : 'Search your films'"
         @click="toggleSearch"
       >
@@ -74,6 +74,7 @@ export default {
     onHome () { return this.$route.path === '/'; },
     signedIn () { return spineSignedIn({ path: this.$route.path, dbLoaded: this.$store.state.dbLoaded }); },
     searchOpen () { return this.onHome && spine.searchOpen; },
+    queryActive () { return spine.queryActive; },
     hasCurrent () { return spine.items.some((item) => item.current); },
     slots () {
       return spineSlots(spine.items, { id: 'back', label: 'Back', quiet: true, icon: 'bi-arrow-left', action: this.goBack });
