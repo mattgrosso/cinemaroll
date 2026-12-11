@@ -314,7 +314,8 @@
                          plus the roles they were nominated for. -->
                     <div v-if="isActingCategory(selectedCategory)" class="nominee-poster-name">
                       <div class="actor-name">
-                        {{ getOptionTitle(nominee).length > 10 ? getOptionTitle(nominee).substring(0, 9) + '...' : getOptionTitle(nominee) }}
+                        <!-- The whole name (house rule: names are never clipped; it was cut at nine letters). -->
+                        {{ getOptionTitle(nominee) }}
                       </div>
                       <!-- The roles they were nominated for -->
                       <div v-if="nominee.allRoles" class="all-roles">
