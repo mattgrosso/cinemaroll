@@ -4,7 +4,7 @@ import { colourFromPixels, sampleUrl } from '../assets/javascript/bannerColour.j
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { duoState, columnColourFor, isOpenPage } from '../utils/duo.js';
-import { mosaicLayout, wantedSize, WALLS, wallHeight, screenRows } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout, wantedSize, WALLS, wallHeight, screenRows, PANES, paneBox } from '../assets/javascript/duoMosaic.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15';
@@ -161,6 +161,46 @@ describe('the Duo poster wall: a better score, a bigger poster', () => {
   }
 });
 
+describe('Home\'s notice is a pane in the wall, the posters flowing round it (2026-12-10)', () => {
+  it('every pane size: no poster in the pane\'s cells, no overlaps, and no holes below it', () => {
+    const { cols } = WALLS.open;
+    for (const pane of PANES) {
+      for (const count of [1, 2, 5, 12, 40, 150]) {
+        const wall = mosaicLayout(scores(count), 'open', false, 0, pane);
+        const grid = cellsOf(wall, cols);
+        for (let r = 0; r < pane.rows; r++) for (let c = cols - pane.cols; c < cols; c++) expect(grid[r]?.[c] ?? null, `${pane.cols}x${pane.rows}, ${count} films`).toBe(null);
+        // Under the wall's last full row nothing is left empty but the pane.
+        grid.slice(0, -4).forEach((row, r) => row.forEach((cell, c) => {
+          if (r < pane.rows && c >= cols - pane.cols) return;
+          expect(cell, `hole at row ${r + 1}, col ${c + 1} (${pane.cols}x${pane.rows}, ${count} films)`).not.toBe(null);
+        }));
+      }
+    }
+  });
+  it('without a pane the wall is exactly as before', () => {
+    const list = scores(80);
+    expect(mosaicLayout(list, 'open', false, 0, null)).toEqual(mosaicLayout(list, 'open', false));
+  });
+  it('the pane is whole cells and the lines between them; the sizes only grow', () => {
+    // A 760-point wall: cells 123.33 wide, 185 tall, 4-point lines.
+    const box = paneBox({ cols: 2, rows: 1 }, 760);
+    expect(Math.round(box.width)).toBe(251);
+    expect(Math.round(box.height)).toBe(185);
+    expect(Math.round(paneBox({ cols: 3, rows: 2 }, 760).height)).toBe(374);
+    for (let i = 1; i < PANES.length; i++) {
+      expect(PANES[i].cols * PANES[i].rows).toBeGreaterThan(PANES[i - 1].cols * PANES[i - 1].rows);
+      expect(PANES[i].cols).toBeLessThanOrEqual(WALLS.open.cols);
+    }
+  });
+  it('Home stands the one notices section over the reserved cells, and only on the open Duo', () => {
+    const home = readFileSync(resolve(process.cwd(), 'src/components/Home.vue'), 'utf8');
+    expect(home).toMatch(/<section class="home-notices" :class="\{ 'as-pane': duoPaneStyle \}" :style="duoPaneStyle">/);
+    expect(home).toMatch(/if \(!duo\.is \|\| !duo\.open/);
+    const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const rule of scss.match(/[^{}]*\.as-pane[^{}]*\{/g) || []) for (const sel of rule.replace('{', '').split(',')) expect(sel.trim(), sel).toMatch(/^html\.duo-open /);
+  });
+});
+
 describe('a short list fills the screen (report 2026-12-11: two small posters)', () => {
   // Folded wall ~350 wide: cells ~85 wide, rows ~128 tall; a ~500-point screen
   // below the search holds about four rows. Open ~850 wide: rows ~210, ~2.5 rows.
@@ -206,7 +246,7 @@ describe('a short list fills the screen (report 2026-12-11: two small posters)',
 
   it('Home hands the screen\'s rows to every wall, half a screen to each group', () => {
     const home = readFileSync(resolve(__dirname, '../components/Home.vue'), 'utf8');
-    expect(home).toMatch(/mosaicLayout\([^;]*fitRows\)/);
+    expect(home).toMatch(/mosaicLayout\([^;]*fitRows, reserve\)/);
     expect(home).toMatch(/duoWallFor\(group\.movies, true, 0\.5\)/);
     expect(home).toMatch(/window\.addEventListener\('resize', this\.measureDuoScreen\)/);
   });
@@ -447,7 +487,7 @@ describe('Duo: notices are strips, and every list gets the wall', () => {
 
   it('every kind of notice Home can show is still a .prompt-card in a .notice-slot (what the strip styles hang on)', () => {
     // If a notice stops being a .prompt-card it silently loses the Duo strip.
-    const section = home.slice(home.indexOf('<section class="home-notices">'), home.indexOf('</section>', home.indexOf('<section class="home-notices">')));
+    const section = home.slice(home.indexOf('<section class="home-notices"'), home.indexOf('</section>', home.indexOf('<section class="home-notices"')));
     const slots = section.match(/class="notice-slot"/g) || [];
     expect(slots.length).toBeGreaterThanOrEqual(10);
     for (const part of ['friend-request-row', 'imported-ratings-actions', 'setup-prompt', 'letterboxd-import-prompt']) {

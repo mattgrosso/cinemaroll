@@ -586,6 +586,109 @@ html.duo .home .home-notices .letterboxd-import-prompt .prompt-body > * {
   grid-row: auto;
 }
 
+/* ---- Home, open: the notice is a pane IN the poster wall -----------------
+   Matt, 2026-12-10, on the strip above: "The alert banner looks bad … maybe
+   it could be like a pane that fits into the grid in the top right … and the
+   posters flow around it. Then we could also have different size boxes based
+   on what the alert needs." Home reserves whole cells at the wall's top right
+   (duoMosaic.js PANES; the packer flows the posters round them) and stands
+   .home-notices over that hole (.as-pane, with its box as an inline style).
+   A notice starts at the smallest pane and steps up while it doesn't fit.
+   Only when the main wall is showing and the notice is a card: an opened
+   chore's form, a grouped search and an empty list keep the strip above. */
+html.duo-open .home:has(> .home-notices.as-pane) {
+  position: relative;
+}
+
+/* The pane itself is the dark tile; the card inside it is only the words
+   (a chore's card sits inside its own component's wrapper, so the card can't
+   be relied on to fill the pane). The last size scrolls if it must. */
+html.duo-open .home .home-notices.as-pane {
+  background: #1c1d21;
+  margin: 0;
+  overflow: hidden auto;
+  position: absolute;
+  z-index: 1;
+}
+
+html.duo-open .home .home-notices.as-pane .prompt-card,
+html.duo-open .home .home-notices.as-pane .notice-placeholder {
+  align-items: stretch;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  min-height: 0;
+  padding: 0.7rem 0.8rem 0.75rem;
+  width: 100%;
+}
+
+html.duo-open .home .home-notices.as-pane .notice-placeholder {
+  justify-content: center;
+}
+
+html.duo-open .home .home-notices.as-pane .notice-placeholder {
+  animation: none;
+  height: 100%;
+}
+
+html.duo-open .home .home-notices.as-pane:has(.prompt-card:active) {
+  background: #26272c;
+}
+
+/* The badge sits at the top left with the label beside it; the words run
+   the pane's full width under them; the action rests on the bottom edge. */
+html.duo-open .home .home-notices.as-pane .prompt-badge {
+  font-size: 0.85rem;
+  height: 28px;
+  left: 0.8rem;
+  position: absolute;
+  top: 0.7rem;
+  width: 28px;
+}
+
+html.duo-open .home .home-notices.as-pane .prompt-body {
+  align-items: stretch;
+  column-gap: 0;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 0;
+}
+
+html.duo-open .home .home-notices.as-pane .prompt-body > .prompt-label {
+  align-items: center;
+  display: flex;
+  min-height: 28px;
+  padding: 0 2.2rem 0 2.35rem;
+}
+
+html.duo-open .home .home-notices.as-pane .prompt-body > .prompt-text {
+  font-size: 0.92rem;
+  line-height: 1.3;
+}
+
+html.duo-open .home .home-notices.as-pane .prompt-body > .prompt-action,
+html.duo-open .home .home-notices.as-pane .prompt-body > .imported-ratings-actions,
+html.duo-open .home .home-notices.as-pane .prompt-body > .friend-request-row {
+  align-self: flex-start;
+  flex: none;
+  margin-top: 0.25rem;
+}
+
+/* The X: small and dim in the pane's top right corner, a 40-point tap. */
+html.duo-open .home .home-notices.as-pane .notice-dismiss {
+  align-items: flex-start;
+  justify-content: flex-end;
+  left: auto;
+  padding: 9px 9px 0 0;
+  right: 0;
+  top: 0;
+}
+
 /* ---- Film Club and Watchlist: bigger on the Duo --------------------------
    Matt, 2026-12-10: in the Film Club's activity "we have a lot more vertical
    space now to show those posters larger … expand to fill this gap to the

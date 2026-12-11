@@ -22,6 +22,31 @@ export const WALLS = {
   folded: { cols: 4, top: 4 }
 };
 
+// Home's notice as a pane IN the wall (Matt, 2026-12-10: the strip across the
+// top "looks bad … maybe it could be like a pane that fits into the grid in the
+// top right … and the posters flow around it. Then we could also have different
+// size boxes based on what the alert needs"). The pane takes whole cells at the
+// top right, and the posters are packed around it. Home starts a notice at
+// the smallest and steps up while its words and buttons don't fit.
+export const PANES = [
+  { cols: 2, rows: 1 },
+  { cols: 3, rows: 1 },
+  { cols: 3, rows: 2 },
+  { cols: 4, rows: 2 },
+  { cols: 6, rows: 2 }
+];
+
+// The pane's box in points, for a wall `width` wide.
+export function paneBox (pane, width, mode = 'open') {
+  const { cols } = WALLS[mode] || WALLS.open;
+  const cell = (width - (cols - 1) * WALL_LINE) / cols;
+  const across = Math.min(pane.cols, cols);
+  return {
+    width: across * cell + (across - 1) * WALL_LINE,
+    height: pane.rows * cell * 1.5 + (pane.rows - 1) * WALL_LINE
+  };
+}
+
 export const TOP_SCORE = 9;
 export const BIG_SCORE = 7.5;
 
@@ -39,15 +64,17 @@ export function wantedSize (score, mode) {
 // film (1-based, for grid-column / grid-row). `complete` says the whole list
 // is here (nothing more will load): on a long wall the last row's worth of
 // films are then laid as single cells so the bottom edge comes out nearly level.
-export function mosaicLayout (scores, mode, complete = true, fitRows = 0) {
+// `reserve` ({ cols, rows }) keeps that many cells free at the top right
+// (Home's notice pane); the films flow around it.
+export function mosaicLayout (scores, mode, complete = true, fitRows = 0, reserve = null) {
   const { cols } = WALLS[mode] || WALLS.open;
   const earned = scores.map((score) => wantedSize(score, mode));
-  const base = place(earned, cols, complete);
+  const base = place(earned, cols, complete, reserve);
   if (!complete || !(fitRows > 0) || wallHeight(base) >= fitRows) return base;
   let best = base;
   for (let grow = 1; grow < cols; grow++) {
     const asked = earned.map((size) => Math.min(cols, size + grow));
-    const wall = place(asked, cols, false);
+    const wall = place(asked, cols, false, reserve);
     if (wall.some((tile, i) => tile.span < asked[i])) break;
     if (wallHeight(wall) > fitRows) break;
     best = wall;
@@ -72,8 +99,9 @@ export function screenRows ({ width, height, mode }) {
   return Math.max(1, Math.floor((height + WALL_LINE) / (row + WALL_LINE) + 0.4));
 }
 
-function place (sizes, cols, complete) {
+function place (sizes, cols, complete, reserve = null) {
   const heights = Array(cols).fill(0);
+  if (reserve) for (let c = Math.max(0, cols - reserve.cols); c < cols; c++) heights[c] = reserve.rows;
   const out = [];
   // Only a long wall is levelled. A short list (one group of a search, say
   // the twenty films someone directed) is ALL "last rows", and levelling it

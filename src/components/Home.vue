@@ -1,7 +1,7 @@
 <template>
   <!-- px/pb only — top padding is set in CSS so the header→input gap
        exactly matches the input→rainbow gap (0.75rem). -->
-  <div class="home px-3 pb-3 mx-auto" :class="{ 'home-settings-open': showSettingsPanel, 'home-search-open': spineSearchOpen }">
+  <div ref="homeRoot" class="home px-3 pb-3 mx-auto" :class="{ 'home-settings-open': showSettingsPanel, 'home-search-open': spineSearchOpen }">
 
     <div v-if="$store.state.dbLoaded" class="search-bar mx-auto">
       <div class="input-group search-input-group mb-1 col-12 md-col-6">
@@ -558,7 +558,7 @@
          @notice, and a chore half-done keeps its state while a more urgent
          card is up. The X hides itself while a chore is expanded into its
          working UI (no .prompt-card left in the slot). -->
-    <section class="home-notices">
+    <section class="home-notices" :class="{ 'as-pane': duoPaneStyle }" :style="duoPaneStyle">
       <!-- The space a card will fill, held blank while the sources answer
            (report 2026-10-27: one card, then a different one, at launch).
            See homeNotices.js. -->
@@ -1633,7 +1633,7 @@
             </div>
           </div>
           <!-- Regular results list -->
-          <ul v-else class="grid-layout pb-3" :class="[listCountClasses, { 'duo-mosaic': duoWall }]">
+          <ul v-else class="grid-layout main-wall pb-3" :class="[listCountClasses, { 'duo-mosaic': duoWall }]">
             <DBGridLayoutSearchResult
               v-for="(result, index) in paginatedSortedResults"
               :key="result.movie.id"
@@ -2014,7 +2014,7 @@ import { makePlaceholderId } from '../utils/placeholderId.js';
 import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix } from '../assets/javascript/watchNumbers.js';
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
 import { duo } from '../utils/duo.js';
-import { mosaicLayout, screenRows } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout, screenRows, PANES, paneBox } from '../assets/javascript/duoMosaic.js';
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
 const duoWallCache = new WeakMap();
@@ -2092,6 +2092,12 @@ export default {
       // search, and how wide the wall is (measureDuoScreen). A short list
       // grows its posters to fill that (duoMosaic.js).
       duoScreen: { width: 0, height: 0 },
+      // The open Duo's notice pane (duoMosaic.js PANES): where the main wall
+      // starts inside Home, which notice the size is for, and how far up the
+      // sizes it has had to step (measureDuoPane).
+      duoPane: null,
+      duoPaneFor: '',
+      duoPaneStep: 0,
       // A rating left part way on this device (rateDraft.js), read once per
       // mount: the Rate screen clears its own draft on the way back here.
       rateDraftOnDevice: null,
@@ -2814,12 +2820,14 @@ export default {
     // state) once mounted, and again on resize (e.g. rotating a phone).
     this.$nextTick(() => this.updateDidYouMeanFitCount());
     window.addEventListener('resize', this.debouncedUpdateDidYouMeanFitCount);
-    this.$nextTick(() => this.measureDuoScreen());
+    this.$nextTick(() => { this.measureDuoScreen(); this.measureDuoPane(); });
     window.addEventListener('resize', this.measureDuoScreen);
+    window.addEventListener('resize', this.measureDuoPane);
   },
   updated () {
     this.measureSpineFilters();
     this.measureDuoScreen();
+    this.measureDuoPane();
   },
   beforeUnmount () {
     document.removeEventListener('pointerdown', this.closeSpineSearchFromOutside);
@@ -2829,6 +2837,7 @@ export default {
     window.removeEventListener('pagehide', this.saveHomePaintNow);
     window.removeEventListener('resize', this.debouncedUpdateDidYouMeanFitCount);
     window.removeEventListener('resize', this.measureDuoScreen);
+    window.removeEventListener('resize', this.measureDuoPane);
     // A resize or keystroke in the last few hundred ms would otherwise land
     // after Home is gone. (`?.` because tests mock debounce as a bare passthrough.)
     this.debouncedUpdateDidYouMeanFitCount.cancel?.();
@@ -4187,8 +4196,20 @@ export default {
     },
     // The main list's wall on the iPhone Duo. While more films are still to
     // load, the bottom is left open for them.
+    // The notice pane's size in cells, when Home's notice sits in the wall
+    // (open Duo, the main wall showing, the notice a card and not an opened
+    // chore's form); null everywhere else, and the notice is as it was.
+    duoNoticePane () {
+      return this.duoPane ? PANES[Math.min(this.duoPaneStep, PANES.length - 1)] : null;
+    },
+    duoPaneStyle () {
+      const pane = this.duoNoticePane;
+      if (!pane) return null;
+      const box = paneBox(pane, this.duoPane.width, 'open');
+      return { top: `${this.duoPane.top}px`, right: `${this.duoPane.right}px`, width: `${box.width}px`, height: `${box.height}px` };
+    },
     duoWall () {
-      return this.duoWallFor(this.paginatedSortedResults, !this.canLoadMore);
+      return this.duoWallFor(this.paginatedSortedResults, !this.canLoadMore, 1, this.duoNoticePane);
     },
     listCountClasses () {
       const count = this.paginatedSortedResults.length;
@@ -5442,15 +5463,15 @@ export default {
     // every other device. A short list grows to fill the screen below the
     // search; a group of a grouped search fills half of it, so a section
     // fills the width without one section running a whole screen tall.
-    duoWallFor (movies, complete = true, share = 1) {
+    duoWallFor (movies, complete = true, share = 1, reserve = null) {
       if (!duo.is || !movies || !movies.length) return null;
       const mode = duo.open ? 'open' : 'folded';
       const fitRows = screenRows({ width: this.duoScreen.width, height: this.duoScreen.height * share, mode });
-      const key = `${mode}:${complete}:${fitRows}`;
+      const key = `${mode}:${complete}:${fitRows}:${reserve ? `${reserve.cols}x${reserve.rows}` : ''}`;
       let byMode = duoWallCache.get(movies);
       if (!byMode) duoWallCache.set(movies, (byMode = {}));
       if (!byMode[key]) {
-        byMode[key] = mosaicLayout(movies.map((result) => this.mostRecentRating(result).calculatedTotal), mode, complete, fitRows);
+        byMode[key] = mosaicLayout(movies.map((result) => this.mostRecentRating(result).calculatedTotal), mode, complete, fitRows, reserve);
       }
       return byMode[key];
     },
@@ -5459,7 +5480,8 @@ export default {
     // again changes nothing, so this is safe to call from updated().
     measureDuoScreen () {
       if (!duo.is || typeof window === 'undefined') return;
-      const results = this.$el?.querySelector?.('.results:not(.results-bar)');
+      // Not $el: Home has several roots, so in the built app $el is an empty text node and this never ran.
+      const results = (this.$refs.homeRoot || this.$el)?.querySelector?.('.results:not(.results-bar)');
       if (!results) return;
       const rect = results.getBoundingClientRect();
       const screen = window.innerHeight;
@@ -5471,6 +5493,31 @@ export default {
       if (width !== this.duoScreen.width || height !== this.duoScreen.height) {
         this.duoScreen = { width, height };
       }
+    },
+    // Whether Home's notice can sit in the wall as a pane, where, and whether
+    // its words fit the pane it has (read from the page, like measureDuoScreen;
+    // every assignment is skipped when nothing changed, so updated() may call it).
+    measureDuoPane () {
+      if (typeof window === 'undefined') return;
+      const off = () => { if (this.duoPane) this.duoPane = null; };
+      // Home has several roots (the modals beside .home), so $el is not the page: the ref is.
+      const root = this.$refs.homeRoot;
+      if (!duo.is || !duo.open || !root?.querySelector) return off();
+      const id = this.noticePlaceholder ? 'placeholder' : (this.currentNotice || '');
+      if (id !== this.duoPaneFor) { this.duoPaneFor = id; this.duoPaneStep = 0; }
+      const wall = root.querySelector('ul.main-wall.duo-mosaic');
+      const shown = [...root.querySelectorAll('.home-notices > .notice-slot, .home-notices > .notice-placeholder')].find((el) => el.getClientRects().length);
+      const card = shown && (shown.matches('.notice-placeholder') ? shown : shown.querySelector('.prompt-card'));
+      if (!wall || !card || this.showSettingsPanel) return off();
+      const home = root.getBoundingClientRect();
+      const box = wall.getBoundingClientRect();
+      const at = { top: Math.round(box.top - home.top), right: Math.round(home.right - box.right), width: Math.round(box.width) };
+      const was = this.duoPane;
+      if (!was || was.top !== at.top || was.right !== at.right || was.width !== at.width) { this.duoPane = at; return; }
+      // Already a pane: if its words or buttons run past the box, the next size up.
+      const section = root.querySelector('.home-notices');
+      const runsPast = card.getBoundingClientRect().bottom > section.getBoundingClientRect().bottom + 1 || card.scrollWidth > card.clientWidth + 2;
+      if (runsPast && this.duoPaneStep < PANES.length - 1) this.duoPaneStep += 1;
     },
     duoTileStyle (wall, index) {
       const tile = wall && wall[index];
