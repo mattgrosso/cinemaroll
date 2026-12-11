@@ -622,3 +622,5 @@ were never seen until a preview build forced each one on. What that found, and t
   equal buttons, every row the same.
 - After any change to a notice or the pane, look at every notice again in both shapes. The harness is in
   docs/duo-notice-sweep.md.
+
+- **The shell's column head carries the version (2026-12-11).** The header and footer are gone in the shell, and with them the build stamp; Matt relies on it "to know when new code had come in". `NativeSpine.vue` shows `versionLabel()` at the head's foot (`.native-spine-version`, 10px), and `--spine-head` (110px) includes its line. Don't drop it in a redesign.

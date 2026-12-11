@@ -19,6 +19,11 @@
              opens search and a plain X puts an empty search away. -->
         <i class="bi" :class="!clearsSearch && searchOpen ? 'bi-x-lg' : 'bi-search'"></i>
       </button>
+      <!-- Matt, 2026-12-11: "we've lost the version number … I really did rely
+           on that to know when new code had come in. It can be very, very
+           small … underneath the bug and search buttons." Pinned to the
+           head's foot, so it holds its place when search isn't shown. -->
+      <span class="native-spine-version">{{ version }}</span>
     </div>
     <!-- Home stands its own bar under the head (Home.vue's .results-bar). -->
     <nav v-if="signedIn && !onHome" class="native-spine" aria-label="This screen">
@@ -53,6 +58,7 @@
 // branding" (the name above the bands), and of search: "I want it to be sort
 // of pinned over to the right, or like with a cool animation".
 import { duo } from '../utils/duo.js';
+import { versionLabel } from '../assets/javascript/buildStamp.js';
 import { spine, SPINE_SLOTS, clearSearch } from '../utils/spine.js';
 
 // Screens shown before there is an account to move around in.
@@ -74,6 +80,7 @@ export default {
   name: 'NativeSpine',
   computed: {
     native () { return duo.native; },
+    version () { return versionLabel(); },
     onHome () { return this.$route.path === '/'; },
     signedIn () { return spineSignedIn({ path: this.$route.path, dbLoaded: this.$store.state.dbLoaded }); },
     searchOpen () { return this.onHome && spine.searchOpen; },

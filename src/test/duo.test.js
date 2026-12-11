@@ -549,3 +549,18 @@ describe('every notice in its pane (the 2026-12-11 sweep)', () => {
     expect(scss).toMatch(/\.as-pane \.stickiness-container \.btn,\s*\n[^{]*\.tweak-container \.btn \{\s*\n\s*min-height: 40px;/);
   });
 });
+
+// Matt, 2026-12-11: "we've lost the version number on the home screen on the
+// Duo. I really did rely on that to know when new code had come in."
+describe('the version in the shell\'s column', () => {
+  const spineVue = readFileSync(resolve(process.cwd(), 'src/components/NativeSpine.vue'), 'utf8');
+  const duoScss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
+  it('is in the head on every screen, from the one formatter', () => {
+    expect(spineVue).toMatch(/<span class="native-spine-version">\{\{ version \}\}<\/span>\s*<\/div>/);
+    expect(spineVue).toContain('version () { return versionLabel(); }');
+  });
+  it('has room: the head is taller than the name and the buttons', () => {
+    expect(Number(duoScss.match(/--spine-head: (\d+)px/)[1])).toBeGreaterThanOrEqual(50 + 40 + 16);
+    expect(duoScss).toMatch(/html\.duo-native \.native-spine-version \{/);
+  });
+});
