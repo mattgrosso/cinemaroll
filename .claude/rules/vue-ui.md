@@ -457,7 +457,19 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   notices section (MutationObserver) and the showing slot (ResizeObserver). The size key is
   shape + notice + kind (card / form / placeholder); a form starts at `PANE_FORM_START` and
   steps up while the slot runs past the pane; the ladders end 4x3 and 6x3 open, 4x4 folded.
-  A new notice or form needs nothing, but LOOK at it opened, not only as its card. Every `.as-pane` rule starts `html.duo`,
+  A new notice or form needs nothing, but LOOK at it opened, not only as its card.
+  **The pane's look (2026-12-11: "they're all pretty mid. I'd like them to look a lot nicer"):** a
+  notice is a TILE of flat colour among the posters, in its kind's own colour (gold awards and
+  Showtimes, blue tiebreak, green stickiness, violet friends; read off `.prompt-badge-*` with
+  `:has()`), dark type on it, a large plain glyph with no badge circle, the words at 1.12rem
+  bold, the action a solid dark button across the pane's foot. App notices (`-app`) stay a dark
+  tile with a light button, since their contents (the set-up list, the Letterboxd import) are
+  drawn for dark. An opened form is a dark pane, centred. Colours come through `--pane-ink`,
+  `--pane-soft`, `--pane-button`. **Growing:** `fitDuoPane` finds the smallest size that holds
+  the content in ONE go (it tries each width on the section with transitions off), the pane's
+  box transitions, and `flipWall` (watcher on `duoPaneShape`, before the redraw) glides the
+  on-screen posters from where they were to where they are. The column's search button with
+  a search on is the magnifier STRUCK THROUGH (`::after`), not an X in the lens ("looks bad"). Every `.as-pane` rule starts `html.duo`,
   `html.duo-open` or `html.duo-folded` (duo.test.js). Home has SEVERAL roots, so `this.$el` is not the
   page in the built app: measure from `this.$refs.homeRoot` (until this was found,
   `measureDuoScreen` never ran in production, so "a short list fills the screen" only

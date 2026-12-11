@@ -736,6 +736,199 @@ html.duo-folded .home .home-notices.as-pane .prompt-body > .friend-request-row {
   justify-content: center;
 }
 
+/* ---- The pane, redesigned ------------------------------------------------
+   Matt, 2026-12-11: "we need to do a redesign of how they all look. They're
+   all pretty mid. I'd like them to look a lot nicer", and "a nicer animation
+   of them growing into their space when they get bigger".
+
+   A notice is a TILE of flat colour among the posters, in the colour its
+   kind has always had (the rainbow's own language): gold for awards and
+   Showtimes, blue for a tiebreak, green for stickiness, violet for friends.
+   Dark type on the colour, a large plain glyph (no badge circle), the words
+   set large, and the action a solid dark button across the foot. A notice
+   where the app talks about itself (an update, a fixed bug, an import, the
+   set-up list) stays a dark tile with the same type and a light button.
+   Opened into its form, a chore is a dark pane again: the posters in it are
+   the colour.
+
+   The pane's box changes size with a transition, and Home glides the posters
+   to their new places at the same pace (flipWall, Home.vue). ---- */
+html.duo .home .home-notices.as-pane {
+  --pane-ink: #f2f2f2;
+  --pane-soft: #c9ccd1;
+  --pane-button: #f2f2f2;
+  --pane-button-ink: #101114;
+  background: #1c1d21;
+  transition: width 0.36s cubic-bezier(0.3, 0.7, 0.2, 1), height 0.36s cubic-bezier(0.3, 0.7, 0.2, 1), top 0.3s ease, background-color 0.25s ease;
+}
+
+html.duo .home .home-notices.as-pane:has(.prompt-badge-awards),
+html.duo .home .home-notices.as-pane:has(.prompt-badge-showtimes) {
+  background: #ffc107;
+}
+
+html.duo .home .home-notices.as-pane:has(.prompt-badge-tiebreak) {
+  background: #1d8bf1;
+}
+
+html.duo .home .home-notices.as-pane:has(.prompt-badge-stickiness) {
+  background: #24d776;
+}
+
+html.duo .home .home-notices.as-pane:has(.prompt-badge-friends) {
+  background: #cd7fe8;
+}
+
+html.duo .home .home-notices.as-pane:has(.prompt-badge-awards),
+html.duo .home .home-notices.as-pane:has(.prompt-badge-showtimes),
+html.duo .home .home-notices.as-pane:has(.prompt-badge-tiebreak),
+html.duo .home .home-notices.as-pane:has(.prompt-badge-stickiness),
+html.duo .home .home-notices.as-pane:has(.prompt-badge-friends) {
+  --pane-ink: #101114;
+  --pane-soft: rgba(16, 17, 20, 0.78);
+  --pane-button: #101114;
+  --pane-button-ink: #fff;
+}
+
+html.duo .home .home-notices.as-pane .notice-slot {
+  height: 100%;
+}
+
+/* Whatever a notice is wrapped in fills the pane, so the card can put its
+   button on the pane's foot and a form can sit in the pane's middle. */
+html.duo .home .home-notices.as-pane .notice-slot > :not(.notice-dismiss) {
+  height: 100%;
+}
+
+html.duo .home .home-notices.as-pane .tweak-inline,
+html.duo .home .home-notices.as-pane .stickiness-inline {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+}
+
+html.duo .home .home-notices.as-pane .prompt-card {
+  color: var(--pane-ink);
+  gap: 0.3rem;
+  min-height: 100%;
+  padding: 0.85rem 0.9rem 0.9rem;
+}
+
+html.duo .home .home-notices.as-pane:has(.prompt-card:active) {
+  filter: brightness(0.9);
+}
+
+/* The glyph: large, plain, in the tile's ink. */
+html.duo .home .home-notices.as-pane .prompt-badge {
+  background: none;
+  color: var(--pane-ink);
+  font-size: 1.45rem;
+  height: 30px;
+  justify-content: flex-start;
+  left: 0.9rem;
+  top: 0.8rem;
+  width: 30px;
+}
+
+html.duo .home .home-notices.as-pane .prompt-body {
+  gap: 0.35rem;
+}
+
+html.duo .home .home-notices.as-pane .prompt-body > .prompt-label {
+  color: var(--pane-soft);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  min-height: 30px;
+  padding: 0 2rem 0 2.35rem;
+}
+
+html.duo .home .home-notices.as-pane .prompt-body > .prompt-text {
+  color: var(--pane-ink);
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-top: 0.15rem;
+}
+
+html.duo .home .home-notices.as-pane .prompt-body > p:not(.prompt-text) {
+  color: var(--pane-soft);
+  font-size: 0.86rem;
+  line-height: 1.3;
+}
+
+/* The action: a solid button across the foot of the tile. */
+html.duo .home .home-notices.as-pane .prompt-body > .prompt-action,
+html.duo .home .home-notices.as-pane .prompt-body > .imported-ratings-actions,
+html.duo .home .home-notices.as-pane .prompt-body > .friend-request-row {
+  align-self: stretch;
+  margin-top: auto;
+}
+
+html.duo .home .home-notices.as-pane .prompt-action,
+html.duo .home .home-notices.as-pane .friend-request-accept {
+  background: var(--pane-button);
+  border: 0;
+  border-radius: 10px;
+  color: var(--pane-button-ink) !important;
+  font-size: 0.95rem;
+  font-weight: 700;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 1rem;
+  white-space: normal;
+}
+
+html.duo .home .home-notices.as-pane .prompt-action:active,
+html.duo .home .home-notices.as-pane .friend-request-accept:active {
+  opacity: 0.75;
+}
+
+html.duo .home .home-notices.as-pane .imported-ratings-actions,
+html.duo .home .home-notices.as-pane .friend-request-row {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+/* The quiet second choice (Not now, Throw it away, Stop asking). */
+html.duo .home .home-notices.as-pane .imported-ratings-stop,
+html.duo .home .home-notices.as-pane .friend-request-later {
+  background: none;
+  border: 1.5px solid var(--pane-soft);
+  border-radius: 10px;
+  color: var(--pane-ink);
+  font-size: 0.86rem;
+  font-weight: 700;
+  min-height: 40px;
+  text-decoration: none;
+}
+
+html.duo .home .home-notices.as-pane .friend-request-name {
+  color: var(--pane-ink);
+}
+
+html.duo .home .home-notices.as-pane .notice-dismiss {
+  color: var(--pane-soft);
+}
+
+html.duo .home .home-notices.as-pane .notice-dismiss:active {
+  color: var(--pane-ink);
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-card {
+  padding: 0.7rem 0.7rem 0.75rem;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-badge {
+  left: 0.7rem;
+  top: 0.65rem;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-text {
+  font-size: 1rem;
+  line-height: 1.2;
+}
+
 /* ---- Film Club and Watchlist: bigger on the Duo --------------------------
    Matt, 2026-12-10: in the Film Club's activity "we have a lot more vertical
    space now to show those posters larger … expand to fill this gap to the
@@ -1623,10 +1816,11 @@ html.duo-native .home .active-filters-section .band-clear:active {
   background: #2a2d32;
 }
 
-/* The column's search button while anything is searched: ringed, and its
-   icon is the magnifier with an X in the lens, because a tap now CLEARS the
-   search ("instead of having to clear up at the top right … something that
-   maybe combines the spyglass with an X"). */
+/* The column's search button while anything is searched: ringed, and the
+   magnifier is struck through corner to corner, because a tap now CLEARS the
+   search. (An X in the lens was the first try: "looks bad. I really just want
+   like a spyglass with like a single strike through … the whole icon".) The
+   line has a thin edge of the button's own dark so it reads over the glyph. */
 html.duo-native .native-spine-search.spine-search-live {
   background: rgba(0, 0, 0, 0.32);
   box-shadow: inset 0 0 0 2px #0d6efd;
@@ -1634,14 +1828,17 @@ html.duo-native .native-spine-search.spine-search-live {
   position: relative;
 }
 
-html.duo-native .native-spine-search .spine-search-x {
-  font-size: 0.72rem;
+html.duo-native .native-spine-search.spine-search-live::after {
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1.5px #101114;
+  content: "";
+  height: 2px;
   left: 50%;
   position: absolute;
   top: 50%;
-  /* The lens's centre sits up and to the left of the glyph's own centre. */
-  transform: translate(-64%, -66%);
-  -webkit-text-stroke: 0.8px currentColor;
+  transform: translate(-50%, -50%) rotate(-45deg);
+  width: 26px;
 }
 
 /* Unfolded, the poster wall ran hard into the top and left edges of the

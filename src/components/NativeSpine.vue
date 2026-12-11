@@ -14,14 +14,10 @@
         :aria-label="clearsSearch ? 'Clear the search' : searchOpen ? 'Close search' : 'Search your films'"
         @click="toggleSearch"
       >
-        <!-- Something is searched: the magnifier with an X in its lens, and a
-             tap clears it. Otherwise the magnifier opens search and a plain X
-             puts an empty search away. -->
-        <template v-if="clearsSearch">
-          <i class="bi bi-search"></i>
-          <i class="bi bi-x-lg spine-search-x" aria-hidden="true"></i>
-        </template>
-        <i v-else class="bi" :class="searchOpen ? 'bi-x-lg' : 'bi-search'"></i>
+        <!-- Something is searched: the magnifier struck through (the line is
+             drawn in duo.scss), and a tap clears it. Otherwise the magnifier
+             opens search and a plain X puts an empty search away. -->
+        <i class="bi" :class="!clearsSearch && searchOpen ? 'bi-x-lg' : 'bi-search'"></i>
       </button>
     </div>
     <!-- Home stands its own bar under the head (Home.vue's .results-bar). -->

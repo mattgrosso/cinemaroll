@@ -2289,6 +2289,8 @@ export default {
     '$route.query.spine' () {
       this.openFromSpine();
     },
+    // Before the wall is redrawn round a pane of a new size, note where the posters are.
+    duoPaneShape () { this.flipWall(); },
     // The column's search button is lit while anything is searched (NativeSpine).
     queryActive: { immediate: true, handler (on) { spine.queryActive = Boolean(on); } },
     // Search slid back into the column: the quick filters go with it.
@@ -4228,6 +4230,12 @@ export default {
     },
     // The main list's wall on the iPhone Duo. While more films are still to
     // load, the bottom is left open for them.
+    // The pane's cells as one word, '' when there is no pane: the wall is
+    // packed round them, so a change here moves the posters (flipWall).
+    duoPaneShape () {
+      const pane = this.duoNoticePane;
+      return pane ? `${this.duoPane.mode}:${pane.cols}x${pane.rows}` : '';
+    },
     // The notice pane's size in cells, when Home's notice sits in the wall
     // (open Duo, the main wall showing, the notice a card and not an opened
     // chore's form); null everywhere else, and the notice is as it was.
@@ -5591,9 +5599,62 @@ export default {
       const at = { mode, top: Math.round(box.top - home.top), right: Math.round(home.right - box.right), width: Math.round(box.width) };
       const was = this.duoPane;
       if (!was || was.mode !== at.mode || was.top !== at.top || was.right !== at.right || was.width !== at.width) { this.duoPane = at; return; }
-      // Already a pane: if what is in it runs past the box, the next size up.
-      const runsPast = shown.getBoundingClientRect().bottom > section.getBoundingClientRect().bottom + 1 || shown.scrollWidth > shown.clientWidth + 2;
-      if (runsPast && this.duoPaneStep < sizes.length - 1) this.duoPaneStep += 1;
+      // Already a pane: the smallest size that holds what is in it, found in
+      // one go, so the pane grows (or shrinks) once and not a step at a time.
+      const best = this.fitDuoPane(section, shown, sizes, at.width, mode, kind === 'form' ? Math.min(PANE_FORM_START[mode] ?? 0, sizes.length - 1) : 0);
+      if (best !== this.duoPaneStep) this.duoPaneStep = best;
+    },
+    // Tries each size on the pane itself (no transition, its height left free)
+    // and reads how tall its content comes out; puts the pane back as it was.
+    fitDuoPane (section, shown, sizes, width, mode, from = 0) {
+      const keep = { width: section.style.width, height: section.style.height, transition: section.style.transition };
+      section.style.transition = 'none';
+      section.style.height = 'auto';
+      let pick = sizes.length - 1;
+      for (let index = from; index < sizes.length; index += 1) {
+        const box = paneBox(sizes[index], width, mode);
+        section.style.width = `${box.width}px`;
+        if (shown.getBoundingClientRect().height <= box.height + 1 && shown.scrollWidth <= shown.clientWidth + 2) { pick = index; break; }
+      }
+      section.style.width = keep.width;
+      section.style.height = keep.height;
+      void section.offsetWidth;
+      section.style.transition = keep.transition;
+      return pick;
+    },
+    // The posters glide to their new places when the pane's cells change
+    // (Matt, 2026-12-11: "a nicer animation of them growing into their space
+    // when they get bigger"). First, Last, Invert, Play: where each poster on
+    // screen was, where it is now, and a transform from one to the other.
+    // Called before the wall is redrawn (the duoPaneShape watcher).
+    flipWall () {
+      if (typeof window === 'undefined' || !duo.is) return;
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      const wall = this.$refs.homeRoot?.querySelector?.('ul.main-wall.duo-mosaic');
+      if (!wall) return;
+      const reach = window.innerHeight * 1.5;
+      const before = new Map();
+      for (const tile of wall.children) {
+        const box = tile.getBoundingClientRect();
+        if (box.top > reach) break;
+        if (box.bottom > -200 && typeof tile.animate === 'function') before.set(tile, box);
+      }
+      this.$nextTick(() => {
+        for (const [tile, was] of before) {
+          if (!tile.isConnected) continue;
+          const now = tile.getBoundingClientRect();
+          if (!now.width || !now.height) continue;
+          const dx = was.left - now.left;
+          const dy = was.top - now.top;
+          const sx = was.width / now.width;
+          const sy = was.height / now.height;
+          if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) continue;
+          tile.animate(
+            [{ transformOrigin: 'top left', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transformOrigin: 'top left', transform: 'none' }],
+            { duration: 360, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' }
+          );
+        }
+      });
     },
     // A chore opens into its form, and a form's pictures load, inside their
     // own components: Home isn't re-rendered, so updated() never hears of it

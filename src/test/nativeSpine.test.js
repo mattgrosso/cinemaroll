@@ -101,8 +101,10 @@ describe('the column\'s bands', () => {
     const source = fs.readFileSync('src/components/NativeSpine.vue', 'utf8');
     expect(source).toContain('clearsSearch () { return this.onHome && this.queryActive; }');
     expect(source).toMatch(/if \(this\.clearsSearch && clearSearch\(\)\)/);
-    // The magnifier with an X in its lens.
-    expect(source).toMatch(/<i class="bi bi-search"><\/i>\s*<i class="bi bi-x-lg spine-search-x"/);
+    // The magnifier, struck through corner to corner (the line is the button's ::after).
+    expect(source).toContain("!clearsSearch && searchOpen ? 'bi-x-lg' : 'bi-search'");
+    const strike = css.slice(css.indexOf('html.duo-native .native-spine-search.spine-search-live::after {'));
+    expect(strike.slice(0, strike.indexOf('}'))).toContain('rotate(-45deg)');
     const home = fs.readFileSync('src/components/Home.vue', 'utf8');
     expect(home).toContain('setSearchClearer(() => this.clearAllFilters())');
     // Put away, the band takes nothing, so the posters keep their air at the top.
