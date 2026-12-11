@@ -480,6 +480,12 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   page in the built app: measure from `this.$refs.homeRoot` (until this was found,
   `measureDuoScreen` never ran in production, so "a short list fills the screen" only
   worked in tests).
+- **Settings, open, in the shell: two columns that never re-deal** (2026-12-11: opening Prompts
+  moved it "from the top of the second column back to the bottom of the first", and the tops were
+  "misaligned"). The body is CSS columns, but the second column starts at a FIXED group
+  (`break-before: column` on the first group of the second half, picked by a pair of
+  `:nth-child():nth-last-child()` selectors per count of groups, 4 to 21), so an opened group only
+  lengthens its own column. No group has a top margin. A new settings group needs nothing.
 - **In the shell the column is never left bare, and never orange** (2026-12-10, a search with no
   library results, folded: the bands gone, an orange block down the column, the logo under the
   Wi-Fi ring). Home's bar renders whenever `spineAlwaysOn` (shell + library loaded), results or

@@ -1440,6 +1440,41 @@ html.duo-native.duo-open .home.home-settings-open .settings-panel-body > * {
   break-inside: avoid;
 }
 
+/* The same groups in the same column, always. Left to balance themselves,
+   the columns re-dealt the groups whenever one was opened: Prompts jumped
+   from the top of the second column to the foot of the first (Matt,
+   2026-12-11: "it shifts … and I have to scroll down"). So the second column
+   STARTS at a fixed group, the first of the second half, however many groups
+   this account has (each line below is one count of groups), and an opened
+   group only ever makes its own column longer. Both columns start level:
+   no group has a top margin, and the gap is under each one. */
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > * {
+  margin-bottom: 0.75rem;
+  margin-top: 0;
+}
+
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(3):nth-last-child(2),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(4):nth-last-child(2),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(4):nth-last-child(3),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(5):nth-last-child(3),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(5):nth-last-child(4),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(6):nth-last-child(4),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(6):nth-last-child(5),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(7):nth-last-child(5),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(7):nth-last-child(6),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(8):nth-last-child(6),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(8):nth-last-child(7),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(9):nth-last-child(7),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(9):nth-last-child(8),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(10):nth-last-child(8),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(10):nth-last-child(9),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(11):nth-last-child(9),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(11):nth-last-child(10),
+html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(12):nth-last-child(10) {
+  break-before: column;
+  -webkit-column-break-before: always;
+}
+
 html.duo-native.duo-open .home.home-settings-open {
   padding-top: 0.75rem !important;
 }
