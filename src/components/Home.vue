@@ -379,8 +379,11 @@
       <div class="results-actions col-12 md-col-6 d-flex justify-content-between flex-wrap mt-1">
         <div class="btn-group col-12" role="group" aria-label="Button group">
           <!-- Settings (gear) button replaces shorts toggle -->
-          <button class="results-actions-button chip-settings btn btn-secondary" @click="toggleSettingsPanel" title="Settings" aria-label="Open settings">
-            <i class="bi bi-gear"></i>
+          <!-- In the iOS shell Settings is a screen of its own, so while it is
+               open its band is the way back: a house, not a gear (Matt,
+               2026-12-11: "turn into a home button … when we open it up"). -->
+          <button class="results-actions-button chip-settings btn btn-secondary" @click="toggleSettingsPanel" :title="settingsBandIsHome ? 'Home' : 'Settings'" :aria-label="settingsBandIsHome ? 'Back to Home' : 'Open settings'">
+            <i class="bi" :class="settingsBandIsHome ? 'bi-house-door-fill' : 'bi-gear'"></i>
           </button>
           <button class="results-actions-button chip-games btn btn-info" type="button" @click="goToGames" title="Games" aria-label="Go to games">
             <i class="bi" :class="gamesButtonIcon"/>
@@ -4256,6 +4259,9 @@ export default {
     yearAfter () {
       const years = this.availableYearsAscending.map(Number).filter((year) => year > this.activeYearChipValue);
       return this.activeYearChipValue == null || !years.length ? null : Math.min(...years);
+    },
+    settingsBandIsHome () {
+      return duo.native && this.showSettingsPanel;
     },
     // In the iOS shell Home's bar IS the column's bands, and bands never leave
     // (a search with no results used to leave the column empty under the head).
