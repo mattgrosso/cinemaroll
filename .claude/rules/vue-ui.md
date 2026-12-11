@@ -438,7 +438,9 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   (`.friend-request-row`, `.imported-ratings-actions`, `.setup-prompt`,
   `.letterboxd-import-prompt`). An opened chore's form (`.tweak-container`,
   `.stickiness-container`) is not a `.prompt-card` and is untouched.
-- **Open, Home's notice is a pane IN the wall** (2026-12-10, on the strip: "The alert banner
+- **Home's notice is a pane IN the wall, open AND folded** (2026-12-10; folded asked for the same
+  evening: "the notification banner is still just at the top and it doesn't look good";
+  `PANES.folded` starts 2x2 since a folded cell is about 85 points wide). First, open: on the strip: "The alert banner
   looks bad … a pane that fits into the grid in the top right … the posters flow around
   it … different size boxes based on what the alert needs"). `duoMosaic.js` `PANES` are
   whole cells at the wall's top right (2x1, 3x1, 3x2, 4x2, 6x2); `mosaicLayout`'s `reserve`
@@ -447,8 +449,8 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   template). `measureDuoPane` starts each notice at the smallest pane and steps up while
   its card runs past the box. Only when the main wall is showing and the notice is a
   `.prompt-card` (or the placeholder): an opened chore's form, a grouped search, an empty
-  list and Settings open keep the strip. Folded keeps the strip. Every `.as-pane` rule
-  starts `html.duo-open` (duo.test.js). Home has SEVERAL roots, so `this.$el` is not the
+  list and Settings open keep the strip. Every `.as-pane` rule starts `html.duo`,
+  `html.duo-open` or `html.duo-folded` (duo.test.js). Home has SEVERAL roots, so `this.$el` is not the
   page in the built app: measure from `this.$refs.homeRoot` (until this was found,
   `measureDuoScreen` never ran in production, so "a short list fills the screen" only
   worked in tests).

@@ -102,7 +102,7 @@ carrying a `movieId`. `PERSONAL_AWARD_CATEGORIES` lives in
   is unchanged; `.category-header-titles` is `display: contents` so the row is a grid.
   **The pop-up's fixed height was cutting the page**: `@media (min-width: 768px)` gave
   `.category-detail` a fixed height meant for the modal, so on the Awards page (open Duo,
-  iPad, desktop) the films to choose from were a sliver. It applies only to
+  iPad, desktop) the films to choose from were a sliver. **"Watched since you last nominated" is banners** (same day: the small posters were "a tiny little poster … the banners would fit nicer there … with the title printed on it in a nice script"): each film's backdrop (`newMovieBanner`: its custom backdrop, else TMDB's, w780) with its title in the logo's Lobster over a bottom shade; one film fills up to 400 points, several scroll side by side; no backdrop gets a plain dark banner. It applies only to
   `.awards-form:not(.awards-form-page)` now. On the page the films grid is
   `auto-fill, minmax(104px, 1fr)` (three on a phone, six or seven wide), the category list is
   two across from 700 wide, the page column is 980 not 640, and the "watched since you last

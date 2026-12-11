@@ -28,16 +28,16 @@
             <h6 class="new-movies-title">
               Movies you&rsquo;ve watched since you last nominated
             </h6>
+            <!-- Banners with the title set on them (Matt, 2026-12-10: the row
+                 of small posters "just shows like a tiny little poster … the
+                 banners would fit nicer there, maybe … with the title printed
+                 on it in a nice script"). The film's backdrop, its name in the
+                 logo's Lobster; a film with no backdrop gets a plain dark
+                 banner with the same title. -->
             <div class="new-movies-row">
-              <!-- Bare posters, titles as tooltips only (feedback) -->
-              <div v-for="entry in newMoviesForCurrentYear" :key="entry.movie.id" class="new-movie-card" :title="entry.movie.title">
-                <img
-                  v-if="entry.movie.poster_path"
-                  :src="`https://image.tmdb.org/t/p/w185${entry.movie.poster_path}`"
-                  :alt="entry.movie.title"
-                  class="new-movie-poster"
-                >
-                <div v-else class="new-movie-poster new-movie-poster-blank">{{ entry.movie.title }}</div>
+              <div v-for="entry in newMoviesForCurrentYear" :key="entry.movie.id" class="new-movie-banner" :class="{ 'is-plain': !newMovieBanner(entry) }">
+                <img v-if="newMovieBanner(entry)" :src="newMovieBanner(entry)" alt="" class="new-movie-banner-image">
+                <span class="new-movie-banner-title">{{ entry.movie.title }}</span>
               </div>
             </div>
           </div>
@@ -1399,6 +1399,12 @@ export default {
       } finally {
         this.loadingOptions = false;
       }
+    },
+    // The banner behind a film in "watched since you last nominated": its own
+    // chosen backdrop if it has one, else TMDB's; null when there is neither.
+    newMovieBanner (entry) {
+      const path = entry && (entry.customBackdropPath || entry.movie?.backdrop_path);
+      return path ? `https://image.tmdb.org/t/p/w780${path}` : null;
     },
     getCurrentCategoryName () {
       const category = this.categories.find(cat => cat.key === this.selectedCategory);
@@ -3966,14 +3972,15 @@ export default {
   }
 }
 
-/* "Movies you've watched since you last nominated": a label and a row of
-   small posters, not a card the height of a category row and a half. */
+/* "Movies you've watched since you last nominated": a label, then each film
+   as a banner with its title set on it. One film fills the row; several sit
+   side by side and scroll. */
 .personal-awards .awards-header.awards-header-page .new-movies-card {
   background: none;
   border: 0;
   border-bottom: 1px solid #2e2e2e;
   border-radius: 0;
-  padding: 0 4px 0.6rem;
+  padding: 0 4px 0.75rem;
 
   .new-movies-title {
     color: #c4c4c4;
@@ -3985,18 +3992,57 @@ export default {
   }
 
   .new-movies-row {
-    gap: 0.4rem;
+    gap: 0.5rem;
+    padding-bottom: 0;
+  }
+}
+
+.personal-awards .new-movie-banner {
+  aspect-ratio: 16 / 7;
+  background: #17181b;
+  border-radius: 6px;
+  flex: 1 0 min(100%, 280px);
+  max-width: 400px;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+
+  .new-movie-banner-image {
+    display: block;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 25%;
+    width: 100%;
   }
 
-  .new-movie-card {
-    flex-basis: 60px;
-    width: 60px;
+  /* White on the picture, over a shade that darkens toward the title's corner. */
+  &::after {
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.35) 45%, rgba(0, 0, 0, 0) 75%);
+    content: '';
+    inset: 0;
+    position: absolute;
   }
 
-  .new-movie-poster {
-    border-radius: 4px;
-    height: 90px;
-    width: 60px;
+  &.is-plain::after {
+    display: none;
   }
+
+  .new-movie-banner-title {
+    bottom: 0.5rem;
+    color: #fff;
+    font-family: "Lobster", cursive;
+    font-size: 1.45rem;
+    left: 0.75rem;
+    line-height: 1.1;
+    position: absolute;
+    right: 0.75rem;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    z-index: 1;
+  }
+}
+
+/* Several at once: each about two thirds of a phone's width, so the next peeks in. */
+.personal-awards .new-movies-row:has(.new-movie-banner + .new-movie-banner) .new-movie-banner {
+  flex: 0 0 min(72%, 300px);
 }
 </style>

@@ -2092,7 +2092,7 @@ export default {
       // search, and how wide the wall is (measureDuoScreen). A short list
       // grows its posters to fill that (duoMosaic.js).
       duoScreen: { width: 0, height: 0 },
-      // The open Duo's notice pane (duoMosaic.js PANES): where the main wall
+      // The Duo's notice pane, open or folded (duoMosaic.js PANES): where the main wall
       // starts inside Home, which notice the size is for, and how far up the
       // sizes it has had to step (measureDuoPane).
       duoPane: null,
@@ -4200,12 +4200,14 @@ export default {
     // (open Duo, the main wall showing, the notice a card and not an opened
     // chore's form); null everywhere else, and the notice is as it was.
     duoNoticePane () {
-      return this.duoPane ? PANES[Math.min(this.duoPaneStep, PANES.length - 1)] : null;
+      if (!this.duoPane) return null;
+      const sizes = PANES[this.duoPane.mode] || PANES.open;
+      return sizes[Math.min(this.duoPaneStep, sizes.length - 1)];
     },
     duoPaneStyle () {
       const pane = this.duoNoticePane;
       if (!pane) return null;
-      const box = paneBox(pane, this.duoPane.width, 'open');
+      const box = paneBox(pane, this.duoPane.width, this.duoPane.mode);
       return { top: `${this.duoPane.top}px`, right: `${this.duoPane.right}px`, width: `${box.width}px`, height: `${box.height}px` };
     },
     duoWall () {
@@ -5502,8 +5504,9 @@ export default {
       const off = () => { if (this.duoPane) this.duoPane = null; };
       // Home has several roots (the modals beside .home), so $el is not the page: the ref is.
       const root = this.$refs.homeRoot;
-      if (!duo.is || !duo.open || !root?.querySelector) return off();
-      const id = this.noticePlaceholder ? 'placeholder' : (this.currentNotice || '');
+      if (!duo.is || !root?.querySelector) return off();
+      const mode = duo.open ? 'open' : 'folded';
+      const id = `${mode}:${this.noticePlaceholder ? 'placeholder' : (this.currentNotice || '')}`;
       if (id !== this.duoPaneFor) { this.duoPaneFor = id; this.duoPaneStep = 0; }
       const wall = root.querySelector('ul.main-wall.duo-mosaic');
       const shown = [...root.querySelectorAll('.home-notices > .notice-slot, .home-notices > .notice-placeholder')].find((el) => el.getClientRects().length);
@@ -5511,13 +5514,13 @@ export default {
       if (!wall || !card || this.showSettingsPanel) return off();
       const home = root.getBoundingClientRect();
       const box = wall.getBoundingClientRect();
-      const at = { top: Math.round(box.top - home.top), right: Math.round(home.right - box.right), width: Math.round(box.width) };
+      const at = { mode, top: Math.round(box.top - home.top), right: Math.round(home.right - box.right), width: Math.round(box.width) };
       const was = this.duoPane;
-      if (!was || was.top !== at.top || was.right !== at.right || was.width !== at.width) { this.duoPane = at; return; }
+      if (!was || was.mode !== at.mode || was.top !== at.top || was.right !== at.right || was.width !== at.width) { this.duoPane = at; return; }
       // Already a pane: if its words or buttons run past the box, the next size up.
       const section = root.querySelector('.home-notices');
       const runsPast = card.getBoundingClientRect().bottom > section.getBoundingClientRect().bottom + 1 || card.scrollWidth > card.clientWidth + 2;
-      if (runsPast && this.duoPaneStep < PANES.length - 1) this.duoPaneStep += 1;
+      if (runsPast && this.duoPaneStep < (PANES[mode] || PANES.open).length - 1) this.duoPaneStep += 1;
     },
     duoTileStyle (wall, index) {
       const tile = wall && wall[index];

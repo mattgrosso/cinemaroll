@@ -163,10 +163,10 @@ describe('the Duo poster wall: a better score, a bigger poster', () => {
 
 describe('Home\'s notice is a pane in the wall, the posters flowing round it (2026-12-10)', () => {
   it('every pane size: no poster in the pane\'s cells, no overlaps, and no holes below it', () => {
-    const { cols } = WALLS.open;
-    for (const pane of PANES) {
+    for (const mode of ['open', 'folded']) for (const pane of PANES[mode]) {
+      const { cols } = WALLS[mode];
       for (const count of [1, 2, 5, 12, 40, 150]) {
-        const wall = mosaicLayout(scores(count), 'open', false, 0, pane);
+        const wall = mosaicLayout(scores(count), mode, false, 0, pane);
         const grid = cellsOf(wall, cols);
         for (let r = 0; r < pane.rows; r++) for (let c = cols - pane.cols; c < cols; c++) expect(grid[r]?.[c] ?? null, `${pane.cols}x${pane.rows}, ${count} films`).toBe(null);
         // Under the wall's last full row nothing is left empty but the pane.
@@ -187,17 +187,21 @@ describe('Home\'s notice is a pane in the wall, the posters flowing round it (20
     expect(Math.round(box.width)).toBe(251);
     expect(Math.round(box.height)).toBe(185);
     expect(Math.round(paneBox({ cols: 3, rows: 2 }, 760).height)).toBe(374);
-    for (let i = 1; i < PANES.length; i++) {
-      expect(PANES[i].cols * PANES[i].rows).toBeGreaterThan(PANES[i - 1].cols * PANES[i - 1].rows);
-      expect(PANES[i].cols).toBeLessThanOrEqual(WALLS.open.cols);
+    // Folded: four cells across a 350-point wall, 84.5 wide and 126.75 tall.
+    const folded = paneBox(PANES.folded[0], 350, 'folded');
+    expect(Math.round(folded.width)).toBe(173);
+    expect(Math.round(folded.height)).toBe(258);
+    for (const mode of ['open', 'folded']) for (let i = 0; i < PANES[mode].length; i++) {
+      if (i) expect(PANES[mode][i].cols * PANES[mode][i].rows).toBeGreaterThan(PANES[mode][i - 1].cols * PANES[mode][i - 1].rows);
+      expect(PANES[mode][i].cols).toBeLessThanOrEqual(WALLS[mode].cols);
     }
   });
-  it('Home stands the one notices section over the reserved cells, and only on the open Duo', () => {
+  it('Home stands the one notices section over the reserved cells, and only on the Duo', () => {
     const home = readFileSync(resolve(process.cwd(), 'src/components/Home.vue'), 'utf8');
     expect(home).toMatch(/<section class="home-notices" :class="\{ 'as-pane': duoPaneStyle \}" :style="duoPaneStyle">/);
-    expect(home).toMatch(/if \(!duo\.is \|\| !duo\.open/);
+    expect(home).toMatch(/if \(!duo\.is \|\| !root\?\.querySelector\) return off\(\)/);
     const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const rule of scss.match(/[^{}]*\.as-pane[^{}]*\{/g) || []) for (const sel of rule.replace('{', '').split(',')) expect(sel.trim(), sel).toMatch(/^html\.duo-open /);
+    for (const rule of scss.match(/[^{}]*\.as-pane[^{}]*\{/g) || []) for (const sel of rule.replace('{', '').split(',')) expect(sel.trim(), sel).toMatch(/^html\.duo(-open|-folded)? /);
   });
 });
 

@@ -28,13 +28,25 @@ export const WALLS = {
 // size boxes based on what the alert needs"). The pane takes whole cells at the
 // top right, and the posters are packed around it. Home starts a notice at
 // the smallest and steps up while its words and buttons don't fit.
-export const PANES = [
-  { cols: 2, rows: 1 },
-  { cols: 3, rows: 1 },
-  { cols: 3, rows: 2 },
-  { cols: 4, rows: 2 },
-  { cols: 6, rows: 2 }
-];
+// Folded too (the same evening: "on the closed duo, the notification banner is
+// still just at the top and it doesn't look good. Let's also do the incorporated
+// into the grid concept"): four narrow cells across, so the pane starts two wide
+// and two tall.
+export const PANES = {
+  open: [
+    { cols: 2, rows: 1 },
+    { cols: 3, rows: 1 },
+    { cols: 3, rows: 2 },
+    { cols: 4, rows: 2 },
+    { cols: 6, rows: 2 }
+  ],
+  folded: [
+    { cols: 2, rows: 2 },
+    { cols: 3, rows: 2 },
+    { cols: 4, rows: 2 },
+    { cols: 4, rows: 3 }
+  ]
+};
 
 // The pane's box in points, for a wall `width` wide.
 export function paneBox (pane, width, mode = 'open') {

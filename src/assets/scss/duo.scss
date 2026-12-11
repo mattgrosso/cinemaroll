@@ -586,7 +586,7 @@ html.duo .home .home-notices .letterboxd-import-prompt .prompt-body > * {
   grid-row: auto;
 }
 
-/* ---- Home, open: the notice is a pane IN the poster wall -----------------
+/* ---- Home: the notice is a pane IN the poster wall (open, and folded too) --
    Matt, 2026-12-10, on the strip above: "The alert banner looks bad … maybe
    it could be like a pane that fits into the grid in the top right … and the
    posters flow around it. Then we could also have different size boxes based
@@ -595,15 +595,17 @@ html.duo .home .home-notices .letterboxd-import-prompt .prompt-body > * {
    .home-notices over that hole (.as-pane, with its box as an inline style).
    A notice starts at the smallest pane and steps up while it doesn't fit.
    Only when the main wall is showing and the notice is a card: an opened
-   chore's form, a grouped search and an empty list keep the strip above. */
-html.duo-open .home:has(> .home-notices.as-pane) {
+   chore's form, a grouped search and an empty list keep the strip above.
+   Folded (asked for the same evening) the pane starts two cells wide and two
+   tall, so its words are a little smaller and its button fills the width. */
+html.duo .home:has(> .home-notices.as-pane) {
   position: relative;
 }
 
 /* The pane itself is the dark tile; the card inside it is only the words
    (a chore's card sits inside its own component's wrapper, so the card can't
    be relied on to fill the pane). The last size scrolls if it must. */
-html.duo-open .home .home-notices.as-pane {
+html.duo .home .home-notices.as-pane {
   background: #1c1d21;
   margin: 0;
   overflow: hidden auto;
@@ -611,8 +613,8 @@ html.duo-open .home .home-notices.as-pane {
   z-index: 1;
 }
 
-html.duo-open .home .home-notices.as-pane .prompt-card,
-html.duo-open .home .home-notices.as-pane .notice-placeholder {
+html.duo .home .home-notices.as-pane .prompt-card,
+html.duo .home .home-notices.as-pane .notice-placeholder {
   align-items: stretch;
   background: none;
   border: 0;
@@ -625,22 +627,22 @@ html.duo-open .home .home-notices.as-pane .notice-placeholder {
   width: 100%;
 }
 
-html.duo-open .home .home-notices.as-pane .notice-placeholder {
+html.duo .home .home-notices.as-pane .notice-placeholder {
   justify-content: center;
 }
 
-html.duo-open .home .home-notices.as-pane .notice-placeholder {
+html.duo .home .home-notices.as-pane .notice-placeholder {
   animation: none;
   height: 100%;
 }
 
-html.duo-open .home .home-notices.as-pane:has(.prompt-card:active) {
+html.duo .home .home-notices.as-pane:has(.prompt-card:active) {
   background: #26272c;
 }
 
 /* The badge sits at the top left with the label beside it; the words run
    the pane's full width under them; the action rests on the bottom edge. */
-html.duo-open .home .home-notices.as-pane .prompt-badge {
+html.duo .home .home-notices.as-pane .prompt-badge {
   font-size: 0.85rem;
   height: 28px;
   left: 0.8rem;
@@ -649,7 +651,7 @@ html.duo-open .home .home-notices.as-pane .prompt-badge {
   width: 28px;
 }
 
-html.duo-open .home .home-notices.as-pane .prompt-body {
+html.duo .home .home-notices.as-pane .prompt-body {
   align-items: stretch;
   column-gap: 0;
   display: flex;
@@ -659,28 +661,28 @@ html.duo-open .home .home-notices.as-pane .prompt-body {
   min-height: 0;
 }
 
-html.duo-open .home .home-notices.as-pane .prompt-body > .prompt-label {
+html.duo .home .home-notices.as-pane .prompt-body > .prompt-label {
   align-items: center;
   display: flex;
   min-height: 28px;
   padding: 0 2.2rem 0 2.35rem;
 }
 
-html.duo-open .home .home-notices.as-pane .prompt-body > .prompt-text {
+html.duo .home .home-notices.as-pane .prompt-body > .prompt-text {
   font-size: 0.92rem;
   line-height: 1.3;
 }
 
-html.duo-open .home .home-notices.as-pane .prompt-body > .prompt-action,
-html.duo-open .home .home-notices.as-pane .prompt-body > .imported-ratings-actions,
-html.duo-open .home .home-notices.as-pane .prompt-body > .friend-request-row {
+html.duo .home .home-notices.as-pane .prompt-body > .prompt-action,
+html.duo .home .home-notices.as-pane .prompt-body > .imported-ratings-actions,
+html.duo .home .home-notices.as-pane .prompt-body > .friend-request-row {
   align-self: flex-start;
   flex: none;
   margin-top: 0.25rem;
 }
 
 /* The X: small and dim in the pane's top right corner, a 40-point tap. */
-html.duo-open .home .home-notices.as-pane .notice-dismiss {
+html.duo .home .home-notices.as-pane .notice-dismiss {
   align-items: flex-start;
   justify-content: flex-end;
   left: auto;
@@ -1433,4 +1435,30 @@ html.duo-native.duo-open .app-main > .home {
 
 html.duo-native.duo-open .home .results:not(.results-bar) {
   margin-left: calc(-1rem + 8px);
+}
+
+/* Folded, the pane is about 170 points wide: tighter type, the button across. */
+html.duo-folded .home .home-notices.as-pane .prompt-card {
+  padding: 0.6rem 0.6rem 0.65rem;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-badge {
+  left: 0.6rem;
+  top: 0.6rem;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-label {
+  padding-left: 2.2rem;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-text {
+  font-size: 0.86rem;
+  line-height: 1.28;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-action,
+html.duo-folded .home .home-notices.as-pane .prompt-body > .imported-ratings-actions,
+html.duo-folded .home .home-notices.as-pane .prompt-body > .friend-request-row {
+  align-self: stretch;
+  justify-content: center;
 }
