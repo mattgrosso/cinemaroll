@@ -2042,6 +2042,7 @@ import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix 
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
 import { duo } from '../utils/duo.js';
 import { mosaicLayout, screenRows, PANES, paneFormStart, paneBox } from '../assets/javascript/duoMosaic.js';
+import { MIRROR_FEED_SHAPE } from '../assets/javascript/mirrorFeed.js';
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
 const duoWallCache = new WeakMap();
@@ -2498,7 +2499,8 @@ export default {
       handler (ready) {
         if (!ready) return;
         const last = Number(localStorage.getItem('cinemaRoll.mirrorFeed.lastPublish') || 0);
-        if (Date.now() - last < 6 * 60 * 60 * 1000) return;
+        const sameShape = Number(localStorage.getItem('cinemaRoll.mirrorFeed.shape') || 1) === MIRROR_FEED_SHAPE;
+        if (sameShape && Date.now() - last < 6 * 60 * 60 * 1000) return;
         if (!this.$store.state.settings?.mirrorFeedKey) return;
         this.$store.dispatch('publishMirrorFeed');
       }

@@ -87,7 +87,10 @@ describe('the board summary for the Vestaboard', () => {
     ]
     const feed = buildMirrorFeed(library, (e) => ({ calculatedTotal: e.ratings[0]?.calculatedTotal }), { now: NOW })
     expect(feed.board.count).toBe(4)
-    expect(feed.board.films).toEqual([['Watched Today', 6], ['Watched Yesterday', 9.5], ['Watched Last Month', 8]])
+    const day = (ago) => Math.floor((NOW - ago * 86400000) / 86400000)
+    expect(feed.board.films.map((f) => f.slice(0, 2))).toEqual([['Watched Today', 6], ['Watched Yesterday', 9.5], ['Watched Last Month', 8]])
+    // The day each was last rated, so the board can keep to the last 12 months.
+    expect(feed.board.films.map((f) => f[2])).toEqual([day(0), day(1), day(40)])
     expect(feed.board.ratedThisYear).toBe(3)
     expect(feed.board.streakDays).toBe(2)
   })

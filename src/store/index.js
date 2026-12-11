@@ -43,7 +43,7 @@ import {
 } from "../assets/javascript/movieHatAuth.js";
 import { isSignInDismissal, signInFailureSummary } from "../assets/javascript/movieHatSignIn.js";
 import { buildSocialProfile, socialSettingsWithDefaults, countNewFriendUpdates, clubFetchesNeeded, feedBodyNeeded, EXTERNAL_FEED_MAX_AGE_MS } from "../assets/javascript/social.js";
-import { buildMirrorFeed } from "../assets/javascript/mirrorFeed.js";
+import { buildMirrorFeed, MIRROR_FEED_SHAPE } from "../assets/javascript/mirrorFeed.js";
 import { buildPushDigest } from "../assets/javascript/pushDigest.js";
 import { appBadgeCount, badgeExtrasShown, withoutPendingAwards } from "../assets/javascript/appBadge.js";
 import { pendingFriendRequests, readFriendRequestSnoozes } from "../assets/javascript/friendRequests.js";
@@ -2995,6 +2995,7 @@ export default createStore({
       const feed = buildMirrorFeed(entries, getRating);
       await set(ref(db, `mirrorFeed/${me}/${secret}`), feed);
       localStorage.setItem('cinemaRoll.mirrorFeed.lastPublish', String(Date.now()));
+      localStorage.setItem('cinemaRoll.mirrorFeed.shape', String(MIRROR_FEED_SHAPE));
     },
     // Bug report, 2026-10-05: Matt rated The Fall and the Magic Mirror kept
     // showing it as Now Showing. The mirror hides a Movie Hat pick once its id

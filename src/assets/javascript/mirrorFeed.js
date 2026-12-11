@@ -13,6 +13,11 @@
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
+// Raise when the feed gains something a reader is waiting for: Home publishes
+// again at once when the phone's last publish was an older shape, instead of
+// waiting out its six hours. 2 = board films carry the day they were last rated.
+export const MIRROR_FEED_SHAPE = 2;
+
 function mostRecentRatingDate (entry) {
   const times = (entry?.ratings || [])
     .map((rating) => new Date(rating?.date ?? NaN).getTime())
@@ -61,12 +66,18 @@ export function buildMirrorFeed (entries, getRatingFn, { now = Date.now(), recen
     .map((row) => compact(row.entry, row.rating, row.watchedAt));
 
   // The Vestaboard's numbers (audit 2026-10-29: its server read the whole 12 MB
-  // log 37 times a day to show one of these). Every rated film as [title, score],
-  // the counts, and the rating streak, a few tens of KB in all; the server
+  // log 37 times a day to show one of these). Every rated film as [title, score,
+  // day last rated] (the day is days since 1970, left off when no rating has a
+  // date; Matt, 2026-12-11: the board draws only from films "rated in the last
+  // 12 months", which it can't tell without it), the counts, and the rating streak, a few tens of KB in all; the server
   // reads this node instead and never opens the log.
   const films = rated
     .filter((row) => Number.isFinite(row.rating) && row.entry.movie.title)
-    .map((row) => [row.entry.movie.title, Math.round(row.rating * 100) / 100]);
+    .map((row) => {
+      const film = [row.entry.movie.title, Math.round(row.rating * 100) / 100];
+      if (row.watchedAt != null) film.push(Math.floor(row.watchedAt / DAY_MS));
+      return film;
+    });
   const year = new Date(now).getFullYear();
   const ratedThisYear = withDates.filter((row) => new Date(row.watchedAt).getFullYear() === year).length;
   const days = new Set();
