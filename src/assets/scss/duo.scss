@@ -691,6 +691,32 @@ html.duo .home .home-notices.as-pane .notice-dismiss {
   top: 0;
 }
 
+/* Folded, the pane is about 170 points wide: tighter type, the button across. */
+html.duo-folded .home .home-notices.as-pane .prompt-card {
+  padding: 0.6rem 0.6rem 0.65rem;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-badge {
+  left: 0.6rem;
+  top: 0.6rem;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-label {
+  padding-left: 2.2rem;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-text {
+  font-size: 0.86rem;
+  line-height: 1.28;
+}
+
+html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-action,
+html.duo-folded .home .home-notices.as-pane .prompt-body > .imported-ratings-actions,
+html.duo-folded .home .home-notices.as-pane .prompt-body > .friend-request-row {
+  align-self: stretch;
+  justify-content: center;
+}
+
 /* ---- Film Club and Watchlist: bigger on the Duo --------------------------
    Matt, 2026-12-10: in the Film Club's activity "we have a lot more vertical
    space now to show those posters larger … expand to fill this gap to the
@@ -1435,30 +1461,4 @@ html.duo-native.duo-open .app-main > .home {
 
 html.duo-native.duo-open .home .results:not(.results-bar) {
   margin-left: calc(-1rem + 8px);
-}
-
-/* Folded, the pane is about 170 points wide: tighter type, the button across. */
-html.duo-folded .home .home-notices.as-pane .prompt-card {
-  padding: 0.6rem 0.6rem 0.65rem;
-}
-
-html.duo-folded .home .home-notices.as-pane .prompt-badge {
-  left: 0.6rem;
-  top: 0.6rem;
-}
-
-html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-label {
-  padding-left: 2.2rem;
-}
-
-html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-text {
-  font-size: 0.86rem;
-  line-height: 1.28;
-}
-
-html.duo-folded .home .home-notices.as-pane .prompt-body > .prompt-action,
-html.duo-folded .home .home-notices.as-pane .prompt-body > .imported-ratings-actions,
-html.duo-folded .home .home-notices.as-pane .prompt-body > .friend-request-row {
-  align-self: stretch;
-  justify-content: center;
 }
