@@ -560,7 +560,7 @@ describe('the version in the shell\'s column', () => {
     expect(spineVue).toContain('version () { return versionLabel(); }');
   });
   it('has room: the head is taller than the name and the buttons', () => {
-    expect(Number(duoScss.match(/--spine-head: (\d+)px/)[1])).toBeGreaterThanOrEqual(50 + 40 + 16);
+    expect(Number(duoScss.match(/--spine-head: (\d+)px/)[1])).toBeGreaterThanOrEqual(50 + 40 + 12);
     expect(duoScss).toMatch(/html\.duo-native \.native-spine-version \{/);
   });
 });

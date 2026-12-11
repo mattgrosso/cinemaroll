@@ -1228,8 +1228,8 @@ html.duo-native .home .results-bar ul.dropdown-menu {
    screen's tabs or actions from red down (utils/spine.js) and violet is the
    way back. --spine-head is the head's height. */
 html.duo-native {
-  /* The name (50), search and the bug button (40), the version (16), a little air. */
-  --spine-head: 110px;
+  /* The name (50), search and the bug button (40), the version (12), a little air. */
+  --spine-head: 108px;
 }
 
 html.duo-native .native-spine-head {
@@ -1294,13 +1294,15 @@ html.duo-native .native-spine-search {
 html.duo-native .native-spine-version {
   bottom: 2px;
   color: #ced4da;
-  font-size: 10px;
+  font-size: 8px;
+  box-sizing: border-box;
   left: 0;
   letter-spacing: 0.02em;
-  line-height: 14px;
+  line-height: 12px;
+  padding-right: 5px;
   pointer-events: none;
   position: absolute;
-  text-align: center;
+  text-align: right;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
   width: 100%;
 }
