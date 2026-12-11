@@ -142,3 +142,21 @@ export function clearNativeNotifications (match = null) {
   };
   return post('cinemarollDelivered', {});
 }
+
+/**
+ * The shell found its screen blank and loaded the site again (AppDelegate
+ * `heal`, 2026-12-11), leaving what it saw in `?healed=`. Returns that note
+ * and takes it out of the address; null on every ordinary load.
+ */
+export function takeHealNote (loc = window.location, history = window.history) {
+  let note = null;
+  try {
+    const params = new URLSearchParams(loc.search || '');
+    note = params.get('healed');
+    if (note === null) return null;
+    params.delete('healed');
+    const rest = params.toString();
+    history.replaceState(history.state, '', `${loc.pathname}${rest ? `?${rest}` : ''}${loc.hash || ''}`);
+  } catch { /* the note still gets reported */ }
+  return note;
+}

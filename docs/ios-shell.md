@@ -93,6 +93,23 @@ page in the sheet; closing it and trying again worked. The redirect's saved stat
 on the first pass (a known Safari storage quirk on the first visit). Left as it is: sign-in is
 about once a year. If it recurs, make the page wait for a tap and use the popup first.
 
+## A blank screen heals itself (2026-12-11)
+
+Matt: "several times I've opened [it] and [been] greeted with just this blank screen … when I
+force quit it and come back it works." The screenshot was the bare web view (its background
+colour), still scrollable. **Cause not found**: killing the web view's content and graphics
+processes in the simulator, and a deploy while in the background, all recovered on their own.
+So the shell checks what it looks like instead: 4 and 7 seconds after coming forward it takes a
+small picture of the web view, and if that is one flat colour both times with nothing loading,
+it loads the site again (once per coming-forward, twice in ten minutes at most) with what the
+page said about itself in `?healed=`. The page reports that note (`takeHealNote`, a
+console.error, so it reaches Sentry): **search Sentry for "found a blank screen" to learn the
+cause.** `simctl launch … --test-blank` empties the page after 12 seconds to watch it work.
+
+The same day: the status height is now sent every second and the page ignores it unless it
+changed. It used to be sent only on change, so a page that reloaded itself for a new version
+forgot it and fell back to the fixed heights (the unexplained "124 when folded").
+
 ## Not there yet
 
 - **Offline.** `WKAppBoundDomains` + `limitsNavigationsToAppBoundDomains` are set so the

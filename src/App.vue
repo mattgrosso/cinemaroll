@@ -48,7 +48,7 @@ import RouteProgress from "./components/RouteProgress.vue";
 import SavedFlash from "./components/SavedFlash.vue";
 import { pickFallbackBanner } from "./assets/javascript/bannerFallback.js";
 import { flushStashedBugReports } from "./utils/bugReports.js";
-import { isNativeShell } from "./utils/nativeShell.js";
+import { isNativeShell, takeHealNote } from "./utils/nativeShell.js";
 import { reloadForUpdate, watchForStalledReload, isSafeMomentForReload, shouldAutoAttempt, markUpdateLanded, recordWorkerState, checkWorkerOnce, isFreshMoment, runUpdateCheck, QUIET_MS } from "./utils/appUpdate.js";
 import { fetchWithTimeout } from "./utils/networkHealth.js";
 import { refreshSubscriptionIfGranted, closeDeliveredNotifications } from "./utils/push.js";
@@ -402,6 +402,9 @@ export default {
     // The iOS shell says so itself when it comes to the front (its web view's
     // visibility events are no more reliable; utils/nativeShell.js). Nothing
     // else ever fires this event.
+    // The shell reloaded a blank screen: say what it saw (reaches Sentry).
+    const healed = isNativeShell() ? takeHealNote() : null;
+    if (healed) console.error(`The iOS shell found a blank screen and loaded again: ${healed}`);
     window.addEventListener('cinemaroll-foreground', () => {
       this.lastBecameVisibleAt = Date.now();
       this.checkForServiceWorkerUpdate();

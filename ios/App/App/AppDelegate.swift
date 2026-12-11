@@ -41,6 +41,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         if let at = args.firstIndex(of: "--open"), at + 1 < args.count, args[at + 1].hasPrefix("/") {
             launchRoute = args[at + 1]
         }
+        #if DEBUG
+        // `simctl launch … --test-blank`: empty the page after 12 seconds, to watch it heal.
+        if args.contains("--test-blank") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+                self.webView?.evaluateJavaScript("document.body.innerHTML = ''", completionHandler: nil)
+                self.watchForBlank()
+            }
+        }
+        #endif
         UNUserNotificationCenter.current().delegate = self
         return true
     }
@@ -77,6 +86,89 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         // The web view's own visibility events don't reliably fire when the
         // app comes forward; the page listens for this to check for a new build.
         webView?.evaluateJavaScript("window.dispatchEvent(new Event('cinemaroll-foreground'))", completionHandler: nil)
+        watchForBlank()
+    }
+
+    // ----- a blank screen heals itself
+    // Matt, 2026-12-11: "several times I've opened [it] and [been] greeted with
+    // just this blank screen... when I force quit it and come back it works."
+    // The screenshot was the bare web view (its background colour, nothing
+    // drawn), still scrollable. Killing the web view's processes in the
+    // simulator did not reproduce it (Capacitor reloads), so the cause is not
+    // known. What IS known is what it looks like, so that is what is checked:
+    // a few seconds after the app comes forward, take a small picture of the
+    // web view; if it is one flat colour twice running and nothing is loading,
+    // load the site again, carrying what the page said about itself so the
+    // next page can report it (?healed=, read by utils/nativeShell.js).
+    // At most once per coming-forward and twice in ten minutes, so a slow
+    // connection can never turn this into a loop.
+    var blankStreak = 0
+    var blankRound = 0
+    var heals: [Date] = []
+
+    func watchForBlank() {
+        blankRound += 1
+        blankStreak = 0
+        let round = blankRound
+        for delay in [4.0, 7.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.lookForBlank(round: round) }
+        }
+    }
+
+    func lookForBlank(round: Int) {
+        guard round == blankRound, UIApplication.shared.applicationState == .active, let web = webView else { return }
+        if web.isLoading { blankStreak = 0; return }
+        let config = WKSnapshotConfiguration()
+        config.snapshotWidth = 64
+        web.takeSnapshot(with: config) { image, error in
+            guard round == self.blankRound else { return }
+            if let image = image, !AppDelegate.isFlat(image) { self.blankStreak = 0; return }
+            self.blankStreak += 1
+            if self.blankStreak >= 2 { self.heal(snapshotError: error) }
+        }
+    }
+
+    /// True when the picture is one colour all over (nothing drawn).
+    static func isFlat(_ image: UIImage) -> Bool {
+        let side = 24
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let cg = image.cgImage,
+              let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            for c in 0..<3 where abs(Int(pixels[i + c]) - Int(pixels[c])) > 8 { return false }
+        }
+        return true
+    }
+
+    func heal(snapshotError: Error?) {
+        blankRound += 1 // no more looks this time forward
+        let now = Date()
+        heals = heals.filter { now.timeIntervalSince($0) < 600 }
+        guard heals.count < 2, let web = webView else { return }
+        heals.append(now)
+        // What the page can say about itself, if it can say anything.
+        let ask = "(function(){try{var a=document.getElementById('app');var e=document.elementFromPoint(120,300);return JSON.stringify({rs:document.readyState,kids:a?a.childElementCount:-1,text:(document.body.innerText||'').length,h:document.documentElement.scrollHeight,at:location.hash.slice(0,40),top:e?(e.tagName+'.'+String(e.className).slice(0,60)):'none',cls:document.documentElement.className.slice(0,80),vis:document.visibilityState})}catch(x){return 'threw '+x}})()"
+        var done = false
+        let go: (String) -> Void = { said in
+            guard !done else { return }
+            done = true
+            let note = "url=\(web.url?.absoluteString.prefix(60) ?? "nil") snap=\(snapshotError == nil ? "flat" : "failed") page=\(said)"
+            NSLog("Cinema Roll blank screen, loading again: \(note)")
+            // Wherever this build loads from (the simulator can point at a local copy).
+            let home = (self.keyWindow?.rootViewController as? CAPBridgeViewController)?.bridge?.config.serverURL ?? URL(string: AppDelegate.site)!
+            var parts = URLComponents(url: home.appendingPathComponent(""), resolvingAgainstBaseURL: false)!
+            parts.path = "/"
+            parts.queryItems = [URLQueryItem(name: "healed", value: String(note.prefix(600)))]
+            self.lastStatus = ""
+            web.load(URLRequest(url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData))
+        }
+        web.evaluateJavaScript(ask) { result, error in
+            go((result as? String) ?? "no answer: \(error?.localizedDescription ?? "nil")")
+        }
+        // A dead page never answers.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { go("silent") }
     }
 
     // ----- how far down the phone's own status items reach
@@ -112,10 +204,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             // Only what sits in the strip down the right edge, from the top.
             if f.midX > width - 120, f.minY < 300 { bottom = max(bottom, f.maxY) }
         }
-        let js = "window.__cinemarollStatus = { bottom: \(Int(bottom.rounded())), regions: [\(parts.joined(separator: ","))] }; window.dispatchEvent(new Event('cinemaroll-status'));"
-        guard js != lastStatus else { return }
-        lastStatus = js
-        NSLog("Cinema Roll status regions: \(parts.joined(separator: " ")) bottom \(Int(bottom))")
+        // Sent every second, and the page only acts when it differs from what
+        // it holds: a page that reloaded itself (a new version) has forgotten
+        // what it was told, and used to fall back to its fixed heights.
+        let b = Int(bottom.rounded())
+        let js = "(function(){var s=window.__cinemarollStatus;if(s&&s.bottom===\(b)&&s.n===\(parts.count))return;window.__cinemarollStatus={bottom:\(b),n:\(parts.count),regions:[\(parts.joined(separator: ","))]};window.dispatchEvent(new Event('cinemaroll-status'));})()"
+        if js != lastStatus {
+            lastStatus = js
+            NSLog("Cinema Roll status regions: \(parts.joined(separator: " ")) bottom \(Int(bottom))")
+        }
         web.evaluateJavaScript(js, completionHandler: nil)
     }
 

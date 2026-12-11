@@ -182,3 +182,29 @@ describe('the shell refreshes itself after a deploy', () => {
     expect(app).toContain("...(isNativeShell() ? { wait: async () => 'stuck' } : {})");
   });
 });
+
+// Matt, 2026-12-11: "several times I've opened [it] and [been] greeted with
+// just this blank screen … when I force quit it and come back it works."
+describe('the shell heals a blank screen and says what it saw', () => {
+  const delegate = readFileSync('ios/App/App/AppDelegate.swift', 'utf8');
+
+  it('looks after coming forward, never more than twice in ten minutes', () => {
+    expect(delegate).toContain('watchForBlank()');
+    expect(delegate).toContain('guard heals.count < 2');
+    expect(delegate).toContain('if web.isLoading { blankStreak = 0; return }');
+  });
+
+  it('the page reports the note and takes it out of the address', async () => {
+    const { takeHealNote } = await import('../utils/nativeShell.js');
+    const replaced = [];
+    const history = { state: null, replaceState: (state, title, url) => replaced.push(url) };
+    expect(takeHealNote({ search: '?healed=snap%3Dflat&open=1', pathname: '/', hash: '#/' }, history)).toBe('snap=flat');
+    expect(replaced).toEqual(['/?open=1#/']);
+    expect(takeHealNote({ search: '', pathname: '/', hash: '#/' }, history)).toBe(null);
+    expect(replaced.length).toBe(1);
+  });
+
+  it('a page that reloaded itself is told the status height again', () => {
+    expect(delegate).not.toContain('guard js != lastStatus else { return }');
+  });
+});
