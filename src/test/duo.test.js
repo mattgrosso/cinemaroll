@@ -508,3 +508,44 @@ describe('Duo folded Home keeps its right margin', () => {
     expect(scss).not.toMatch(/html\.duo(-folded)? \.home \{[^}]*padding-right: 0/);
   });
 });
+
+// Matt, 2026-12-11: "This is what a stickiness modal looks like when it opens
+// on the closed iPhone Duo … go through each one of them and look at it so
+// that you can verify that they don't look busted on both the expanded and
+// the closed Duo." Every notice was looked at in both shapes; these hold what
+// that found.
+describe('every notice in its pane (the 2026-12-11 sweep)', () => {
+  const scss = readFileSync(resolve(__dirname, '../assets/scss/duo.scss'), 'utf8');
+  const home = readFileSync(resolve(__dirname, '../components/Home.vue'), 'utf8');
+
+  it('the stickiness form opens at the size it ends at, the tiebreak at its own', async () => {
+    const { paneFormStart } = await import('../assets/javascript/duoMosaic.js');
+    expect(paneFormStart('folded', 'stickiness')).toBe(PANES.folded.length - 1);
+    expect(paneFormStart('open', 'stickiness')).toBe(4);
+    expect(paneFormStart('folded', 'tieBreak')).toBe(2);
+    expect(paneFormStart('open', 'tieBreak')).toBe(2);
+    expect(paneFormStart('folded')).toBe(2);
+  });
+
+  it('a hidden chore never colours another notice\'s tile', () => {
+    // :has() sees a card inside a slot hidden with display: none.
+    expect(scss).not.toMatch(/\.as-pane:has\(\.prompt-badge-/);
+    for (const kind of ['awards', 'showtimes', 'tiebreak', 'stickiness', 'friends']) {
+      expect(scss).toContain(`.as-pane:has(.notice-slot:not([style*="display: none"]) .prompt-badge-${kind})`);
+    }
+  });
+
+  it('a pane whose content is cut is fitted again without waiting for an event', () => {
+    expect(home).toContain('watchDuoPaneFit (section, sizes)');
+    expect(home).toContain('clearInterval(this.duoPaneFitWatch);\n    this.spineFiltersObserver');
+  });
+
+  it('on the Duo a fixed bug\'s card stays behind its panel, so the pane is never empty', () => {
+    const notice = readFileSync(resolve(__dirname, '../components/BugResolutionNotice.vue'), 'utf8');
+    expect(notice).toContain('<div v-if="notices.length && (!open || onDuo)" class="prompt-card"');
+  });
+
+  it('a form\'s buttons are 40 points in the pane', () => {
+    expect(scss).toMatch(/\.as-pane \.stickiness-container \.btn,\s*\n[^{]*\.tweak-container \.btn \{\s*\n\s*min-height: 40px;/);
+  });
+});

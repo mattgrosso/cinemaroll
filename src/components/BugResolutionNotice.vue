@@ -4,7 +4,10 @@
        the full story; ANY dismissal of that panel marks the notices seen —
        the point is "your report mattered, here's what happened", not a
        task to acknowledge. -->
-  <div v-if="notices.length && !open" class="prompt-card" @click="open = true">
+  <!-- On the Duo the card stays while its panel is up: taking it away left
+       Home's notice slot empty behind the panel, and the pane it sits in
+       turned into an empty box (2026-12-11). Everywhere else, as before. -->
+  <div v-if="notices.length && (!open || onDuo)" class="prompt-card" @click="open = true">
     <span class="prompt-badge prompt-badge-app"><i class="bi bi-bug-fill"></i></span>
     <span class="prompt-body">
       <span class="prompt-label">Bug report</span>
@@ -55,6 +58,7 @@
 
 <script>
 import { fetchUnseenResolutions, markResolutionsSeen } from '../utils/bugResolutions';
+import { duo } from '../utils/duo.js';
 
 export default {
   name: 'BugResolutionNotice',
@@ -71,6 +75,9 @@ export default {
     };
   },
   computed: {
+    onDuo () {
+      return duo.is;
+    },
     ready () {
       // Wait for the library so the card never races the login screen or
       // appears over a half-loaded app.

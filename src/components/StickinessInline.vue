@@ -15,7 +15,7 @@
       <!-- Inline Content -->
       <div v-else key="form" class="stickiness-container p-3">
         <!-- Top section: Centered poster -->
-        <div class="text-center mb-3">
+        <div v-if="topStructure(firstStickinessResult).poster_path" class="stickiness-poster text-center mb-3">
           <img
             class="rounded"
             :src="`https://image.tmdb.org/t/p/w500${topStructure(firstStickinessResult).poster_path}`"

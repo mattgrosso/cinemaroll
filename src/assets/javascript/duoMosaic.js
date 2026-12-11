@@ -57,6 +57,20 @@ export const PANES = {
 // sizes for these alert boxes based on their smallest content").
 export const PANE_FORM_START = { open: 2, folded: 2 };
 
+// The stickiness form is the tall one (a poster, the words, the score, the
+// buttons): it has always ended at the tallest size, so it starts there.
+// Starting at the tiebreak's size meant it opened cut off, sat like that for
+// half a second, and grew again (Matt, 2026-12-11: "this is what a stickiness
+// modal looks like when it opens on the closed iPhone Duo").
+const TALL_FORMS = { stickiness: { open: 4, folded: 4 } };
+
+/** The size a chore's opened form starts at: an index into PANES[mode]. */
+export function paneFormStart (mode, notice) {
+  const sizes = PANES[mode] || PANES.open;
+  const start = TALL_FORMS[notice]?.[mode] ?? PANE_FORM_START[mode] ?? 0;
+  return Math.min(start, sizes.length - 1);
+}
+
 // The pane's box in points, for a wall `width` wide.
 export function paneBox (pane, width, mode = 'open') {
   const { cols } = WALLS[mode] || WALLS.open;

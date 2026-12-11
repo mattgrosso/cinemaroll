@@ -2041,7 +2041,7 @@ import { makePlaceholderId } from '../utils/placeholderId.js';
 import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix } from '../assets/javascript/watchNumbers.js';
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
 import { duo } from '../utils/duo.js';
-import { mosaicLayout, screenRows, PANES, PANE_FORM_START, paneBox } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout, screenRows, PANES, paneFormStart, paneBox } from '../assets/javascript/duoMosaic.js';
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
 const duoWallCache = new WeakMap();
@@ -2873,6 +2873,7 @@ export default {
     this.duoPaneResize?.disconnect();
     clearTimeout(this.duoPaneEmptyTimer);
     clearTimeout(this.duoPaneFitTimer);
+    clearInterval(this.duoPaneFitWatch);
     this.spineFiltersObserver?.disconnect();
     document.documentElement.style.removeProperty('--spine-filters');
     document.removeEventListener('visibilitychange', this.saveHomePaintIfHidden);
@@ -5597,7 +5598,7 @@ export default {
       const id = `${mode}:${placeholder ? 'placeholder' : (this.currentNotice || '')}:${kind}`;
       if (id !== this.duoPaneFor) {
         this.duoPaneFor = id;
-        this.setDuoPaneStep(kind === 'form' ? Math.min(PANE_FORM_START[mode] ?? 0, sizes.length - 1) : 0);
+        this.setDuoPaneStep(kind === 'form' ? paneFormStart(mode, this.currentNotice) : 0);
       }
       if (!wall || !shown || this.showSettingsPanel) return off();
       // A chore swaps its card for its form with the card gone first, so for
@@ -5633,7 +5634,23 @@ export default {
         this.duoPaneFitTimer = setTimeout(() => this.measureDuoPane(), wait + 40);
         return;
       }
-      this.setDuoPaneStep(this.fitDuoPane(section, shown, sizes, at.width, mode, kind === 'form' ? Math.min(PANE_FORM_START[mode] ?? 0, sizes.length - 1) : 0));
+      // A form may end smaller than it started, never smaller than the tiebreak's start.
+      this.setDuoPaneStep(this.fitDuoPane(section, shown, sizes, at.width, mode, kind === 'form' ? Math.min(paneFormStart(mode), sizes.length - 1) : 0));
+      this.watchDuoPaneFit(section, sizes);
+    },
+    // The last line of defence against a pane too small for what is in it.
+    // Everything above is driven by events (a redraw, a change inside the
+    // notice, its slot changing size), and a pane was still seen cut off on
+    // the phone by a path not found (2026-12-11). So while a pane that could
+    // be bigger is showing, look once a second: if its content is cut, fit it
+    // again. Costs two numbers read from the page; stops with the pane.
+    watchDuoPaneFit (section, sizes) {
+      clearInterval(this.duoPaneFitWatch);
+      this.duoPaneFitWatch = setInterval(() => {
+        if (!this.duoPane || !section.isConnected) { clearInterval(this.duoPaneFitWatch); return; }
+        if (performance.now() < (this.duoPaneBusyUntil || 0)) return;
+        if (this.duoPaneStep < sizes.length - 1 && section.scrollHeight > section.clientHeight + 2) this.measureDuoPane();
+      }, 1000);
     },
     // A new size for the pane; its box takes PANE_GROW_MS to get there (duo.scss).
     setDuoPaneStep (step) {

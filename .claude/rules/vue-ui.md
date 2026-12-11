@@ -606,3 +606,19 @@ column (`NativeSpine.vue`, drawn only for `duo.native`; styles at the end of `du
   cards folded feels too much: a two-across (four open) grid. `filmClubFeedSize.test.js`.
 A new screen with tabs or main actions should publish them; a new game needs a `GAME_BANDS`
 row (`nativeSpine.test.js` fails without one).
+
+## Home's notices on the Duo: look at all of them (2026-12-11)
+Matt: "There are only so many of these modals. Can you just actually go through each one of them and look at it."
+There are thirteen notices (friendRequest, reconcile, rateDraft, letterboxdImport, update, bugFix, showtimes,
+newsletter, setup, importedRatings, and the chores stickiness, tieBreak, awards); three open into something
+(stickiness form, tiebreak form, the fixed-bug panel). The tester account only ever has a tiebreak, so the others
+were never seen until a preview build forced each one on. What that found, and the rules it leaves:
+- **`:has()` sees hidden things.** A chore's card is drawn in its own slot even while another notice has the
+  pane, so tile colours are scoped to the slot that is showing (`.notice-slot:not([style*="display: none"])`).
+- **A form starts at the size it ends at** (`paneFormStart` in duoMosaic.js). Starting small and growing twice
+  showed the form cut off for half a second.
+- On the Duo, never take a notice's card out of its slot while something it opened is up (the pane goes empty).
+- Two-choice rows sit side by side on the open Duo, stacked folded; several friend requests are name, then two
+  equal buttons, every row the same.
+- After any change to a notice or the pane, look at every notice again in both shapes. The harness is in
+  docs/duo-notice-sweep.md.
