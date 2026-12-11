@@ -469,7 +469,13 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   the content in ONE go (it tries each width on the section with transitions off), the pane's
   box transitions, and `flipWall` (watcher on `duoPaneShape`, before the redraw) glides the
   on-screen posters from where they were to where they are. The column's search button with
-  a search on is the magnifier STRUCK THROUGH (`::after`), not an X in the lens ("looks bad"). Every `.as-pane` rule starts `html.duo`,
+  a search on is the magnifier STRUCK THROUGH (`::after`), not an X in the lens ("looks bad").
+  **The box grows too (same day: "the box just sort of grows in one snap").** Two causes: the
+  size check tried widths on the live box while it was mid-transition, which stops a transition
+  dead (`duoPaneBusyUntil`: no fitting for `PANE_GROW_MS` after a size change, then look again);
+  and a chore swapping card for form leaves the slot empty for a moment, which must not drop
+  pane mode (it waits 900 ms before believing an empty slot). `PANE_GROW_MS` (460) is the pane's
+  CSS transition and the posters' glide; change them together. Every `.as-pane` rule starts `html.duo`,
   `html.duo-open` or `html.duo-folded` (duo.test.js). Home has SEVERAL roots, so `this.$el` is not the
   page in the built app: measure from `this.$refs.homeRoot` (until this was found,
   `measureDuoScreen` never ran in production, so "a short list fills the screen" only

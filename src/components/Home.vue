@@ -2042,6 +2042,9 @@ import { mosaicLayout, screenRows, PANES, PANE_FORM_START, paneBox } from '../as
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
 const duoWallCache = new WeakMap();
+// How long the notice pane's box takes to reach a new size, and the posters to
+// glide round it. The same number is the pane's transition in duo.scss.
+const PANE_GROW_MS = 460;
 import {
   countDirectors as countDirectorsUtil,
   countCastCrew as countCastCrewUtil,
@@ -2865,6 +2868,8 @@ export default {
     setSearchClearer(null);
     this.duoPaneMutations?.disconnect();
     this.duoPaneResize?.disconnect();
+    clearTimeout(this.duoPaneEmptyTimer);
+    clearTimeout(this.duoPaneFitTimer);
     this.spineFiltersObserver?.disconnect();
     document.documentElement.style.removeProperty('--spine-filters');
     document.removeEventListener('visibilitychange', this.saveHomePaintIfHidden);
@@ -5567,7 +5572,7 @@ export default {
     // Whether Home's notice can sit in the wall as a pane, where, and whether
     // its words fit the pane it has (read from the page, like measureDuoScreen;
     // every assignment is skipped when nothing changed, so updated() may call it).
-    measureDuoPane () {
+    measureDuoPane (settled = false) {
       if (typeof window === 'undefined') return;
       const off = () => { if (this.duoPane) this.duoPane = null; };
       // Home has several roots (the modals beside .home), so $el is not the page: the ref is.
@@ -5586,9 +5591,22 @@ export default {
       const id = `${mode}:${placeholder ? 'placeholder' : (this.currentNotice || '')}:${kind}`;
       if (id !== this.duoPaneFor) {
         this.duoPaneFor = id;
-        this.duoPaneStep = kind === 'form' ? Math.min(PANE_FORM_START[mode] ?? 0, sizes.length - 1) : 0;
+        this.setDuoPaneStep(kind === 'form' ? Math.min(PANE_FORM_START[mode] ?? 0, sizes.length - 1) : 0);
       }
-      if (!wall || !shown || shown.getBoundingClientRect().height < 8 || this.showSettingsPanel) return off();
+      if (!wall || !shown || this.showSettingsPanel) return off();
+      // A chore swaps its card for its form with the card gone first, so for
+      // a moment the pane holds nothing. Leaving pane mode then and coming
+      // back made the box SNAP to its new size (Matt, 2026-12-11: "the box
+      // just sort of grows in one snap"). The pane stays, already growing
+      // toward a form's starting size; only if it is still empty well after
+      // any swap is it put away.
+      if (shown.getBoundingClientRect().height < 8) {
+        clearTimeout(this.duoPaneEmptyTimer);
+        if (!this.duoPane || settled === true) return off();
+        this.duoPaneEmptyTimer = setTimeout(() => this.measureDuoPane(true), 900);
+        return;
+      }
+      clearTimeout(this.duoPaneEmptyTimer);
       if (this.duoPaneSlot !== shown && this.duoPaneResize) {
         this.duoPaneResize.disconnect();
         this.duoPaneResize.observe(shown);
@@ -5601,8 +5619,21 @@ export default {
       if (!was || was.mode !== at.mode || was.top !== at.top || was.right !== at.right || was.width !== at.width) { this.duoPane = at; return; }
       // Already a pane: the smallest size that holds what is in it, found in
       // one go, so the pane grows (or shrinks) once and not a step at a time.
-      const best = this.fitDuoPane(section, shown, sizes, at.width, mode, kind === 'form' ? Math.min(PANE_FORM_START[mode] ?? 0, sizes.length - 1) : 0);
-      if (best !== this.duoPaneStep) this.duoPaneStep = best;
+      // Not while the box is still growing from the last change: trying sizes
+      // on it stops the growth dead, which is what made it snap. Look again after.
+      const wait = (this.duoPaneBusyUntil || 0) - performance.now();
+      if (wait > 0) {
+        clearTimeout(this.duoPaneFitTimer);
+        this.duoPaneFitTimer = setTimeout(() => this.measureDuoPane(), wait + 40);
+        return;
+      }
+      this.setDuoPaneStep(this.fitDuoPane(section, shown, sizes, at.width, mode, kind === 'form' ? Math.min(PANE_FORM_START[mode] ?? 0, sizes.length - 1) : 0));
+    },
+    // A new size for the pane; its box takes PANE_GROW_MS to get there (duo.scss).
+    setDuoPaneStep (step) {
+      if (step === this.duoPaneStep) return;
+      this.duoPaneStep = step;
+      this.duoPaneBusyUntil = performance.now() + PANE_GROW_MS;
     },
     // Tries each size on the pane itself (no transition, its height left free)
     // and reads how tall its content comes out; puts the pane back as it was.
@@ -5651,7 +5682,7 @@ export default {
           if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) continue;
           tile.animate(
             [{ transformOrigin: 'top left', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transformOrigin: 'top left', transform: 'none' }],
-            { duration: 360, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' }
+            { duration: PANE_GROW_MS, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' }
           );
         }
       });
@@ -5664,6 +5695,7 @@ export default {
       if (!section || this.duoPaneSection === section || typeof MutationObserver !== 'function') return;
       this.duoPaneMutations?.disconnect();
       this.duoPaneResize?.disconnect();
+      // (Not the function itself: an observer hands its callback arguments.)
       const again = () => this.measureDuoPane();
       this.duoPaneMutations = new MutationObserver(again);
       this.duoPaneMutations.observe(section, { childList: true, subtree: true });
