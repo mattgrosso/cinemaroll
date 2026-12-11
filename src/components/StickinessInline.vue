@@ -184,6 +184,8 @@ export default {
     }
   },
   beforeUnmount () {
+    // A test's page can be gone before a late unmount runs (it failed two deploys' checks, 2026-12-10).
+    if (typeof document === 'undefined') return;
     document.removeEventListener('pointerdown', this.onOutsidePointer, true);
   },
   computed: {
