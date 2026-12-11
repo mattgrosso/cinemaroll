@@ -38,15 +38,24 @@ export const PANES = {
     { cols: 3, rows: 1 },
     { cols: 3, rows: 2 },
     { cols: 4, rows: 2 },
-    { cols: 6, rows: 2 }
+    { cols: 4, rows: 3 },
+    { cols: 6, rows: 3 }
   ],
   folded: [
     { cols: 2, rows: 2 },
     { cols: 3, rows: 2 },
     { cols: 4, rows: 2 },
-    { cols: 4, rows: 3 }
+    { cols: 4, rows: 3 },
+    { cols: 4, rows: 4 }
   ]
 };
+
+// A notice opened into its working form (the tiebreak's two posters, a
+// stickiness score) starts further up the sizes: the pane is sized to what
+// is IN it now, not to the one-line card it was (Matt, 2026-12-11: "The
+// tiebreak box isn't big enough to do the tiebreak … you may have set the
+// sizes for these alert boxes based on their smallest content").
+export const PANE_FORM_START = { open: 2, folded: 2 };
 
 // The pane's box in points, for a wall `width` wide.
 export function paneBox (pane, width, mode = 'open') {

@@ -613,6 +613,24 @@ html.duo .home .home-notices.as-pane {
   z-index: 1;
 }
 
+/* The pane is whole cells, so a form rarely fills it exactly: it sits in the
+   middle of the pane, top to bottom. */
+html.duo .home .home-notices.as-pane:has(.tweak-container, .stickiness-container) {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+}
+
+/* A chore opened into its form sits in the pane too, on the pane's own
+   surface; the pane is sized to the form (Home's measureDuoPane). */
+html.duo .home .home-notices.as-pane .tweak-container,
+html.duo .home .home-notices.as-pane .stickiness-container {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+}
+
 html.duo .home .home-notices.as-pane .prompt-card,
 html.duo .home .home-notices.as-pane .notice-placeholder {
   align-items: stretch;

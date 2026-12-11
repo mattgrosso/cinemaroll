@@ -2038,7 +2038,7 @@ import { makePlaceholderId } from '../utils/placeholderId.js';
 import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix } from '../assets/javascript/watchNumbers.js';
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
 import { duo } from '../utils/duo.js';
-import { mosaicLayout, screenRows, PANES, paneBox } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout, screenRows, PANES, PANE_FORM_START, paneBox } from '../assets/javascript/duoMosaic.js';
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
 const duoWallCache = new WeakMap();
@@ -2861,6 +2861,8 @@ export default {
     document.removeEventListener('pointerdown', this.closeSpineSearchFromOutside);
     spine.queryActive = false;
     setSearchClearer(null);
+    this.duoPaneMutations?.disconnect();
+    this.duoPaneResize?.disconnect();
     this.spineFiltersObserver?.disconnect();
     document.documentElement.style.removeProperty('--spine-filters');
     document.removeEventListener('visibilitychange', this.saveHomePaintIfHidden);
@@ -5564,21 +5566,49 @@ export default {
       const root = this.$refs.homeRoot;
       if (!duo.is || !root?.querySelector) return off();
       const mode = duo.open ? 'open' : 'folded';
-      const id = `${mode}:${this.noticePlaceholder ? 'placeholder' : (this.currentNotice || '')}`;
-      if (id !== this.duoPaneFor) { this.duoPaneFor = id; this.duoPaneStep = 0; }
+      const section = root.querySelector('.home-notices');
+      this.watchDuoPane(section);
       const wall = root.querySelector('ul.main-wall.duo-mosaic');
-      const shown = [...root.querySelectorAll('.home-notices > .notice-slot, .home-notices > .notice-placeholder')].find((el) => el.getClientRects().length);
-      const card = shown && (shown.matches('.notice-placeholder') ? shown : shown.querySelector('.prompt-card'));
-      if (!wall || !card || this.showSettingsPanel) return off();
+      const shown = section && [...section.querySelectorAll(':scope > .notice-slot, :scope > .notice-placeholder')].find((el) => el.getClientRects().length);
+      // What is in the pane now: the one-line card, or the form a chore opened
+      // into. The size is for THAT, so opening or closing a form starts again.
+      const placeholder = Boolean(shown?.matches('.notice-placeholder'));
+      const kind = !shown ? '' : placeholder ? 'placeholder' : shown.querySelector('.prompt-card') ? 'card' : 'form';
+      const sizes = PANES[mode] || PANES.open;
+      const id = `${mode}:${placeholder ? 'placeholder' : (this.currentNotice || '')}:${kind}`;
+      if (id !== this.duoPaneFor) {
+        this.duoPaneFor = id;
+        this.duoPaneStep = kind === 'form' ? Math.min(PANE_FORM_START[mode] ?? 0, sizes.length - 1) : 0;
+      }
+      if (!wall || !shown || shown.getBoundingClientRect().height < 8 || this.showSettingsPanel) return off();
+      if (this.duoPaneSlot !== shown && this.duoPaneResize) {
+        this.duoPaneResize.disconnect();
+        this.duoPaneResize.observe(shown);
+        this.duoPaneSlot = shown;
+      }
       const home = root.getBoundingClientRect();
       const box = wall.getBoundingClientRect();
       const at = { mode, top: Math.round(box.top - home.top), right: Math.round(home.right - box.right), width: Math.round(box.width) };
       const was = this.duoPane;
       if (!was || was.mode !== at.mode || was.top !== at.top || was.right !== at.right || was.width !== at.width) { this.duoPane = at; return; }
-      // Already a pane: if its words or buttons run past the box, the next size up.
-      const section = root.querySelector('.home-notices');
-      const runsPast = card.getBoundingClientRect().bottom > section.getBoundingClientRect().bottom + 1 || card.scrollWidth > card.clientWidth + 2;
-      if (runsPast && this.duoPaneStep < (PANES[mode] || PANES.open).length - 1) this.duoPaneStep += 1;
+      // Already a pane: if what is in it runs past the box, the next size up.
+      const runsPast = shown.getBoundingClientRect().bottom > section.getBoundingClientRect().bottom + 1 || shown.scrollWidth > shown.clientWidth + 2;
+      if (runsPast && this.duoPaneStep < sizes.length - 1) this.duoPaneStep += 1;
+    },
+    // A chore opens into its form, and a form's pictures load, inside their
+    // own components: Home isn't re-rendered, so updated() never hears of it
+    // (the tiebreak opened inside the small card's pane and was cut off).
+    // Watch the notices themselves.
+    watchDuoPane (section) {
+      if (!section || this.duoPaneSection === section || typeof MutationObserver !== 'function') return;
+      this.duoPaneMutations?.disconnect();
+      this.duoPaneResize?.disconnect();
+      const again = () => this.measureDuoPane();
+      this.duoPaneMutations = new MutationObserver(again);
+      this.duoPaneMutations.observe(section, { childList: true, subtree: true });
+      this.duoPaneResize = typeof ResizeObserver === 'function' ? new ResizeObserver(again) : null;
+      this.duoPaneSlot = null;
+      this.duoPaneSection = section;
     },
     duoTileStyle (wall, index) {
       const tile = wall && wall[index];

@@ -448,8 +448,16 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   (`.as-pane` + an inline box from `paneBox`; the section stays where it is in the
   template). `measureDuoPane` starts each notice at the smallest pane and steps up while
   its card runs past the box. Only when the main wall is showing and the notice is a
-  `.prompt-card` (or the placeholder): an opened chore's form, a grouped search, an empty
-  list and Settings open keep the strip. Every `.as-pane` rule starts `html.duo`,
+  `.prompt-card`, the placeholder, or (since 2026-12-11) the FORM a chore opens into: a
+  grouped search, an empty list and Settings open keep the strip.
+  **The pane is sized to what is in it NOW** (Matt, 2026-12-11, the tiebreak cut off inside the
+  small card's pane: "you may have set the sizes for these alert boxes based on their smallest
+  content, not on their largest"). A chore opens into its form inside its own component, so
+  Home is not re-rendered and `updated()` never ran the measure: `watchDuoPane` now watches the
+  notices section (MutationObserver) and the showing slot (ResizeObserver). The size key is
+  shape + notice + kind (card / form / placeholder); a form starts at `PANE_FORM_START` and
+  steps up while the slot runs past the pane; the ladders end 4x3 and 6x3 open, 4x4 folded.
+  A new notice or form needs nothing, but LOOK at it opened, not only as its card. Every `.as-pane` rule starts `html.duo`,
   `html.duo-open` or `html.duo-folded` (duo.test.js). Home has SEVERAL roots, so `this.$el` is not the
   page in the built app: measure from `this.$refs.homeRoot` (until this was found,
   `measureDuoScreen` never ran in production, so "a short list fills the screen" only
