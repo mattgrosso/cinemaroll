@@ -4,7 +4,7 @@ import { colourFromPixels, sampleUrl } from '../assets/javascript/bannerColour.j
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { duoState, columnColourFor, isOpenPage } from '../utils/duo.js';
-import { mosaicLayout, wantedSize, WALLS } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout, wantedSize, WALLS, wallHeight, screenRows } from '../assets/javascript/duoMosaic.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15';
@@ -159,6 +159,57 @@ describe('the Duo poster wall: a better score, a bigger poster', () => {
       expect(mosaicLayout([6, 7.9, 5], mode, true).length).toBe(3);
     });
   }
+});
+
+describe('a short list fills the screen (report 2026-12-11: two small posters)', () => {
+  // Folded wall ~350 wide: cells ~85 wide, rows ~128 tall; a ~500-point screen
+  // below the search holds about four rows. Open ~850 wide: rows ~210, ~2.5 rows.
+  const folded = screenRows({ width: 350, height: 500, mode: 'folded' });
+  const open = screenRows({ width: 850, height: 560, mode: 'open' });
+
+  it('the screen is measured in rows of the wall', () => {
+    expect(folded).toBe(4);
+    expect(open).toBe(3);
+    expect(screenRows({ width: 0, height: 500, mode: 'folded' })).toBe(0);
+  });
+
+  it('two films rated 6 fill the width, folded and open', () => {
+    expect(mosaicLayout([6.2, 5.8], 'folded', true, folded)).toEqual([
+      { col: 1, row: 1, span: 2 }, { col: 3, row: 1, span: 2 }
+    ]);
+    expect(mosaicLayout([6.2, 5.8], 'open', true, open)).toEqual([
+      { col: 1, row: 1, span: 3 }, { col: 4, row: 1, span: 3 }
+    ]);
+  });
+
+  it('a better score never gets a smaller poster, and the wall stays on the screen', () => {
+    for (const [mode, rows] of [['folded', folded], ['open', open]]) {
+      for (const list of [[9.4, 6], [8, 6, 5], [7.6, 7.7], [5], [9.6], [6, 6, 6, 6, 6]]) {
+        const wall = mosaicLayout(list, mode, true, rows);
+        const base = mosaicLayout(list, mode, true);
+        expect(wallHeight(wall)).toBeLessThanOrEqual(Math.max(rows, wallHeight(base)));
+        wall.forEach((tile, i) => {
+          expect(tile.span).toBeGreaterThanOrEqual(base[i].span);
+          list.forEach((other, j) => {
+            if (other < list[i]) expect(wall[j].span, `${mode} ${list}`).toBeLessThanOrEqual(tile.span);
+          });
+        });
+      }
+    }
+  });
+
+  it('a list already a screen tall keeps its earned sizes, and so does one still loading', () => {
+    const list = [6, 5, 7, 6, 5, 6, 7, 6, 5, 6, 7, 6, 5, 6, 7, 6, 6, 5];
+    expect(mosaicLayout(list, 'folded', true, folded)).toEqual(mosaicLayout(list, 'folded', true));
+    expect(mosaicLayout([6.2, 5.8], 'folded', false, folded)).toEqual(mosaicLayout([6.2, 5.8], 'folded', false));
+  });
+
+  it('Home hands the screen\'s rows to every wall, half a screen to each group', () => {
+    const home = readFileSync(resolve(__dirname, '../components/Home.vue'), 'utf8');
+    expect(home).toMatch(/mosaicLayout\([^;]*fitRows\)/);
+    expect(home).toMatch(/duoWallFor\(group\.movies, true, 0\.5\)/);
+    expect(home).toMatch(/window\.addEventListener\('resize', this\.measureDuoScreen\)/);
+  });
 });
 
 describe('the phone\'s column takes the screen\'s colour', () => {
@@ -382,7 +433,7 @@ describe('Duo: notices are strips, and every list gets the wall', () => {
 
   it('the wall is laid for a list of any length, groups included', () => {
     expect(home).toMatch(/if \(!duo\.is \|\| !movies \|\| !movies\.length\) return null;/);
-    expect(home).toMatch(/:tileStyle="duoTileStyle\(duoWallFor\(group\.movies\), index\)"/);
+    expect(home).toMatch(/:tileStyle="duoTileStyle\(duoWallFor\(group\.movies, true, 0\.5\), index\)"/);
   });
 
   it('a notice is a flat full-width strip with its action as a 40-point pill', () => {

@@ -1614,11 +1614,11 @@
                 {{ group.categoryDisplay }}
                 <i class="bi bi-arrow-down-up group-header-icon"></i>
               </h6>
-              <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoWallFor(group.movies) }]">
+              <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoWallFor(group.movies, true, 0.5) }]">
                 <DBGridLayoutSearchResult
                   v-for="(result, index) in group.movies"
                   :key="result.movie.id"
-                  :tileStyle="duoTileStyle(duoWallFor(group.movies), index)"
+                  :tileStyle="duoTileStyle(duoWallFor(group.movies, true, 0.5), index)"
                   :result="result"
                   :keywordCounts="allCounts.keywords"
                   :allCounts="allCounts"
@@ -2014,7 +2014,7 @@ import { makePlaceholderId } from '../utils/placeholderId.js';
 import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix } from '../assets/javascript/watchNumbers.js';
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
 import { duo } from '../utils/duo.js';
-import { mosaicLayout } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout, screenRows } from '../assets/javascript/duoMosaic.js';
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
 const duoWallCache = new WeakMap();
@@ -2088,6 +2088,10 @@ export default {
   },
   data () {
     return {
+      // How many rows of the Duo poster wall the screen holds below the
+      // search, and how wide the wall is (measureDuoScreen). A short list
+      // grows its posters to fill that (duoMosaic.js).
+      duoScreen: { width: 0, height: 0 },
       // A rating left part way on this device (rateDraft.js), read once per
       // mount: the Rate screen clears its own draft on the way back here.
       rateDraftOnDevice: null,
@@ -2810,9 +2814,12 @@ export default {
     // state) once mounted, and again on resize (e.g. rotating a phone).
     this.$nextTick(() => this.updateDidYouMeanFitCount());
     window.addEventListener('resize', this.debouncedUpdateDidYouMeanFitCount);
+    this.$nextTick(() => this.measureDuoScreen());
+    window.addEventListener('resize', this.measureDuoScreen);
   },
   updated () {
     this.measureSpineFilters();
+    this.measureDuoScreen();
   },
   beforeUnmount () {
     document.removeEventListener('pointerdown', this.closeSpineSearchFromOutside);
@@ -2821,6 +2828,7 @@ export default {
     document.removeEventListener('visibilitychange', this.saveHomePaintIfHidden);
     window.removeEventListener('pagehide', this.saveHomePaintNow);
     window.removeEventListener('resize', this.debouncedUpdateDidYouMeanFitCount);
+    window.removeEventListener('resize', this.measureDuoScreen);
     // A resize or keystroke in the last few hundred ms would otherwise land
     // after Home is gone. (`?.` because tests mock debounce as a bare passthrough.)
     this.debouncedUpdateDidYouMeanFitCount.cancel?.();
@@ -5431,17 +5439,38 @@ export default {
     // The iPhone Duo's poster wall (duoMosaic.js): where each film's tile
     // goes and how big, by its score, for every list on Home: the main one
     // and each group of a search (director, cast, …), however short. Null on
-    // every other device.
-    duoWallFor (movies, complete = true) {
+    // every other device. A short list grows to fill the screen below the
+    // search; a group of a grouped search fills half of it, so a section
+    // fills the width without one section running a whole screen tall.
+    duoWallFor (movies, complete = true, share = 1) {
       if (!duo.is || !movies || !movies.length) return null;
       const mode = duo.open ? 'open' : 'folded';
-      const key = `${mode}:${complete}`;
+      const fitRows = screenRows({ width: this.duoScreen.width, height: this.duoScreen.height * share, mode });
+      const key = `${mode}:${complete}:${fitRows}`;
       let byMode = duoWallCache.get(movies);
       if (!byMode) duoWallCache.set(movies, (byMode = {}));
       if (!byMode[key]) {
-        byMode[key] = mosaicLayout(movies.map((result) => this.mostRecentRating(result).calculatedTotal), mode, complete);
+        byMode[key] = mosaicLayout(movies.map((result) => this.mostRecentRating(result).calculatedTotal), mode, complete, fitRows);
       }
       return byMode[key];
+    },
+    // The wall's width and the screen's height below where the wall starts
+    // (scrolled to the top), read only on the Duo. Assigning the same numbers
+    // again changes nothing, so this is safe to call from updated().
+    measureDuoScreen () {
+      if (!duo.is || typeof window === 'undefined') return;
+      const results = this.$el?.querySelector?.('.results:not(.results-bar)');
+      if (!results) return;
+      const rect = results.getBoundingClientRect();
+      const screen = window.innerHeight;
+      const top = rect.top + (window.scrollY || 0);
+      // Never less than half the screen: an open Settings panel or a notice
+      // pushes the wall down, and a long gap would shrink the posters to nothing.
+      const width = Math.round(rect.width);
+      const height = Math.round(Math.max(screen - top - 16, screen / 2));
+      if (width !== this.duoScreen.width || height !== this.duoScreen.height) {
+        this.duoScreen = { width, height };
+      }
     },
     duoTileStyle (wall, index) {
       const tile = wall && wall[index];

@@ -39,16 +39,48 @@ export function wantedSize (score, mode) {
 // film (1-based, for grid-column / grid-row). `complete` says the whole list
 // is here (nothing more will load): on a long wall the last row's worth of
 // films are then laid as single cells so the bottom edge comes out nearly level.
-export function mosaicLayout (scores, mode, complete = true) {
+export function mosaicLayout (scores, mode, complete = true, fitRows = 0) {
   const { cols } = WALLS[mode] || WALLS.open;
+  const earned = scores.map((score) => wantedSize(score, mode));
+  const base = place(earned, cols, complete);
+  if (!complete || !(fitRows > 0) || wallHeight(base) >= fitRows) return base;
+  let best = base;
+  for (let grow = 1; grow < cols; grow++) {
+    const asked = earned.map((size) => Math.min(cols, size + grow));
+    const wall = place(asked, cols, false);
+    if (wall.some((tile, i) => tile.span < asked[i])) break;
+    if (wallHeight(wall) > fitRows) break;
+    best = wall;
+    if (asked.every((size) => size === cols)) break;
+  }
+  return best;
+}
+
+// How many rows a laid-out wall runs to.
+export function wallHeight (wall) {
+  return wall.reduce((most, tile) => Math.max(most, tile.row + tile.span - 1), 0);
+}
+
+// How many rows of the wall a screen holds: the wall's width sets the row
+// height (cells are 2:3 posters, a 4px line between), and a tile may run a
+// little past the bottom (under half a row) rather than leave a band empty.
+export const WALL_LINE = 4;
+export function screenRows ({ width, height, mode }) {
+  const { cols } = WALLS[mode] || WALLS.open;
+  if (!(width > 0) || !(height > 0)) return 0;
+  const row = (width - (cols - 1) * WALL_LINE) / cols * 1.5;
+  return Math.max(1, Math.floor((height + WALL_LINE) / (row + WALL_LINE) + 0.4));
+}
+
+function place (sizes, cols, complete) {
   const heights = Array(cols).fill(0);
   const out = [];
   // Only a long wall is levelled. A short list (one group of a search, say
   // the twenty films someone directed) is ALL "last rows", and levelling it
   // would flatten every poster to the smallest size.
-  const levelFrom = complete && scores.length > cols * 8 ? scores.length - cols : Infinity;
-  scores.forEach((score, index) => {
-    let span = index >= levelFrom ? 1 : wantedSize(score, mode);
+  const levelFrom = complete && sizes.length > cols * 8 ? sizes.length - cols : Infinity;
+  sizes.forEach((size, index) => {
+    let span = index >= levelFrom ? 1 : size;
     const lowest = Math.min(...heights);
     let at = -1;
     // A flat stretch wide enough, as low as possible and then leftmost.

@@ -442,6 +442,13 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   short (it used to skip lists under five and flatten short ones; "make sure that
   you're applying that across the board"). Only walls over eight rows get the
   level-bottom pass.
+  **A short list fills the screen** (report 2026-12-11, two films filtered: "both small
+  … it should try to use most of the screen real estate"). Home measures the wall's
+  width and the screen below where it starts (`measureDuoScreen`, `screenRows`); when
+  the wall at earned sizes is shorter, every tile grows by the same step while the wall
+  still fits (under half a row may run past) and no tile is shrunk, so the score order
+  holds. Each group of a grouped search gets half the screen, so one section never runs
+  a screen tall. Lists still loading, and walls already a screen tall, are untouched.
 - **A film's page is the "open book", only when OPEN**: the poster replaces the backdrop
   (`duoPosterPath`) as the left page, with no title over it, and the whole existing page
   is the right page, nothing removed ("I don't want to lose any information"). The right

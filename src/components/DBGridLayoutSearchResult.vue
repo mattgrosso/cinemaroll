@@ -849,9 +849,9 @@ export default {
       if (!path) {
         return notFoundImage;
       }
-      // A big tile on the iPhone Duo's poster wall is up to 400 points wide;
+      // A big tile on the iPhone Duo's poster wall is up to a whole screen wide;
       // every other tile, and every other device, gets the usual size.
-      const big = /span [2-4]/.test(this.tileStyle?.gridColumn || '');
+      const big = /span [2-9]/.test(this.tileStyle?.gridColumn || '');
       return `https://image.tmdb.org/t/p/${big ? 'w780' : 'w342'}${path}`;
     },
     getBackdropPath (result) {
