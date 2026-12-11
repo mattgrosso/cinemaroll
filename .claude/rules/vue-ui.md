@@ -496,6 +496,13 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   `clearAllFilters` with `setSearchClearer`). Otherwise it opens search, and a plain X puts an
   empty search away. The band's own Clear stays. Home re-measures the notice pane and the
   screen's rows whenever either band row changes height (`measureSpineFilters`'s observer).
+  **Third round, same day:** the first animation clipped the box while the band grew, and on
+  the phone "the input itself kind of snaps into place … then the gray around it expands and it
+  looks janky". Now the band SLIDES down from above the top edge (`transform`) while its room
+  opens at the same pace (`max-height` to the exact 62 points, 96 with a suggestions line), all
+  transitions, both ways; never rely on `overflow` inside keyframes. The box is `line-height:
+  40px; margin: 0 !important` there: the page's own rule lifts a focused box 6 points, which
+  left its words high in the pill.
 - **A chip left on narrows the next search, so Home says so.** When a typed search finds nothing
   while chips are on, `.filtered-miss` reads 'Nothing matches "simple plan" within 1998. That is
   all that was searched.' with **Search my whole library** (`searchWholeLibrary`: drops the

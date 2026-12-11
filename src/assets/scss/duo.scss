@@ -615,7 +615,8 @@ html.duo .home .home-notices.as-pane {
 
 /* The pane is whole cells, so a form rarely fills it exactly: it sits in the
    middle of the pane, top to bottom. */
-html.duo .home .home-notices.as-pane:has(.tweak-container, .stickiness-container) {
+html.duo .home .home-notices.as-pane:has(.tweak-container),
+html.duo .home .home-notices.as-pane:has(.stickiness-container) {
   display: flex;
   flex-direction: column;
   justify-content: safe center;
@@ -1324,11 +1325,15 @@ html.duo-native .home .active-filters-section {
 
 /* Put away, the band has no height but is still THERE: the column's search
    button focuses the box in the tap itself (or iOS won't raise the keyboard),
-   and a box that is display: none cannot take focus. It GROWS into place and
-   folds away again (Matt, 2026-12-11: "an animation of this search bar
-   growing into place so it'll look kind of nice and smooth"): opening is the
-   keyframes in Home.vue (the box is clipped while it grows, then free, so the
-   suggestions can hang below it); closing is the transition here. */
+   and a box that is display: none cannot take focus.
+
+   It SLIDES down from above the top edge while the room for it opens at the
+   same pace, so the box, the dark round it and the posters under it move as
+   one piece, and it goes back the same way. (The first animation clipped the
+   box while the band grew; on the phone the box "snaps into place … and then
+   the gray around it expands and it looks janky".) The open height is exact
+   (14 + 40 + 8) so the room and the slide finish together; a line of
+   suggestions under the box makes it taller. */
 html.duo-native .home .search-bar {
   max-height: 0;
   min-height: 0;
@@ -1337,23 +1342,30 @@ html.duo-native .home .search-bar {
   padding: 0 0.75rem;
   pointer-events: none;
   top: 0;
-  transition: max-height 0.24s ease, opacity 0.18s ease, padding 0.24s ease, margin-top 0.24s ease;
+  transform: translateY(-62px);
+  transition: max-height 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), padding 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), transform 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), margin-top 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s ease;
 }
 
-/* Room above the box: it was "too tight to the top edge". */
 html.duo-native .home.home-search-open .search-bar,
 html.duo-native .home.home-has-text .search-bar {
-  animation: duo-search-band-grow 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
-  max-height: 160px;
+  max-height: 62px;
   opacity: 1;
   overflow: visible;
   padding: 14px 0.75rem 8px;
   pointer-events: auto;
+  transform: none;
 }
 
-/* The chips' row grows in the same way when the first chip arrives. */
+html.duo-native .home.home-search-open .search-bar:has(.did-you-mean-inline),
+html.duo-native .home.home-has-text .search-bar:has(.did-you-mean-inline),
+html.duo-native .home.home-search-open .search-bar:has(.watch-lookup-line),
+html.duo-native .home.home-has-text .search-bar:has(.watch-lookup-line) {
+  max-height: 96px;
+}
+
+/* The chips' row comes the same way when the first chip arrives. */
 html.duo-native .home .active-filters-section {
-  animation: duo-search-chips-grow 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+  animation: duo-search-chips-in 0.3s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 
 /* (The keyframes, and the still version for Reduce Motion, are in Home.vue:
@@ -1383,6 +1395,11 @@ html.duo-native .home .search-bar .search-input-group {
 }
 
 html.duo-native .home .search-bar input#search {
+  /* Level in the pill whether or not it has focus: the page's own rule lifts
+     the focused box 6 points, which left its words high ("the helper text on
+     the input is misaligned vertically"). */
+  line-height: 40px;
+  margin: 0 !important;
   background: transparent;
   border: 0;
   border-radius: 999px !important;

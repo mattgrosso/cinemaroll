@@ -9100,17 +9100,11 @@ export default {
   display: none;
 }
 
-/* The shell's search band growing into place (duo.scss names these). The
-   box is clipped while it grows; once the animation is over the rule's own
-   overflow: visible is back, so the suggestions can hang below it. */
-@keyframes duo-search-band-grow {
-  from { max-height: 0; opacity: 0; overflow: hidden; padding-bottom: 0; padding-top: 0; }
-  to { max-height: 70px; opacity: 1; overflow: hidden; }
-}
-
-@keyframes duo-search-chips-grow {
-  from { max-height: 0; opacity: 0; overflow: hidden; padding-bottom: 0; padding-top: 0; }
-  to { max-height: 120px; opacity: 1; overflow: hidden; }
+/* The chips' row of the shell's search band arriving (duo.scss names it): the
+   room opens while the chips come down into it and fade in. */
+@keyframes duo-search-chips-in {
+  from { max-height: 0; opacity: 0; padding-bottom: 0; padding-top: 0; transform: translateY(-16px); }
+  to { max-height: 64px; opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
