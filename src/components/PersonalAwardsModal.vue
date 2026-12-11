@@ -44,7 +44,7 @@
         </div>
       </template>
       <template v-slot:body>
-        <div class="awards-form">
+        <div class="awards-form" :class="{ 'awards-form-page': pageMode }">
           <!-- Drill-down slider (feedback iteration three, the keeper):
                ONE full-width column of categories; choosing one slides the
                whole surface left to expose the detail pane, and the slim
@@ -235,7 +235,10 @@
                     <button v-if="isMatt" v-show="showTrashIcon" type="button" class="panel-trash sticky-trash" title="Clear all nominees" @click="onTrashTap">
                       <i class="bi bi-trash3"></i>
                     </button>
-                    <h6 class="section-title" @click="toggleTrashReveal">Current Nominees: <span class="instruction-text">Click a nominee to select winner</span></h6>
+                    <!-- The 2026-12-10 makeover ("needs love … make it read better"):
+                         a quiet label, how many, and what a tap does next, in
+                         plain words that change with where the category is. -->
+                    <h6 class="section-title" @click="toggleTrashReveal">Nominees<span v-if="getCurrentNominees().length" class="nominee-count">{{ getCurrentNominees().length }}</span><span class="instruction-text">{{ nomineesHint }}</span></h6>
                   </div>
                 </div>
               </div>
@@ -254,7 +257,7 @@
                       No nominees for now
                     </button>
                     <div class="helper-text">
-                      Click options below to nominate
+                      Tap a film or person below to nominate
                     </div>
                   </div>
 
@@ -329,7 +332,7 @@
 
             <!-- Available Options Section -->
             <div class="available-options-section">
-              <h6 class="section-title">Available Options:</h6>
+              <h6 class="section-title">Add nominees</h6>
               <!-- Bug report (2026-08-21): "How are the movies sorted when I'm
                    nominating people for personal acting awards? It seems
                    random." It was never random - acting categories order the
@@ -339,7 +342,7 @@
                    justification. Saying it, and showing the score on each
                    film, is the whole fix. -->
               <p v-if="!loadingOptions && eligibleOptions.length" class="options-sort-note">
-                Films ordered by your <strong>{{ sortCriterionLabel }}</strong> score, best first.
+                {{ optionsTapHint }} Films ordered by your <strong>{{ sortCriterionLabel }}</strong> score, best first.
               </p>
               <!-- Loading state -->
               <div v-if="loadingOptions" class="loading-container">
@@ -849,6 +852,18 @@ export default {
     },
     // The criterion this category orders by, in the words the rating form
     // uses. getCategorySortKey already decides it; this only names it.
+    // What a tap on a nominee does next, said plainly (the 2026-12-10 makeover).
+    nomineesHint () {
+      if (!this.selectedCategory) return '';
+      const count = this.getCurrentNominees().length;
+      if (!count) return 'None yet';
+      const winner = this.getCategoryWinner(this.selectedCategory);
+      return winner ? `Winner: ${winner}. Tap another to change it.` : 'Tap one to pick the winner.';
+    },
+    optionsTapHint () {
+      const person = this.isActingCategory(this.selectedCategory) || this.isCustomPersonCategory(this.selectedCategory);
+      return person ? 'Tap a person to nominate them.' : 'Tap a film to nominate it.';
+    },
     sortCriterionLabel () {
       const key = this.getCategorySortKey(this.selectedCategory);
       const labels = {
@@ -3437,7 +3452,9 @@ export default {
     max-width: 650px !important;
   }
 
-  .awards-form {
+  /* The pop-up's fixed box only: on the Awards page this cut the list of
+     films to a sliver on any screen 768 wide or more (the open Duo, an iPad). */
+  .awards-form:not(.awards-form-page) {
     .category-grid,
     .category-detail {
       height: calc(85vh - 200px);
@@ -3764,5 +3781,221 @@ export default {
 
 .panel-trash:active {
   opacity: 0.6;
+}
+
+/* ---- The 2026-12-10 makeover (Matt: "The awards screen needs love … a full
+   makeover to make it read better"). Same parts, same taps; what changed is
+   the order the eye meets them in:
+     - one line says where you are: the Categories link, then the category's
+       name, large, beside it (the name used to be small on the far right);
+     - a quiet label for each of the two jobs, "Nominees" and "Add nominees",
+       each with one plain sentence about what a tap does;
+     - on the Awards page the films to choose from are a grid that fills the
+       width (it was three huge tiles across on a wide screen, cut off);
+     - the category list goes two across when there is room.
+   Later in the file so it wins over the rules above. ---- */
+.personal-awards .awards-form .category-detail {
+  .section-title {
+    align-items: baseline;
+    color: #c4c4c4;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.72rem;
+    font-weight: 700;
+    gap: 0.1rem 0.5rem;
+    letter-spacing: 0.1em;
+    margin-bottom: 6px;
+
+    .nominee-count {
+      color: #fff;
+      letter-spacing: 0;
+    }
+
+    .instruction-text {
+      color: #d6d6d6;
+      font-size: 0.86rem;
+      font-style: normal;
+      font-weight: 400;
+      letter-spacing: 0;
+      opacity: 1;
+      text-transform: none;
+    }
+  }
+
+  .sticky-top-section {
+    background: #0c0d0f;
+    padding: 10px 1rem 4px;
+
+    /* Link, then name, on one line; the nominees label under both. */
+    .category-header-row {
+      align-items: center;
+      column-gap: 0.6rem;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      row-gap: 6px;
+    }
+
+    .category-header-titles {
+      display: contents;
+    }
+
+    .sticky-back {
+      align-items: center;
+      color: #c4c4c4;
+      display: inline-flex;
+      font-size: 0.85rem;
+      gap: 0.15rem;
+      min-height: 40px;
+      padding: 0 0.5rem 0 0;
+    }
+
+    .category-header {
+      font-size: 1.3rem;
+      font-weight: 700;
+      line-height: 1.15;
+      margin: 0;
+      min-width: 0;
+      text-align: left;
+    }
+
+    .nominees-instruction-row {
+      grid-column: 1 / -1;
+      justify-content: flex-start;
+    }
+
+    .section-title {
+      color: #c4c4c4;
+      margin: 0;
+    }
+  }
+
+  .current-nominees-section {
+    margin-bottom: 0;
+
+    .current-nominees-gallery {
+      gap: 6px;
+      padding: 6px 0 8px;
+
+      .no-nominees-placeholder {
+        color: #c4c4c4;
+        font-style: normal;
+      }
+
+      .current-nominee-poster .nominee-poster-image {
+        border-color: #3a3a3a;
+
+        /* The X is drawn small but takes a 40-point tap. */
+        .remove-nominee-btn {
+          height: 22px;
+          left: 3px;
+          opacity: 1;
+          top: 3px;
+          width: 22px;
+
+          &::before {
+            content: '';
+            inset: -9px;
+            position: absolute;
+          }
+        }
+
+        .winner-overlay {
+          height: 22px;
+          right: 3px;
+          top: 3px;
+          width: 22px;
+        }
+      }
+
+      .current-nominee-poster.winner .nominee-poster-image {
+        border-color: #ffd700;
+        box-shadow: 0 0 0 1px #ffd700;
+      }
+    }
+  }
+
+  .available-options-section {
+    padding-top: 16px;
+  }
+
+  .options-sort-note {
+    color: #d6d6d6;
+    font-size: 0.86rem;
+    margin: 0 0 0.75rem;
+  }
+
+  .nominees-grid .nominee-tile.text-bg-dark {
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+
+    &.winner {
+      border-color: #ffd700;
+      box-shadow: 0 0 0 1px #ffd700;
+    }
+  }
+
+  .movie-groups .movie-group .movie-group-header .movie-title {
+    font-size: 1rem;
+  }
+}
+
+/* On the Awards page: as many posters across as fit, about a hundred points
+   each (three on a phone, six or seven on the open Duo or an iPad). The
+   pop-up keeps its three. */
+.personal-awards .awards-form.awards-form-page {
+  .category-detail .nominees-grid,
+  .category-detail .available-options-section .movie-groups .movie-group .nominees-grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    overflow: visible;
+  }
+
+  /* The category list: two across when a row has room to stay readable. */
+  @media (min-width: 700px) {
+    .category-grid .category-buttons {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+}
+
+/* The Awards page uses the width it has: the films grid and the two-across
+   list want more than the 640-point reading column other pages keep. */
+@media screen and (min-width: 832px) {
+  .personal-awards .cinemaroll-modal.page-mode .cinemaroll-modal-content {
+    max-width: 980px;
+  }
+}
+
+/* "Movies you've watched since you last nominated": a label and a row of
+   small posters, not a card the height of a category row and a half. */
+.personal-awards .awards-header.awards-header-page .new-movies-card {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid #2e2e2e;
+  border-radius: 0;
+  padding: 0 4px 0.6rem;
+
+  .new-movies-title {
+    color: #c4c4c4;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    margin-bottom: 0.5rem;
+    text-transform: uppercase;
+  }
+
+  .new-movies-row {
+    gap: 0.4rem;
+  }
+
+  .new-movie-card {
+    flex-basis: 60px;
+    width: 60px;
+  }
+
+  .new-movie-poster {
+    border-radius: 4px;
+    height: 90px;
+    width: 60px;
+  }
 }
 </style>

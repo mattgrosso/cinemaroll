@@ -90,6 +90,25 @@ carrying a `movieId`. `PERSONAL_AWARD_CATEGORIES` lives in
   Anything that marks the year edited must set `awardsDataDirty`, or a late copy
   re-reads over it. `AwardsSavedPicksLoad.test.js`.
 
+- **The 2026-12-10 makeover** (Matt, on the category pane: "The awards screen needs love … a
+  full makeover to make it read better"). One line says where you are: the single Categories
+  link, then the category's name large BESIDE it on the left (this replaces the 2026-08-21
+  "title on the right edge" layout; on a phone the right-hand title sat under the bug button
+  once the bar stuck). The nominees label reads "Nominees N" plus a plain sentence that changes
+  (`nomineesHint`: "None yet", "Tap one to pick the winner.", "Winner: X. Tap another to change
+  it."); tapping it still reveals Matt's trash. The grid below is "Add nominees" with
+  `optionsTapHint` and the sort sentence. The DOM shape the tests hold
+  (`.category-header-row > .panel-back + .category-header-titles`, `.nominees-instruction-row`)
+  is unchanged; `.category-header-titles` is `display: contents` so the row is a grid.
+  **The pop-up's fixed height was cutting the page**: `@media (min-width: 768px)` gave
+  `.category-detail` a fixed height meant for the modal, so on the Awards page (open Duo,
+  iPad, desktop) the films to choose from were a sliver. It applies only to
+  `.awards-form:not(.awards-form-page)` now. On the page the films grid is
+  `auto-fill, minmax(104px, 1fr)` (three on a phone, six or seven wide), the category list is
+  two across from 700 wide, the page column is 980 not 640, and the "watched since you last
+  nominated" card is a label and a row of small posters. The nominee X is drawn 22 points with
+  a 40-point tap.
+
 ## Prompt quotas
 
 `promptQuota.js` answers "may this prompt appear yet" for all three home-screen chores.

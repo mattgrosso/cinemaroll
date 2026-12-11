@@ -136,7 +136,7 @@ describe('which category am I in', () => {
     expect(row.find('.panel-back').exists()).toBe(true)
     const titles = row.find('.category-header-titles')
     expect(titles.find('.category-header').exists()).toBe(true)
-    expect(titles.find('.section-title').text()).toContain('Current Nominees:')
+    expect(titles.find('.section-title').text()).toContain('Nominees')
     expect(wrapper.find('.current-nominees-section .section-title').exists()).toBe(false)
   })
 
