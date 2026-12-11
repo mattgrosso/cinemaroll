@@ -43,13 +43,14 @@ describe('MediaResultGrid', () => {
     expect(wrapper.text()).toContain('2015-05-05')
   })
 
-  it('truncates long titles', () => {
+  it('shows a long title whole (titles are never clipped)', () => {
     const wrapper = mount(MediaResultGrid, {
       props: { mediaList: [{ id: 1, title: 'A Title That Is Definitely Too Long To Fit', release_date: '2020', poster_path: null }] }
     })
 
     expect(wrapper.find('.card-text').attributes('title')).toBe('A Title That Is Definitely Too Long To Fit')
-    expect(wrapper.find('.card-text').text()).toContain('...')
+    expect(wrapper.find('.card-text').text()).toContain('A Title That Is Definitely Too Long To Fit')
+    expect(wrapper.find('.card-text').text()).not.toContain('...')
   })
 })
 

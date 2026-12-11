@@ -98,6 +98,10 @@ describe('the Duo\'s column inside the shell', () => {
     expect(nativeStatusHeight(undefined, false)).toBe(NATIVE_STATUS.folded);
     expect(nativeStatusHeight(0, true)).toBe(NATIVE_STATUS.open);
     expect(nativeStatusHeight(2000, true)).toBe(NATIVE_STATUS.open);
+    // An answer shorter than the items can be is not believed (the logo under the Wi-Fi ring, 2026-12-10).
+    expect(nativeStatusHeight(124, false)).toBe(NATIVE_STATUS.folded);
+    expect(nativeStatusHeight(110, true)).toBe(110);
+    expect(nativeStatusHeight(70, true)).toBe(NATIVE_STATUS.open);
   });
 
   it('every shell rule is behind html.duo-native, so no browser is touched', () => {

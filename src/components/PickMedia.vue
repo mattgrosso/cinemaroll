@@ -25,7 +25,8 @@ export default {
     },
     searchResults () {
       if (this.quickPick) {
-        return this.$store.state.newEntrySearchResults.slice(0, 3);
+        // Six: two rows on a phone, one on anything wider (it was three, with the screen empty below).
+        return this.$store.state.newEntrySearchResults.slice(0, 6);
       } else {
         return this.$store.state.newEntrySearchResults;
       }

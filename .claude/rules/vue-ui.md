@@ -454,6 +454,22 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   page in the built app: measure from `this.$refs.homeRoot` (until this was found,
   `measureDuoScreen` never ran in production, so "a short list fills the screen" only
   worked in tests).
+- **In the shell the column is never left bare, and never orange** (2026-12-10, a search with no
+  library results, folded: the bands gone, an orange block down the column, the logo under the
+  Wi-Fi ring). Home's bar renders whenever `spineAlwaysOn` (shell + library loaded), results or
+  not; `paintColumn` never uses the banner tint when `duo.native` (the shell has no banner);
+  `nativeStatusHeight` refuses a measured height under `NATIVE_STATUS_FLOOR` (150 folded, 90
+  open) and uses the fixed one. Why the shell reported 124 folded was NOT found; if the head
+  sits wrong again, log `window.__cinemarollStatus` from the phone.
+- **A chip left on narrows the next search, so Home says so.** When a typed search finds nothing
+  while chips are on, `.filtered-miss` reads 'Nothing matches "simple plan" within 1998. That is
+  all that was searched.' with **Search my whole library** (`searchWholeLibrary`: drops the
+  chips, keeps what was typed). The year strip in the column only ever shows while a year chip
+  is on; Matt met it with a 1998 chip he had forgotten ("some things it didn't find that are
+  definitely in there").
+- **Films to add are dark tiles in a grid** (`MediaResultGrid`, everywhere it is used): whole
+  titles, `auto-fill, minmax(96px, 1fr)`, six quick picks not three. The white Bootstrap cards
+  with titles cut at thirteen letters are gone.
 - **The wall is for EVERY list on Home**, each group of a person search included, however
   short (it used to skip lists under five and flatten short ones; "make sure that
   you're applying that across the board"). Only walls over eight rows get the

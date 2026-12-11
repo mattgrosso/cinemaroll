@@ -464,7 +464,7 @@ describe('folded, the phone\'s column takes a colour from the banner photo', () 
 
   it('only when folded, with the photo showing, on a screen with no colour of its own', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/utils/duo.js'), 'utf8');
-    expect(source).toMatch(/!duo\.open && !own && bannerTint && bannerShown\(\) \? bannerTint : own/);
+    expect(source).toMatch(/!duo\.native && !duo\.open && !own && bannerTint && bannerShown\(\) \? bannerTint : own/);
     const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8');
     // Without the page painting its own grey, the tint would flood the whole screen.
     expect(scss).toMatch(/html\.duo \.cinema-roll \{\s*background-color: #212529;/);

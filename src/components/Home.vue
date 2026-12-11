@@ -356,7 +356,7 @@
          results list showing, at least one result). The .results wrapper is
          a CSS namespace only — all the bar's styling is nested under it. -->
     <div
-      v-if="!shouldShowStartSuggestions && showResultsList && paginatedSortedResults.length"
+      v-if="(!shouldShowStartSuggestions && showResultsList && paginatedSortedResults.length) || spineAlwaysOn"
       class="results results-bar"
       :class="{ 'results-searching': searchPending }"
     >
@@ -1695,6 +1695,14 @@
         <!-- The "Did you mean...?" link itself now lives right under the
              search bar (see top of template) so it doesn't sit between the
              search bar and this new-rating-suggestion UI. -->
+        <!-- A chip still on from earlier narrows a new search without saying
+             so (Matt, 2026-12-10: a 1998 chip was on, he searched a title,
+             "there were some things it didn't find that are definitely in
+             there"). Say what was looked in, and offer the whole library. -->
+        <div v-if="filteredMiss" class="filtered-miss">
+          <p class="filtered-miss-text">{{ filteredMiss }}</p>
+          <button type="button" class="btn btn-light filtered-miss-button" @click="searchWholeLibrary">Search my whole library</button>
+        </div>
         <NoResults
           :class="{'no-results-buffer': !activeFiltersMinusTemps.length}"
           :value="searchValue || effectiveSearchTerm"
@@ -4199,6 +4207,19 @@ export default {
     // The notice pane's size in cells, when Home's notice sits in the wall
     // (open Duo, the main wall showing, the notice a card and not an opened
     // chore's form); null everywhere else, and the notice is as it was.
+    // In the iOS shell Home's bar IS the column's bands, and bands never leave
+    // (a search with no results used to leave the column empty under the head).
+    spineAlwaysOn () {
+      return duo.native && Boolean(this.$store.state.dbLoaded);
+    },
+    // Words for a search that found nothing while chips were on, or ''.
+    filteredMiss () {
+      const term = (this.searchValue || '').trim();
+      const chips = this.activeFiltersMinusTemps.filter((filter) => String(filter.value ?? '').trim().toLowerCase() !== term.toLowerCase());
+      if (!term || !chips.length) return '';
+      const names = chips.map((filter) => filter.display).join(', ');
+      return `Nothing matches "${term}" within ${names}. That is all that was searched.`;
+    },
     duoNoticePane () {
       if (!this.duoPane) return null;
       const sizes = PANES[this.duoPane.mode] || PANES.open;
@@ -6878,6 +6899,11 @@ export default {
       this.$router.replace({ query }).catch(() => {});
       return true;
     },
+    // Drop the chips, keep what was typed: the same search over everything.
+    searchWholeLibrary () {
+      this.activeFilters = this.activeFilters.filter((filter) => filter.temp);
+      this.activeQuickLinkList = 'title';
+    },
     clearAllFilters () {
       // Blur the search input first to prevent layout shifts
       if (this.$refs.searchInput) {
@@ -8960,6 +8986,33 @@ export default {
   pointer-events: none;
   opacity: 0.85;
   user-select: none;
+}
+
+/* A search that found nothing because a chip was still on (see the template). */
+.filtered-miss {
+  align-items: center;
+  background: #161616;
+  border: 1px solid #2e2e2e;
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  justify-content: space-between;
+  margin: 0.5rem 1rem 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.filtered-miss-text {
+  color: #eee;
+  flex: 1 1 220px;
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.filtered-miss-button {
+  flex: none;
+  font-weight: 700;
+  min-height: 40px;
 }
 </style>
 

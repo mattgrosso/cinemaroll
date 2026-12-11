@@ -9,10 +9,10 @@
       </div>
     </div>
     <div v-else-if="quickPickResults" class="quick-pick">
-      <p>Add rating for...</p>
+      <p class="quick-pick-lead">Not in your library. Add a rating for&hellip;</p>
       <PickMedia :quickPick="true"/>
       <div class="button-wrapper d-flex justify-content-end">
-        <button class="btn btn-primary" @click="searchTMDB(false)" id="new-rating-button">Show More Results</button>
+        <button class="btn btn-primary" @click="searchTMDB(false)" id="new-rating-button">Show more results</button>
       </div>
     </div>
     <div v-else-if="offlineFallback" class="offline-fallback">
@@ -202,6 +202,12 @@ export default {
 
 <style lang="scss">
   .new-rating-search {
+    .quick-pick-lead {
+      color: #eee;
+      font-size: 1rem;
+      margin: 0 0 0.25rem;
+    }
+
     .tmdb-wait-note {
       font-size: 0.9rem;
       margin: 0.75rem 0 0;

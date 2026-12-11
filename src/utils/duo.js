@@ -106,9 +106,16 @@ function applyNative (root, next) {
 // live activity (a recording, a timer) is added above the clock and pushes
 // the rest down, over the settings button (Matt, 2026-12-10). The values
 // above are only for a shell too old to say, or an answer that makes no sense.
+// A floor too (Matt's screenshot, 2026-12-10, folded: the head drawn at 124
+// with the phone's items reaching 166, the logo under the Wi-Fi ring). The
+// items never end higher than about 107 open or 163 folded, so an answer
+// under those is not believed. How the short answer arose was not found.
+export const NATIVE_STATUS_FLOOR = { folded: 150, open: 90 };
+
 export function nativeStatusHeight (measured, open) {
   const fallback = open ? NATIVE_STATUS.open : NATIVE_STATUS.folded;
-  return Number.isFinite(measured) && measured >= 60 && measured <= 420 ? Math.round(measured) : fallback;
+  const floor = open ? NATIVE_STATUS_FLOOR.open : NATIVE_STATUS_FLOOR.folded;
+  return Number.isFinite(measured) && measured >= floor && measured <= 420 ? Math.round(measured) : fallback;
 }
 
 // Opening or closing the phone is only a resize to the page, and iOS does not
@@ -146,7 +153,10 @@ function paintColumn () {
   if (!duo.is) return;
   const screen = document.querySelector('.app-main > *');
   const own = columnColourFor(screen && getComputedStyle(screen).backgroundColor);
-  const colour = !duo.open && !own && bannerTint && bannerShown() ? bannerTint : own;
+  // Not in the shell: it has no banner photo, and the tint showed as an orange
+  // block down the column wherever the bands weren't (Matt, 2026-12-10: "I don't
+  // know where that orange is coming from").
+  const colour = !duo.native && !duo.open && !own && bannerTint && bannerShown() ? bannerTint : own;
   // The app's own body colour is set !important, so this must be too.
   for (const el of [document.body, document.documentElement]) {
     if (colour) el.style.setProperty('background-color', colour, 'important');
