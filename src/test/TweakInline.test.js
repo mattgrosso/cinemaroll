@@ -736,4 +736,43 @@ describe('TweakInline autoOpen', () => {
     await wrapper.vm.$nextTick()
     expect(wrapper.find('.tweak-container').exists()).toBe(true)
   })
+  // Matt, 2026-12-12, iOS shell: "I'm tapping on Moulin Rouge on the movie
+  // poster to break the tie, and there's no response." A poster no longer
+  // waits for iOS's click: the finger lifting chooses.
+  describe('a poster is chosen when the finger lifts', () => {
+    const at = (x, y) => ({ changedTouches: [{ clientX: x, clientY: y }] })
+    async function open () {
+      const made = mountTweak([movie('a', 'A', 7), movie('b', 'B', 7), movie('c', 'C', 7)])
+      await made.wrapper.find('.prompt-card').trigger('click')
+      await postersLoaded(made.wrapper)
+      return made
+    }
+
+    it('chooses on the lift, with no click at all', async () => {
+      const { wrapper, dispatch } = await open()
+      const poster = wrapper.findAll('.poster-container')[1]
+      await poster.trigger('touchstart', at(100, 100))
+      await poster.trigger('touchend', at(102, 101))
+      expect(lastDispatchTo(dispatch, 'settings/tieBreakTournament').nextIndex).toBe(1)
+    })
+
+    it('the click iOS sends afterwards does not choose a second time', async () => {
+      const { wrapper, dispatch } = await open()
+      const poster = wrapper.findAll('.poster-container')[0]
+      await poster.trigger('touchstart', at(100, 100))
+      await poster.trigger('touchend', at(100, 100))
+      await postersLoaded(wrapper)
+      await wrapper.findAll('.poster-container')[0].trigger('click')
+      expect(lastDispatchTo(dispatch, 'settings/tieBreakTournament').nextIndex).toBe(1)
+    })
+
+    it('a finger that moved (a scroll) chooses nothing', async () => {
+      const { wrapper, dispatch } = await open()
+      const before = dispatch.mock.calls.length
+      const poster = wrapper.findAll('.poster-container')[0]
+      await poster.trigger('touchstart', at(100, 100))
+      await poster.trigger('touchend', at(100, 160))
+      expect(dispatch.mock.calls.length).toBe(before)
+    })
+  })
 })

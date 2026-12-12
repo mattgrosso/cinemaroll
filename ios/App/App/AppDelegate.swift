@@ -49,6 +49,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
                 self.watchForBlank()
             }
         }
+        // `--test-frozen`: after 12 seconds the page's script never returns.
+        if args.contains("--test-frozen") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+                self.webView?.evaluateJavaScript("setTimeout(function(){for(;;){}},50)", completionHandler: nil)
+            }
+        }
         // `--test-stuck`: after 12 seconds, a load that never finishes. Needs a
         // local server whose /hang accepts and never answers (docs/ios-shell.md).
         if args.contains("--test-stuck") {
@@ -96,6 +102,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         // The web view's own visibility events don't reliably fire when the
         // app comes forward; the page listens for this to check for a new build.
         webView?.evaluateJavaScript("window.dispatchEvent(new Event('cinemaroll-foreground'))", completionHandler: nil)
+        lastPulse = Date()
         watchForBlank()
     }
 
@@ -227,7 +234,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         }
         trail.append(line)
         UserDefaults.standard.set(Array(trail.suffix(30)), forKey: AppDelegate.trailKey)
-        NSLog("Cinema Roll blank look: \(line)")
+        NSLog("%@", "Cinema Roll blank look: \(line)")
     }
 
     /// A page is drawn: if blank screens were written down, it reports them
@@ -236,12 +243,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         guard let trail = UserDefaults.standard.stringArray(forKey: AppDelegate.trailKey), !trail.isEmpty, let web = webView else { return }
         let message = "The iOS shell saw a blank screen: " + String(trail.joined(separator: " | ").prefix(1500))
         let js = "(function(){var a=document.getElementById('app');if(!a||!a.childElementCount)return 'wait';console.error(\(jsString(message)));return 'sent'})()"
-        web.evaluateJavaScript(js) { result, _ in
+        web.evaluateJavaScript(js) { result, error in
+            NSLog("%@", "Cinema Roll blank trail told: \((result as? String) ?? error?.localizedDescription ?? "nothing")")
             if result as? String == "sent" { UserDefaults.standard.removeObject(forKey: AppDelegate.trailKey) }
         }
     }
 
-    func heal(what: String) {
+    func heal(what: String, frozen: Bool = false) {
         blankRound += 1 // no more looks this time forward
         let now = Date()
         heals = heals.filter { now.timeIntervalSince($0) < 600 }
@@ -264,10 +272,19 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             self.lastStatus = ""
             let load = {
                 web.stopLoading()
+                // A page whose script is stuck holds on to its process, and a
+                // new load into that process waits for ever (seen in the
+                // simulator: the old picture stays up, loading, for good). So
+                // the process is ended first. WebKit has no public call for
+                // that; this one is private, which is fine for an app only
+                // Matt installs, and is skipped if a later iOS drops it.
+                let end = NSSelectorFromString("_killWebContentProcessAndResetState")
+                if frozen, web.responds(to: end) { web.perform(end) }
                 web.load(URLRequest(url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData))
                 // Look once more, so the next page (if it draws) reports straight away.
                 let round = self.blankRound
                 DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                    NSLog("%@", "Cinema Roll blank look after healing: url=\(web.url?.absoluteString.prefix(80) ?? "nil") load=\(web.isLoading)")
                     guard round == self.blankRound else { return }
                     self.roundStart = Date()
                     self.lookForBlank(round: round)
@@ -305,7 +322,30 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         statusTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             guard UIApplication.shared.applicationState == .active else { return }
             self.readStatus()
+            self.feelPulse()
         }
+    }
+
+    // ----- a frozen page is loaded again
+    // Matt, 2026-12-12: taps on the tiebreak did nothing, and on coming back
+    // to the app the screen was blank. A page whose script is stuck does both
+    // (it can't hear a tap, and it can't draw itself again), and it never
+    // answers the shell either. So the shell asks it a nothing question every
+    // second; a page that has said nothing for 12 seconds while the app is in
+    // front and nothing is loading is written down and loaded again (the same
+    // heal, with the same limits).
+    var lastPulse = Date()
+    static let frozenAfter = 12.0
+
+    func feelPulse() {
+        guard let web = webView else { return }
+        web.evaluateJavaScript("1") { _, _ in self.lastPulse = Date() }
+        let quiet = Date().timeIntervalSince(lastPulse)
+        guard quiet >= AppDelegate.frozenAfter, !web.isLoading else { return }
+        lastPulse = Date() // one heal per silence
+        let said = "page silent \(Int(quiet))s (frozen) load=0 prog=\(Int(web.estimatedProgress * 100))"
+        note(said)
+        heal(what: said, frozen: true)
     }
 
     func readStatus() {
@@ -326,7 +366,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         let js = "(function(){var s=window.__cinemarollStatus;if(s&&s.bottom===\(b)&&s.n===\(parts.count))return;window.__cinemarollStatus={bottom:\(b),n:\(parts.count),regions:[\(parts.joined(separator: ","))]};window.dispatchEvent(new Event('cinemaroll-status'));})()"
         if js != lastStatus {
             lastStatus = js
-            NSLog("Cinema Roll status regions: \(parts.joined(separator: " ")) bottom \(Int(bottom))")
+            NSLog("%@", "Cinema Roll status regions: \(parts.joined(separator: " ")) bottom \(Int(bottom))")
         }
         web.evaluateJavaScript(js, completionHandler: nil)
     }
@@ -408,7 +448,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        NSLog("Cinema Roll: push registration failed: \(error)")
+        NSLog("%@", "Cinema Roll: push registration failed: \(error)")
     }
 
     /// window.__cinemarollDevice, now and on every later page load.

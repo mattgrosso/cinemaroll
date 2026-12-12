@@ -98,7 +98,13 @@
                exactly right even before an image arrives), and a hidden row
                takes no taps. -->
           <div class="poster-row d-flex justify-content-center gap-4" :class="{ 'posters-hidden': !postersReady }">
-            <div class="poster-container text-center tap-feedback" @click="chooseWinner(firstResult)">
+            <div
+              class="poster-container text-center tap-feedback"
+              @touchstart.passive="posterTouchStart"
+              @touchend="posterTouchEnd($event, firstResult)"
+              @touchcancel="posterTouch = null"
+              @click="posterClick(firstResult)"
+            >
               <div class="poster-wrapper">
                 <img
                   :key="`first-${firstResult.dbKey}`"
@@ -124,7 +130,13 @@
               <span class="text-light">vs</span>
             </div>
 
-            <div class="poster-container text-center tap-feedback" @click="chooseWinner(secondResult)">
+            <div
+              class="poster-container text-center tap-feedback"
+              @touchstart.passive="posterTouchStart"
+              @touchend="posterTouchEnd($event, secondResult)"
+              @touchcancel="posterTouch = null"
+              @click="posterClick(secondResult)"
+            >
               <div class="poster-wrapper">
                 <img
                   :key="`second-${secondResult.dbKey}`"
@@ -162,6 +174,7 @@
 
 <script>
 import { getRating } from "../assets/javascript/GetRating.js";
+import { isHeaderTap } from "../utils/headerTap.js";
 import { trackWhenOnline } from '../assets/javascript/usageEvents.js';
 import { sortResultsFast } from "../assets/javascript/searchFiltering.js";
 import { withoutShorts, includeShortsSetting } from "../assets/javascript/shorts.js";
@@ -202,6 +215,10 @@ export default {
     return {
       showTweakInline: false,
       submitting: false,
+      // Where a finger landed on a poster, and when a lift last chose one
+      // (see posterTouchEnd).
+      posterTouch: null,
+      posterChosenAt: 0,
       // dbKey of whichever poster was just tapped - drives the checkmark
       // badge (see the template). Cleared once submitting flips back off,
       // so a repeat matchup later in the same tournament never shows a
@@ -519,10 +536,44 @@ export default {
           if (img && img.complete && result?.dbKey) this.markPosterLoaded(result.dbKey);
         });
     },
-    async chooseWinner (winnerResult) {
-      if (!winnerResult || !this.currentTournament) return;
-      // Refuse a tap aimed at a pair that isn't fully on screen yet.
-      if (!this.postersReady) return;
+    // Bug report (Matt, 2026-12-12, in the iOS shell on the folded Duo):
+    // "I'm tapping on Moulin Rouge on the movie poster to break the tie, and
+    // there's no response. It's not reacting at all." Not reproduced (the
+    // same tap works in Chromium and in WebKit at the Duo's size). A poster
+    // used to wait for iOS's click, and iOS only sends one when it is sure
+    // the touch was a tap; the header had the same complaint on 2026-10-07
+    // and was cured by acting on the finger lifting (utils/headerTap.js).
+    // So a poster is now chosen when the finger lifts without having moved,
+    // and the click that may follow is ignored. A mouse still clicks.
+    posterTouchStart (event) {
+      const touch = event.changedTouches?.[0];
+      this.posterTouch = touch ? { startX: touch.clientX, startY: touch.clientY, startAt: Date.now() } : null;
+    },
+    posterTouchEnd (event, result) {
+      const start = this.posterTouch;
+      this.posterTouch = null;
+      const touch = event.changedTouches?.[0];
+      if (!start || !touch) return;
+      if (!isHeaderTap({ ...start, endX: touch.clientX, endY: touch.clientY, endAt: Date.now() })) return;
+      this.posterChosenAt = Date.now();
+      this.chooseWinner(result, 'lift');
+    },
+    posterClick (result) {
+      // The click iOS sends after a lift that already chose.
+      if (Date.now() - this.posterChosenAt < 700) return;
+      this.chooseWinner(result, 'click');
+    },
+    async chooseWinner (winnerResult, via = 'click') {
+      // A tap that lands and is turned away is said out loud (console.error
+      // reaches Sentry), so the next "no response" comes with its reason.
+      const refused = !winnerResult ? 'no film'
+        : !this.currentTournament ? 'no tournament'
+          : !this.postersReady ? 'posters not ready'
+            : this.submitting ? 'still saving the last pick' : '';
+      if (refused) {
+        console.error(`Tiebreak tap turned away (${via}): ${refused}`);
+        return;
+      }
       this.submitting = true;
       this.selectedDbKey = winnerResult.dbKey;
 

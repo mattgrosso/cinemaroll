@@ -191,7 +191,20 @@ describe('the shell heals a blank screen and says what it saw', () => {
   it('looks after coming forward, never more than twice in ten minutes', () => {
     expect(delegate).toContain('watchForBlank()');
     expect(delegate).toContain('guard heals.count < 2');
-    expect(delegate).toContain('if web.isLoading { blankStreak = 0; return }');
+    // 2026-12-12: it no longer stands down while a load is under way (a load
+    // that never finishes IS the blank screen); it waits for one to be stuck.
+    expect(delegate).not.toContain('if web.isLoading { blankStreak = 0; return }');
+    expect(delegate).toContain('!loading || since >= AppDelegate.stuckAfter');
+  });
+
+  it('writes blank looks down where a force quit keeps them, and a drawn page reports them', () => {
+    expect(delegate).toContain('UserDefaults.standard.set(Array(trail.suffix(30)), forKey: AppDelegate.trailKey)');
+    expect(delegate).toContain('The iOS shell saw a blank screen: ');
+  });
+
+  it('a page that stops answering is ended and loaded again', () => {
+    expect(delegate).toContain('quiet >= AppDelegate.frozenAfter, !web.isLoading');
+    expect(delegate).toContain('heal(what: said, frozen: true)');
   });
 
   it('the page reports the note and takes it out of the address', async () => {

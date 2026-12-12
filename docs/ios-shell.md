@@ -128,6 +128,17 @@ What the shell does now (`lookForBlank`):
   reports it. **Search Sentry for "saw a blank screen"**: `load=1 snap=silent` is a stuck load,
   `snap=drawn screen=flat` is a page that rendered but never reached the glass.
 
+**A frozen page** (later the same day). Matt: taps on the tiebreak did nothing, then on coming
+back to the app the screen was blank again. A page whose script is stuck does both, and it
+explains the silence better than anything: it cannot answer the shell either. So the shell asks
+the page a nothing question every second (`feelPulse`); 12 seconds of silence with the app in
+front and nothing loading is written down (`page silent 12s (frozen)`) and healed. A load into
+a frozen page's process waits for ever (simulator), so that heal ends the process first with
+WebKit's private `_killWebContentProcessAndResetState` (fine for a direct install; skipped if
+iOS drops it). What froze the page is NOT known: the tiebreak tap works in Chromium and WebKit
+at the Duo's size. The Sentry report will say whether it was a freeze, a stuck load, or a page
+that never reached the glass. `--test-frozen` watches it work.
+
 To watch it: serve `dist/` from a server whose `/hang` never answers, point the simulator build
 at it, and `simctl launch … --test-stuck`.
 
