@@ -766,6 +766,27 @@ describe('TweakInline autoOpen', () => {
       expect(lastDispatchTo(dispatch, 'settings/tieBreakTournament').nextIndex).toBe(1)
     })
 
+    // Matt, the same day: the pick closed the card, the wall's posters slid
+    // up, and the click that followed opened the film now under the finger.
+    it('the click that follows the lift reaches nothing else on the page', async () => {
+      const { wrapper } = await open()
+      const elsewhere = vi.fn()
+      const other = document.createElement('button')
+      document.body.appendChild(other)
+      other.addEventListener('click', elsewhere)
+      const poster = wrapper.findAll('.poster-container')[0]
+      await poster.trigger('touchstart', at(100, 100))
+      const lift = new Event('touchend', { bubbles: true, cancelable: true })
+      lift.changedTouches = [{ clientX: 100, clientY: 100 }]
+      poster.element.dispatchEvent(lift)
+      expect(lift.defaultPrevented).toBe(true)
+      other.click()
+      expect(elsewhere).not.toHaveBeenCalled()
+      other.click() // only the one click is swallowed
+      expect(elsewhere).toHaveBeenCalledTimes(1)
+      other.remove()
+    })
+
     it('a finger that moved (a scroll) chooses nothing', async () => {
       const { wrapper, dispatch } = await open()
       const before = dispatch.mock.calls.length

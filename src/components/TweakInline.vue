@@ -556,7 +556,21 @@ export default {
       if (!start || !touch) return;
       if (!isHeaderTap({ ...start, endX: touch.clientX, endY: touch.clientY, endAt: Date.now() })) return;
       this.posterChosenAt = Date.now();
+      // The click iOS still sends after the lift must go nowhere. Choosing
+      // closes this card and the wall's posters slide up under the finger, so
+      // that click landed on whichever film arrived there and opened it
+      // (Matt, 2026-12-12: "a second click on the poster that shifted into
+      // that spot"). Cancelling the touch stops iOS sending it; the listener
+      // is the second lock, swallowing any click at all for a moment.
+      if (event.cancelable) event.preventDefault();
+      this.swallowNextClick();
       this.chooseWinner(result, 'lift');
+    },
+    swallowNextClick (ms = 700) {
+      if (typeof document === 'undefined') return;
+      const swallow = (click) => { click.preventDefault(); click.stopPropagation(); };
+      document.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), ms);
     },
     posterClick (result) {
       // The click iOS sends after a lift that already chose.
