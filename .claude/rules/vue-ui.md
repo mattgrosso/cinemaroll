@@ -559,6 +559,15 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   has NO right padding on the Duo, folded or open: the phone's column is the margin. Folded it is every
   phone's page (the full-screen poster was tried: "closed … we should still use the
   banner image").
+- **The Rate page is the same open book, only when OPEN** (report 2026-12-12: the wide
+  backdrop banner "doesn't fit the shape"). RateMovie's `duoPosterPath` (your custom
+  poster first) replaces the backdrop as the left page, with Rate / Edit rating and the
+  editable title and year still over its foot; the form is the right page, its own
+  scroller at full half width (no 650-point column), and a finger on the poster scrolls
+  it (`onPosterTouch`, sparing the back link and the title editors). The neighbours
+  strip is sticky inside that scroller, so it still pins to the right page's bottom. The
+  after-save scroll to top scrolls the form there, not the window. In the shell the Home
+  link stays hidden and violet is Back as everywhere. `RateMovieDuoBook.test.js`.
 - **Other screens** were looked at one by one at both sizes (2026-12-09). Open, Insights
   drops its 600-point column and Showtimes goes three across; the rest already fill
   the width. A new screen should be looked at with `duo` sizes before it ships.

@@ -2,14 +2,22 @@
   <div class="rate-movie" :class="{ 'rate-movie-saving': loading }">
     <!-- Hero, matching the film page (2026-09-30 redesign): the same backdrop
          size, so arriving from a film's page reuses the image it just loaded. -->
-    <div class="rate-movie-header">
+    <!-- On an OPEN iPhone Duo the header is the left page of a two-page
+         spread: the poster stands, the form beside it scrolls by itself, and
+         a finger on the poster scrolls the form (duo.scss, duoPosterScroll.js;
+         report 2026-12-12: the wide banner "doesn't fit the shape"). -->
+    <div class="rate-movie-header" @touchstart="onPosterTouch('start', $event)" @touchmove="onPosterTouch('move', $event)" @touchend="onPosterTouch('end', $event)" @touchcancel="onPosterTouch('end', $event)">
       <div class="home-link" role="button" aria-label="Back to Home" @click="returnHome">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-caret-left-fill" viewBox="0 0 16 16">
           <path d="m3.86 8.753 5.482 4.796c.646.566 1.658.106 1.658-.753V3.204a1 1 0 0 0-1.659-.753l-5.48 4.796a1 1 0 0 0 0 1.506z"/>
         </svg>
         <span>Home</span>
       </div>
-      <img v-if="rateBannerUrl"
+      <img v-if="duoPosterPath"
+           :src="`https://image.tmdb.org/t/p/w780${duoPosterPath}`"
+           :alt="`${title} poster`"
+           class="backdrop-image duo-poster">
+      <img v-else-if="rateBannerUrl"
            :src="rateBannerUrl"
            :alt="`${title} backdrop`"
            class="backdrop-image">
@@ -392,6 +400,8 @@ import { countViewingTagUsage, sortVocabularyByUsage } from "../utils/tags.js";
 import RatingSelect from "./RatingSelect.vue";
 import DetailSection from "./DetailSection.vue";
 import notFoundImage from "../assets/images/Image_not_available.png";
+import { duo } from "../utils/duo.js";
+import { createPosterScroll } from "../assets/javascript/duoPosterScroll.js";
 import { coverFlowLayout, coverFlowPose, neighborWindow } from "../assets/javascript/rankNeighbors.js";
 
 const NEIGHBORS_PER_SIDE = 3;
@@ -555,6 +565,9 @@ export default {
 
     this.draftBaseline = this.draftForm;
     this.getChatGPTKeywords();
+  },
+  beforeUnmount () {
+    this.posterScroll?.stop();
   },
   beforeRouteLeave () {
     this.$store.commit("setShowHeader", true);
@@ -786,6 +799,12 @@ export default {
         .filter((tag) => tag && tag.title);
       return sortVocabularyByUsage(vocabulary, this.viewingTagUsageCounts);
     },
+    // Only when the phone is open; folded, the page is every phone's. Your
+    // own chosen poster first, as on the film's page.
+    duoPosterPath () {
+      if (!(duo.is && duo.open)) return null;
+      return this.previousEntry?.customPosterPath || this.movieToRate?.poster_path || null;
+    },
     rateBannerUrl () {
       if (this.movieToRate) {
         // Check for custom backdrop in previousEntry
@@ -849,6 +868,17 @@ export default {
     }
   },
   methods: {
+    onPosterTouch (phase, event) {
+      if (!this.duoPosterPath) return;
+      // The back link and the editable title sit on the poster; their
+      // touches are their own.
+      if (phase === 'start' && event.target?.closest?.('.home-link, .rate-title-input')) { this.posterScroll?.stop(); this.posterTouchIsLink = true; return; }
+      if (this.posterTouchIsLink) { if (phase === 'end') this.posterTouchIsLink = false; return; }
+      if (!this.posterScroll) {
+        this.posterScroll = createPosterScroll(() => this.$el?.querySelector?.('.rate-movie-content'));
+      }
+      this.posterScroll[phase](event);
+    },
     startHeaderEdit (field) {
       if (this.headerEditing) return;
       this.headerDraft = this[field] == null ? '' : String(this[field]);
@@ -1162,10 +1192,15 @@ export default {
         });
       }
 
-      window.scroll({
-        top: 0,
-        behavior: 'smooth'
-      })
+      // On an open Duo the form is its own scroller and the window can't move.
+      if (duo.is && duo.open) {
+        this.$el?.querySelector?.('.rate-movie-content')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+      } else {
+        window.scroll({
+          top: 0,
+          behavior: 'smooth'
+        })
+      }
 
       // Rated from the "Rate properly" queue: offer the next one instead of
       // going straight Home. The library already holds this save

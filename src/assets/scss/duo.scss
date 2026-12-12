@@ -394,6 +394,65 @@ html.duo-open .movie-detail-page .movie-header .home-link {
   top: 0;
 }
 
+/* ---- Rating a film: the same open book --------------------------------
+   Open, the wide backdrop banner across the top "doesn't fit the shape"
+   (report 2026-12-12). So the Rate page is laid out like a film's page: the
+   poster is the left page (RateMovie swaps it in for the backdrop), with
+   "Rate" / "Edit rating" and the editable title and year over its foot, and
+   the whole form is the right page, its own scroller, filling that half.
+   The neighbours strip stays pinned to the right page's bottom: it is sticky
+   inside the page that scrolls. Folded, nothing here applies. */
+html.duo-open .cinema-roll:has(.rate-movie) {
+  height: 100dvh;
+  min-height: 0 !important;
+  overflow: hidden;
+}
+
+html.duo-open:has(.rate-movie),
+html.duo-open:has(.rate-movie) body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.duo-open .cinema-roll:has(.rate-movie) .app-main {
+  min-height: 0;
+}
+
+html.duo-open .rate-movie {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html.duo-open .rate-movie .rate-movie-header {
+  height: 100% !important;
+}
+
+html.duo-open .rate-movie .rate-movie-header .backdrop-image.duo-poster {
+  object-position: center top;
+}
+
+html.duo-open .rate-movie .rate-movie-content {
+  height: 100%;
+  margin: 0 !important;
+  max-width: none !important;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 3.75rem !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* The back link on the poster gets a proper tap target. */
+html.duo-open .rate-movie .rate-movie-header .home-link {
+  left: 0;
+  padding: 14px 18px 14px 12px;
+  top: 0;
+}
+
 /* ---- The other screens, open ------------------------------------------
    Looked at one by one at the open size (2026-12-09). Most already fill the
    width; these two didn't. */
@@ -1515,6 +1574,7 @@ html.duo-native .app-main > * {
 }
 
 html.duo-native .app-main > .movie-detail-page,
+html.duo-native.duo-open .app-main > .rate-movie,
 html.duo-native.duo-open .app-main > .home {
   padding-top: 0 !important;
 }
@@ -1595,6 +1655,13 @@ html.duo-native.duo-open .home.home-settings-open {
 html.duo-native .movie-detail-page .movie-content,
 html.duo-native .movie-detail-page .movie-content > .container {
   padding-right: 0.75rem !important;
+}
+
+/* The Rate page's right page: the bug button is up in the column, so the
+   form starts near the top, and the column beside it needs a margin. */
+html.duo-native.duo-open .rate-movie .rate-movie-content {
+  padding-right: 0.75rem !important;
+  padding-top: 1rem !important;
 }
 
 /* ---- Games, unfolded, in the shell ---------------------------------------
