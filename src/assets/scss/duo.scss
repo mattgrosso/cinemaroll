@@ -1244,9 +1244,10 @@ html.duo-native .hat-toast {
 
 /* The rainbow, in the strip. */
 html.duo-native .home .results-bar {
-  /* The sort chip's violet, the foot of the rainbow: it shows in the band
-     kept clear for the phone's home bar. */
-  background: #cd7fe8;
+  /* The settings chip's red, the foot of the rainbow in the shell (the bar
+     runs upside down there, below): it shows in the band kept clear for the
+     phone's home bar. */
+  background: #e71d36;
   padding-top: var(--duo-status);
   /* The phone's status items grow when a live activity joins them; the
      buttons slide down to make room instead of jumping. */
@@ -1310,12 +1311,20 @@ html.duo-native .home .results-bar .results-actions-button {
   padding-right: 12px !important;
 }
 
+/* In the shell the rainbow runs upside down: Sort (violet) at the top under
+   the head, Settings (red) at the foot (Matt, 2026-12-12: "I keep reaching
+   for the sort at the top … flip it around"). Only the drawing order turns:
+   the sort chip stays LAST in the markup, since its menu is its sibling.
+   The website on the open Duo and every other phone keep red first. */
 html.duo-native .home .results-bar .btn-group {
+  flex-direction: column-reverse;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* With Sort at the top, its menu hangs down from just under the head. */
 html.duo-native .home .results-bar ul.dropdown-menu {
-  inset: auto calc(var(--duo-column) + 4px) 0.5rem auto !important;
+  inset: calc(var(--duo-status) + var(--spine-head) + 4px) calc(var(--duo-column) + 4px) auto auto !important;
+  max-height: calc(100dvh - var(--duo-status) - var(--spine-head) - 0.5rem - 4px);
 }
 
 /* ---- The column is the navigation (components/NativeSpine.vue) -----------

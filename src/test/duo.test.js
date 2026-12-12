@@ -420,6 +420,21 @@ describe('Duo, round five', () => {
     expect(scss).not.toMatch(/html\.duo(-folded)? \.cinema-roll:has\(\.home \.results-bar\)/);
   });
 
+  it('in the shell the rainbow runs upside down: Sort at the top, Settings at the foot', () => {
+    // Matt, 2026-12-12: "I keep reaching for the sort at the top … flip it around".
+    // The shell's own rule, the last one for that selector (the first is shared with the open spine).
+    const shell = (selector) => {
+      const at = scss.lastIndexOf('\n' + selector + ' {');
+      return at < 0 ? '' : scss.slice(at, scss.indexOf('}', at));
+    };
+    expect(shell('html.duo-native .home .results-bar .btn-group')).toMatch(/flex-direction: column-reverse/);
+    // The open Duo's website keeps red first.
+    expect(rule('html.duo-open .home .results-bar .btn-group')).toMatch(/flex-direction: column;/);
+    // The strip under the last band (now Settings) is red, and the sort menu hangs from the top.
+    expect(scss).toMatch(/html\.duo-native \.home \.results-bar \{\n[^}]*background: #e71d36;/);
+    expect(shell('html.duo-native .home .results-bar ul.dropdown-menu')).toMatch(/inset: calc\(var\(--duo-status\) \+ var\(--spine-head\)/);
+  });
+
   it('the count\'s "(avg)" word sits with its number, not pinned to the chip\'s bottom', () => {
     expect(rule('html.duo-open .home .results-bar .filtered-count-display .average-label')).toMatch(/position: static/);
   });

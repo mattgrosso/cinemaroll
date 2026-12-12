@@ -358,7 +358,11 @@ standalone block (2026-12-03). A new top-pinned thing measured from the page top
 **Inside the iOS shell the rainbow lives in the phone's column (2026-12-10).** Matt runs Cinema
 Roll in a native frame on his Duo (`docs/ios-shell.md`); there the page covers the strip under
 the status column, `html.duo-native` is set, and Home's rainbow bar stands in that strip, folded
-and open. Everything below still describes the website and Home Screen app on the Duo, which
+and open. There it runs UPSIDE DOWN (2026-12-12, "I keep reaching for the sort at the top"):
+Sort (violet) under the head, Settings (red) at the foot, by `column-reverse` on the bar's
+`.btn-group` (the sort chip stays last in the markup); its menu hangs down from under the head
+and the home-bar strip at the foot is red. Other screens' bands still run red-first with violet
+Back at the foot; Matt may want those flipped too. Everything below still describes the website and Home Screen app on the Duo, which
 nobody else's phone sees either. A new screen-spanning `position: fixed` layer must be added to
 the `duo-native` list at the end of `duo.scss`.
 
