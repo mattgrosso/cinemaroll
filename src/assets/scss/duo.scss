@@ -1080,6 +1080,49 @@ html.duo .watchlist-screen .watchlist-meta { font-size: 0.78rem; }
 html.duo .watchlist-screen .section-title { font-size: 1.25rem; }
 html.duo .watchlist-screen .section-caption { font-size: 0.86rem; }
 
+/* ---- Watchlist Years in the iOS shell: a wall, not a strip -----------------
+   Report (Matt, 2026-12-11, folded, in the shell): "On the watchlist page under
+   years, the posters are all too small and way up at the top of my phone. We
+   should use the space better." With no header or tab row over the page, one
+   sideways row of 130-point posters left most of the screen empty. Here the
+   Years row (WatchlistRow's `grid`) becomes a wall that scrolls down: two
+   across folded (~171 x 257 in a 350-point page), four across open. Every
+   poster in a line shares the column width and the 2:3 shape, so tops and
+   bottoms line up; the caption under each runs as long as it needs. The
+   selectors carry .watchlist-row-wrapper twice over so they outrank the Duo
+   sizes above. watchlistYearsGrid.test.js. */
+html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row {
+  align-items: start;
+  display: grid;
+  gap: 0.9rem 0.6rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: visible;
+}
+
+html.duo-native.duo-open .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-card,
+html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster-frame,
+html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster {
+  width: 100%;
+}
+
+html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster-frame,
+html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster {
+  aspect-ratio: 2 / 3;
+  height: auto;
+}
+
+html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster-frame .watchlist-poster {
+  height: 100%;
+}
+
+html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-meta {
+  font-size: 0.85rem;
+}
+
 /* ---- Inside the iOS shell: the rainbow lives in the phone's column -------
    Matt, 2026-12-10: "if we made Cinema Roll a native app, would we be able
    to use that sidebar and put our rainbow in there?" In the shell the page

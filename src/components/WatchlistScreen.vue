@@ -279,6 +279,7 @@
       <p v-if="yearsLoading" class="section-loading">Looking up {{ selectedYear }}&hellip;</p>
       <WatchlistRow
         v-else-if="selectedYearMovies.length"
+        grid
         :items="mediaItems(selectedYearMovies)"
         :hat-note="sectionHatNote({ year: selectedYear })"
         puntable

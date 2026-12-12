@@ -1,5 +1,5 @@
 <template>
-  <div class="watchlist-row-wrapper" :class="{ 'watchlist-row-large': large }">
+  <div class="watchlist-row-wrapper" :class="{ 'watchlist-row-large': large, 'watchlist-row-grid': grid }">
     <div class="watchlist-row">
       <div
         v-for="item in items"
@@ -135,7 +135,12 @@ export default {
     hatNote: { type: String, default: null },
     // Bigger posters, for a row that has a tab to itself (the Watchlist's
     // Club tab, 2026-10-08 — the same 156px as Film Club's Activity strip).
-    large: { type: Boolean, default: false }
+    large: { type: Boolean, default: false },
+    // A row that may become a wall of posters. It changes nothing on its own:
+    // only the iOS shell on the Duo lays it out as a grid (duo.scss, report
+    // 2026-12-11 on Years: "the posters are all too small and way up at the
+    // top of my phone"). Every other phone keeps the sideways row.
+    grid: { type: Boolean, default: false }
   },
   emits: ['select', 'punt', 'hatted'],
   methods: {

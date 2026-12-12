@@ -604,6 +604,12 @@ column (`NativeSpine.vue`, drawn only for `duo.native`; styles at the end of `du
   container) so folded the next card still peeks in: 270x404 folded, 323x484 open, no page
   scroll. A strip filling the height alone was wider than the row. Offered if one-and-a-bit
   cards folded feels too much: a two-across (four open) grid. `filmClubFeedSize.test.js`.
+- **Watchlist Years is a wall in the shell** (report 2026-12-11, folded: "the posters are all too
+  small and way up at the top of my phone"): the Years row passes `grid` to `WatchlistRow`, which
+  changes nothing by itself; duo.scss lays it out, under `html.duo-native` only, as two across
+  folded (~170x255) and four across open (~200x300), scrolling down, every poster 2:3 so a line
+  lines up. Other phones and the other tabs keep the sideways row. The Club tab was offered the
+  same and not yet asked for. `watchlistYearsGrid.test.js`.
 A new screen with tabs or main actions should publish them; a new game needs a `GAME_BANDS`
 row (`nativeSpine.test.js` fails without one).
 
