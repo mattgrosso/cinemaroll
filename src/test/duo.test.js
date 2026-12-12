@@ -3,7 +3,8 @@ import { createPosterScroll } from '../assets/javascript/duoPosterScroll.js';
 import { colourFromPixels, sampleUrl } from '../assets/javascript/bannerColour.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { duoState, columnColourFor, isOpenPage } from '../utils/duo.js';
+import { duo, duoBook, duoState, columnColourFor, isOpenPage, isTallPage } from '../utils/duo.js';
+import MovieDetail from '../components/MovieDetail.vue';
 import { mosaicLayout, wantedSize, WALLS, wallHeight, screenRows, PANES, paneBox } from '../assets/javascript/duoMosaic.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
@@ -11,13 +12,23 @@ const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.
 
 describe('knowing the iPhone Duo by its shape', () => {
   it('folded: the 466x678 screen with a 382-wide page', () => {
-    expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 382, innerH: 678 })).toEqual({ is: true, open: false });
+    expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 382, innerH: 678 })).toEqual({ is: true, open: false, tall: false });
   });
 
   it('open: the page is wide both ways', () => {
-    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 867, innerH: 669 })).toEqual({ is: true, open: true });
+    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 867, innerH: 669 })).toEqual({ is: true, open: true, tall: false });
     // Should the screen keep reporting the outer size, the page still says open.
-    expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 867, innerH: 669 })).toEqual({ is: true, open: true });
+    expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 867, innerH: 669 })).toEqual({ is: true, open: true, tall: false });
+  });
+
+  // Report 2026-12-12: the open phone turned upright kept the side-by-side film page.
+  it('open and upright: still open, and tall', () => {
+    // Safari's page stops at the phone's column; the shell's covers it.
+    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 585, innerH: 951 })).toEqual({ is: true, open: true, tall: true });
+    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 669, innerH: 951 })).toEqual({ is: true, open: true, tall: true });
+    // Folded is never "tall": it is upright already, and has its own layout.
+    expect(isTallPage(382, 678)).toBe(true);
+    expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 382, innerH: 678 }).tall).toBe(false);
   });
 
   it('no other phone or tablet is a Duo', () => {
@@ -336,7 +347,7 @@ describe('Duo header and film page, second round', () => {
   });
 
   it('open film page: the right page scrolls by itself and the title is not laid over the poster', () => {
-    const at = scss.indexOf('html.duo-open .movie-detail-page .movie-content,');
+    const at = scss.indexOf('html.duo-open:not(.duo-tall) .movie-detail-page .movie-content,');
     expect(scss.slice(at, scss.indexOf('}', at))).toMatch(/overflow-y: auto/);
     expect(scss).toMatch(/\.movie-header:has\(\.duo-poster\) \.header-overlay \{\s*display: none;/);
     // No film-page rule is sticky (it drifted on his phone). Home's search band in the shell is, in the page's own scroll.
@@ -346,6 +357,38 @@ describe('Duo header and film page, second round', () => {
   it('the wall has thin lines between posters', () => {
     expect(scss).toMatch(/--wall-line: [1-9]px/);
     expect(scss).toMatch(/gap: var\(--wall-line\) !important/);
+  });
+});
+
+describe('the two-page books are for the open phone held wide only', () => {
+  const restore = () => { duo.is = false; duo.open = false; duo.tall = false; };
+  const posterPath = () => MovieDetail.computed.duoPosterPath.call({ result: { movie: { poster_path: '/p.jpg' } }, getPosterPath: (r) => r.movie.poster_path });
+
+  it('a film\'s page swaps in the poster wide, and keeps the banner upright or folded', () => {
+    try {
+      duo.is = true; duo.open = true; duo.tall = false;
+      expect(duoBook()).toBe(true);
+      expect(posterPath()).toBe('/p.jpg');
+      duo.tall = true;
+      expect(duoBook()).toBe(false);
+      expect(posterPath()).toBe(null);
+      duo.open = false; duo.tall = false;
+      expect(posterPath()).toBe(null);
+    } finally { restore(); }
+  });
+
+  it('every book rule in the stylesheet stands down when the phone is upright', () => {
+    const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const block of scss.split('}')) {
+      const sel = block.split('{')[0];
+      if (!/movie-detail-page|rate-movie/.test(sel) || !/duo-open/.test(sel)) continue;
+      for (const part of sel.split(',')) if (/duo-open/.test(part) && /movie-detail-page|rate-movie/.test(part)) expect(part.trim()).toMatch(/duo-open:not\(\.duo-tall\)/);
+    }
+  });
+
+  it('the classes on the page name the upright shape', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/utils/duo.js'), 'utf8');
+    expect(source).toMatch(/classList\.toggle\('duo-tall', next\.is && next\.tall\)/);
   });
 });
 

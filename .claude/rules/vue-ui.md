@@ -572,6 +572,19 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   strip is sticky inside that scroller, so it still pins to the right page's bottom. The
   after-save scroll to top scrolls the form there, not the window. In the shell the Home
   link stays hidden and violet is Back as everywhere. `RateMovieDuoBook.test.js`.
+- **Open and upright is a third shape: `duo-tall`** (report 2026-12-12: the film page's
+  two-page spread "doesn't really fit this shape" when the open phone is turned to portrait).
+  About 669x951 (Safari's page ~585 wide; the phone's column stays on the RIGHT). `duo.js`
+  keeps `duo-open` on and adds `duo-tall` (`duo.tall`), so every open layout that fits the
+  width stays: Home's wall and spine, the notice pane, Settings' two columns, Showtimes three
+  across, Watchlist Years four across, Insights, Film Club, games, the Web, Wrapped (all
+  looked at upright in the shell and Safari the same day). Only the two-page BOOKS stand
+  down: the film page and the Rate page are the folded page there (banner on top, the page
+  scrolls). In JS that is `duoBook()` (open AND not tall), never `duo.open`; in duo.scss
+  every book rule is `html.duo-open:not(.duo-tall)` (`duo.test.js` checks). Upright in
+  Safari the header's search box stops short of the name. A new screen is looked at in
+  all three shapes: `node scripts/preview/screen-tour.mjs <dist> <out>` (SHAPES=
+  shell-portrait,safari-portrait,shell-open,shell-folded) photographs every main screen.
 - **Other screens** were looked at one by one at both sizes (2026-12-09). Open, Insights
   drops its 600-point column and Showtimes goes three across; the rest already fill
   the width. A new screen should be looked at with `duo` sizes before it ships.

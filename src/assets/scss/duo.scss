@@ -330,25 +330,31 @@ html.duo .movie-detail-page .movie-content > .container {
    The right page is its own scroller and the screen itself never scrolls,
    so the poster cannot move ("I want the poster on the left to stay put …
    it should really just scroll the information on the right-hand side").
-   Sticky positioning was the first try and drifted on his phone. */
-html.duo-open .cinema-roll:has(.movie-detail-page) {
+   Sticky positioning was the first try and drifted on his phone.
+
+   Only while the open phone is held WIDE. Turned upright (`duo-tall`, about
+   585 points of page) two pages were a strip of poster and a squeezed column
+   ("that doesn't really fit this shape … the banner at the top and the
+   information below it", 2026-12-12), so there it is the folded page. The
+   Rate page's book below follows the same rule; `duoBook()` is the JS half. */
+html.duo-open:not(.duo-tall) .cinema-roll:has(.movie-detail-page) {
   height: 100dvh;
   min-height: 0 !important;
   overflow: hidden;
 }
 
 /* The screen itself has nowhere to scroll and must not rubber-band. */
-html.duo-open:has(.movie-detail-page),
-html.duo-open:has(.movie-detail-page) body {
+html.duo-open:not(.duo-tall):has(.movie-detail-page),
+html.duo-open:not(.duo-tall):has(.movie-detail-page) body {
   overflow: hidden;
   overscroll-behavior: none;
 }
 
-html.duo-open .cinema-roll:has(.movie-detail-page) .app-main {
+html.duo-open:not(.duo-tall) .cinema-roll:has(.movie-detail-page) .app-main {
   min-height: 0;
 }
 
-html.duo-open .movie-detail-page {
+html.duo-open:not(.duo-tall) .movie-detail-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -356,23 +362,23 @@ html.duo-open .movie-detail-page {
   overflow: hidden;
 }
 
-html.duo-open .movie-detail-page .movie-header {
+html.duo-open:not(.duo-tall) .movie-detail-page .movie-header {
   height: 100% !important;
 }
 
-html.duo-open .movie-detail-page .movie-header .backdrop-image.duo-poster {
+html.duo-open:not(.duo-tall) .movie-detail-page .movie-header .backdrop-image.duo-poster {
   object-position: center top;
 }
 
 /* The poster names the film; the title over it is only wanted on a backdrop. */
-html.duo-open .movie-detail-page .movie-header:has(.duo-poster) .header-overlay {
+html.duo-open:not(.duo-tall) .movie-detail-page .movie-header:has(.duo-poster) .header-overlay {
   display: none;
 }
 
 /* The right page starts below the bug button's corner, and runs nearly to
    the screen's edge: the phone's own column is already a margin there. */
-html.duo-open .movie-detail-page .movie-content,
-html.duo-open .movie-detail-page .loading-container {
+html.duo-open:not(.duo-tall) .movie-detail-page .movie-content,
+html.duo-open:not(.duo-tall) .movie-detail-page .loading-container {
   height: 100%;
   margin: 0 !important;
   max-width: none !important;
@@ -383,12 +389,12 @@ html.duo-open .movie-detail-page .loading-container {
   -webkit-overflow-scrolling: touch;
 }
 
-html.duo-open .movie-detail-page .movie-content > .container {
+html.duo-open:not(.duo-tall) .movie-detail-page .movie-content > .container {
   max-width: none !important;
 }
 
 /* The back link on the poster gets a proper tap target. */
-html.duo-open .movie-detail-page .movie-header .home-link {
+html.duo-open:not(.duo-tall) .movie-detail-page .movie-header .home-link {
   left: 0;
   padding: 14px 18px 14px 12px;
   top: 0;
@@ -402,23 +408,23 @@ html.duo-open .movie-detail-page .movie-header .home-link {
    the whole form is the right page, its own scroller, filling that half.
    The neighbours strip stays pinned to the right page's bottom: it is sticky
    inside the page that scrolls. Folded, nothing here applies. */
-html.duo-open .cinema-roll:has(.rate-movie) {
+html.duo-open:not(.duo-tall) .cinema-roll:has(.rate-movie) {
   height: 100dvh;
   min-height: 0 !important;
   overflow: hidden;
 }
 
-html.duo-open:has(.rate-movie),
-html.duo-open:has(.rate-movie) body {
+html.duo-open:not(.duo-tall):has(.rate-movie),
+html.duo-open:not(.duo-tall):has(.rate-movie) body {
   overflow: hidden;
   overscroll-behavior: none;
 }
 
-html.duo-open .cinema-roll:has(.rate-movie) .app-main {
+html.duo-open:not(.duo-tall) .cinema-roll:has(.rate-movie) .app-main {
   min-height: 0;
 }
 
-html.duo-open .rate-movie {
+html.duo-open:not(.duo-tall) .rate-movie {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -427,15 +433,15 @@ html.duo-open .rate-movie {
   overflow: hidden;
 }
 
-html.duo-open .rate-movie .rate-movie-header {
+html.duo-open:not(.duo-tall) .rate-movie .rate-movie-header {
   height: 100% !important;
 }
 
-html.duo-open .rate-movie .rate-movie-header .backdrop-image.duo-poster {
+html.duo-open:not(.duo-tall) .rate-movie .rate-movie-header .backdrop-image.duo-poster {
   object-position: center top;
 }
 
-html.duo-open .rate-movie .rate-movie-content {
+html.duo-open:not(.duo-tall) .rate-movie .rate-movie-content {
   height: 100%;
   margin: 0 !important;
   max-width: none !important;
@@ -447,7 +453,7 @@ html.duo-open .rate-movie .rate-movie-content {
 }
 
 /* The back link on the poster gets a proper tap target. */
-html.duo-open .rate-movie .rate-movie-header .home-link {
+html.duo-open:not(.duo-tall) .rate-movie .rate-movie-header .home-link {
   left: 0;
   padding: 14px 18px 14px 12px;
   top: 0;
@@ -516,6 +522,12 @@ html.duo-open .home .home-notices .notice-placeholder {
 
 html.duo-open .home .search-bar {
   margin-bottom: 0 !important;
+}
+
+/* Upright (`duo-tall`) the header line is ~585 points, and the box's usual
+   416 ran under the name at the right end. It stops short of the name. */
+html.duo-open.duo-tall .home .search-bar {
+  max-width: min(416px, calc(100vw - 19rem)) !important;
 }
 
 /* The X that hides a notice for the day is small and dim, in the strip's top
@@ -1583,7 +1595,7 @@ html.duo-native .app-main > * {
 }
 
 html.duo-native .app-main > .movie-detail-page,
-html.duo-native.duo-open .app-main > .rate-movie,
+html.duo-native.duo-open:not(.duo-tall) .app-main > .rate-movie,
 html.duo-native.duo-open .app-main > .home {
   padding-top: 0 !important;
 }
@@ -1668,7 +1680,7 @@ html.duo-native .movie-detail-page .movie-content > .container {
 
 /* The Rate page's right page: the bug button is up in the column, so the
    form starts near the top, and the column beside it needs a margin. */
-html.duo-native.duo-open .rate-movie .rate-movie-content {
+html.duo-native.duo-open:not(.duo-tall) .rate-movie .rate-movie-content {
   padding-right: 0.75rem !important;
   padding-top: 1rem !important;
 }

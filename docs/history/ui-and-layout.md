@@ -900,3 +900,20 @@ control swaps the tapped number out before the tap bubbles to the tile, so
 instead. I had shipped the step having tapped four times and never the fifth. The check
 that caught both: eight taps each at the tile's centre, its corner and on the number,
 reading the step after every tap.
+
+## The open Duo turned upright (2026-12-12)
+
+Report from the shell, a film open, the open phone rotated to portrait: the side-by-side
+spread "doesn't really fit this shape … go to the mode that we use on the closed phone, or
+at least something more akin to that with the banner at the top of the information below
+it". Then: "now that we can identify open portrait … make sure that we're looking at all of
+our other screens". The open/folded test read only the page's short side, so upright (about
+669x951, the phone's column still down the right, Matt confirmed) counted as open. Every
+main screen was photographed upright in the shell and in Safari before changing anything
+(`scripts/preview/screen-tour.mjs`). Only the two books (film page, Rate page) were wrong:
+a strip of cropped poster beside a squeezed column. Everything else fit 585 points as it
+fits 867. So upright is open plus `duo-tall`, the books stand down there (`duoBook()`,
+`:not(.duo-tall)`), and the one other thing found, Safari's header search box running under
+the name, was narrowed. Option not taken: making upright a "big folded phone" for every
+screen. It would have given Home a four-across wall of 146-point cells and the horizontal
+bar, for no gain over the open layouts that already fit.

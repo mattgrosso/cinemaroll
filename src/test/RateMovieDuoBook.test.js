@@ -35,7 +35,7 @@ function mountWith (library = []) {
   return mount(RateMovie, { global: { mocks: { $store, $route: { query: {} }, $router: { push: vi.fn() } } } })
 }
 
-afterEach(() => { duo.is = false; duo.open = false })
+afterEach(() => { duo.is = false; duo.open = false; duo.tall = false })
 
 describe('the Rate page on the open Duo', () => {
   it('open, the poster stands in for the backdrop banner', () => {
@@ -64,6 +64,13 @@ describe('the Rate page on the open Duo', () => {
     }
   })
 
+  it('open but upright, the banner stays, as folded', () => {
+    duo.is = true; duo.open = true; duo.tall = true
+    const img = mountWith().find('.rate-movie-header img')
+    expect(img.classes()).not.toContain('duo-poster')
+    expect(img.attributes('src')).toMatch(/w1280\/b\.jpg$/)
+  })
+
   it('a finger on the poster scrolls the form beside it', () => {
     duo.is = true; duo.open = true
     const w = mountWith()
@@ -79,9 +86,9 @@ describe('the Rate page on the open Duo', () => {
   it('the stylesheet lays it out as two pages, the form scrolling by itself, open only', () => {
     const scss = readFileSync(resolve(process.cwd(), 'src/assets/scss/duo.scss'), 'utf8')
     const rule = (sel) => { const at = scss.indexOf(sel + ' {'); return at < 0 ? '' : scss.slice(at, scss.indexOf('}', at)) }
-    expect(rule('html.duo-open .rate-movie')).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/)
-    expect(rule('html.duo-open .rate-movie .rate-movie-content')).toMatch(/overflow-y: auto/)
-    expect(rule('html.duo-open .rate-movie .rate-movie-content')).toMatch(/max-width: none/)
+    expect(rule('html.duo-open:not(.duo-tall) .rate-movie')).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/)
+    expect(rule('html.duo-open:not(.duo-tall) .rate-movie .rate-movie-content')).toMatch(/overflow-y: auto/)
+    expect(rule('html.duo-open:not(.duo-tall) .rate-movie .rate-movie-content')).toMatch(/max-width: none/)
     // Nothing restyles the folded Rate page.
     for (const block of scss.split('}')) {
       const sel = block.split('{')[0]

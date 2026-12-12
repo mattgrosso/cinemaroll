@@ -400,7 +400,7 @@ import { countViewingTagUsage, sortVocabularyByUsage } from "../utils/tags.js";
 import RatingSelect from "./RatingSelect.vue";
 import DetailSection from "./DetailSection.vue";
 import notFoundImage from "../assets/images/Image_not_available.png";
-import { duo } from "../utils/duo.js";
+import { duoBook } from "../utils/duo.js";
 import { createPosterScroll } from "../assets/javascript/duoPosterScroll.js";
 import { coverFlowLayout, coverFlowPose, neighborWindow } from "../assets/javascript/rankNeighbors.js";
 
@@ -799,10 +799,10 @@ export default {
         .filter((tag) => tag && tag.title);
       return sortVocabularyByUsage(vocabulary, this.viewingTagUsageCounts);
     },
-    // Only when the phone is open; folded, the page is every phone's. Your
+    // Only on the open phone held wide; folded or upright, the page is every phone's. Your
     // own chosen poster first, as on the film's page.
     duoPosterPath () {
-      if (!(duo.is && duo.open)) return null;
+      if (!duoBook()) return null;
       return this.previousEntry?.customPosterPath || this.movieToRate?.poster_path || null;
     },
     rateBannerUrl () {
@@ -1193,7 +1193,7 @@ export default {
       }
 
       // On an open Duo the form is its own scroller and the window can't move.
-      if (duo.is && duo.open) {
+      if (duoBook()) {
         this.$el?.querySelector?.('.rate-movie-content')?.scrollTo?.({ top: 0, behavior: 'smooth' });
       } else {
         window.scroll({

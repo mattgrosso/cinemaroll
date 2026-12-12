@@ -859,7 +859,7 @@ import { findOtherAwardsForMovie } from '../assets/javascript/otherAwards.js';
 import { sortByAcademyCategoryOrder } from '../assets/javascript/academyAwards.js';
 import { awardNameWithThe } from '../assets/javascript/personalAwards.js';
 import { warmImageCache, posterUrl, backdropUrl } from '../assets/javascript/offlinePosterCache.js';
-import { duo } from '../utils/duo.js';
+import { duoBook } from '../utils/duo.js';
 import { createPosterScroll } from '../assets/javascript/duoPosterScroll.js';
 import { orderPosterOptions, userLanguageFrom, POSTER_FIRST_PAGE, POSTER_PAGE_STEP } from '../assets/javascript/posterOptions.js';
 import { countDirectors, countCastCrew, countGenres, countKeywords, countStudios, countPlaces } from '../assets/javascript/entityCounts.js';
@@ -1010,8 +1010,8 @@ export default {
       ];
     },
     duoPosterPath () {
-      // Only when the phone is open; folded, the page is every phone's.
-      return duo.is && duo.open ? (this.getPosterPath(this.result) || null) : null;
+      // Only on the open phone held wide; folded or upright, the page is every phone's.
+      return duoBook() ? (this.getPosterPath(this.result) || null) : null;
     },
     shownPosterOptions () {
       return this.posterOptions.slice(0, this.postersShown);
@@ -2488,7 +2488,7 @@ export default {
     // On an open iPhone Duo the right-hand page scrolls by itself (duo.scss),
     // so the window has nowhere to go; everywhere else, as it always was.
     scrollArtworkIntoView (section) {
-      if (duo.is && duo.open) {
+      if (duoBook()) {
         section.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }

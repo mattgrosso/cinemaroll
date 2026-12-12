@@ -12,7 +12,17 @@ import { reactive } from 'vue';
 import { bannerColour } from '../assets/javascript/bannerColour.js';
 import { isNativeShell } from './nativeShell.js';
 
-export const duo = reactive({ is: false, open: false, native: false });
+export const duo = reactive({ is: false, open: false, tall: false, native: false });
+
+// The open phone turned upright ("open portrait", 2026-12-12): about 669 by 951,
+// the phone's column still down the right. It is still OPEN (`duo-open`, so
+// Home's wall, Showtimes' three across and the rest keep their open layouts,
+// which fit the width), and also TALL (`duo-tall`): the two-page books (a
+// film's page, the Rate page) need two wide pages and go back to the folded
+// layout there, banner on top. `duoBook()` is the one test for them.
+export function duoBook () {
+  return duo.is && duo.open && !duo.tall;
+}
 
 export function duoState ({ ua, screenW, screenH, innerW, innerH }) {
   const short = Math.min(screenW, screenH);
@@ -20,7 +30,12 @@ export function duoState ({ ua, screenW, screenH, innerW, innerH }) {
   const is = /iPhone/.test(ua || '') && short >= 440 && long / short < 1.6;
   // The page, not the screen, says which way it is folded: folded it is
   // under 400 points on its short side, open it is over 580.
-  return { is, open: is && isOpenPage(innerW, innerH) };
+  const open = is && isOpenPage(innerW, innerH);
+  return { is, open, tall: open && isTallPage(innerW, innerH) };
+}
+
+export function isTallPage (innerW, innerH) {
+  return innerH > innerW;
 }
 
 export function isOpenPage (innerW, innerH) {
@@ -51,13 +66,18 @@ function apply () {
     try { localStorage.setItem(REMEMBER, '1'); } catch { /* private mode */ }
   } else if (remembered()) {
     next.is = true;
-    next.open = isOpenPage(Math.max(window.innerWidth, root.clientWidth), Math.max(window.innerHeight, root.clientHeight));
+    const w = Math.max(window.innerWidth, root.clientWidth);
+    const h = Math.max(window.innerHeight, root.clientHeight);
+    next.open = isOpenPage(w, h);
+    next.tall = next.open && isTallPage(w, h);
   }
   duo.is = next.is;
   duo.open = next.open;
+  duo.tall = next.tall;
   root.classList.toggle('duo', next.is);
   root.classList.toggle('duo-open', next.is && next.open);
   root.classList.toggle('duo-folded', next.is && !next.open);
+  root.classList.toggle('duo-tall', next.is && next.tall);
   applyNative(root, next);
   if (next.is) paintColumn();
 }
