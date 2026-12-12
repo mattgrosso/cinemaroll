@@ -12,7 +12,21 @@ import { reactive } from 'vue';
 import { bannerColour } from '../assets/javascript/bannerColour.js';
 import { isNativeShell } from './nativeShell.js';
 
-export const duo = reactive({ is: false, open: false, tall: false, native: false });
+// 2026-12-12: the Duo's layout is every screen's layout. Matt, after four
+// days with it: the poster wall, the notice as a tile in the wall and the rest
+// "could be brought over to the regular iPhones", and "a lot of the lessons
+// we've learned from the duo could be applied certainly to the iPad for
+// portrait and landscape … [and] to larger screens". So `is` is now true
+// everywhere, and the page's own size picks the shape: narrow is `folded`
+// (a phone), wide is `open` (an iPad, a desktop window, a phone on its
+// side), and a wide page taller than it is wide is also `tall` (an iPad held
+// upright). `phone` says the screen really is an iPhone Duo, for the few
+// things that are about that phone's body: its side column's colour, the
+// memory across a fold, and the page-size rule that tells its two halves apart.
+export const duo = reactive({ is: false, phone: false, open: false, tall: false, native: false });
+
+// A page this wide gets the open layout on anything that is not a Duo.
+export const WIDE_PAGE = 600;
 
 // The open phone turned upright ("open portrait", 2026-12-12): about 669 by 951,
 // the phone's column still down the right. It is still OPEN (`duo-open`, so
@@ -27,11 +41,12 @@ export function duoBook () {
 export function duoState ({ ua, screenW, screenH, innerW, innerH }) {
   const short = Math.min(screenW, screenH);
   const long = Math.max(screenW, screenH);
-  const is = /iPhone/.test(ua || '') && short >= 440 && long / short < 1.6;
-  // The page, not the screen, says which way it is folded: folded it is
-  // under 400 points on its short side, open it is over 580.
-  const open = is && isOpenPage(innerW, innerH);
-  return { is, open, tall: open && isTallPage(innerW, innerH) };
+  const phone = /iPhone/.test(ua || '') && short >= 440 && long / short < 1.6;
+  // On the Duo the page, not the screen, says which way it is folded: folded
+  // it is under 400 points on its short side, open it is over 580. Anything
+  // else is open when the page is wide enough for the open layout.
+  const open = phone ? isOpenPage(innerW, innerH) : innerW >= WIDE_PAGE;
+  return { is: true, phone, open, tall: open && isTallPage(innerW, innerH) };
 }
 
 export function isTallPage (innerW, innerH) {
@@ -62,24 +77,26 @@ function apply () {
     innerW: Math.max(window.innerWidth, root.clientWidth),
     innerH: Math.max(window.innerHeight, root.clientHeight)
   });
-  if (next.is) {
+  if (next.phone) {
     try { localStorage.setItem(REMEMBER, '1'); } catch { /* private mode */ }
   } else if (remembered()) {
-    next.is = true;
+    next.phone = true;
     const w = Math.max(window.innerWidth, root.clientWidth);
     const h = Math.max(window.innerHeight, root.clientHeight);
     next.open = isOpenPage(w, h);
     next.tall = next.open && isTallPage(w, h);
   }
   duo.is = next.is;
+  duo.phone = next.phone;
   duo.open = next.open;
   duo.tall = next.tall;
   root.classList.toggle('duo', next.is);
   root.classList.toggle('duo-open', next.is && next.open);
   root.classList.toggle('duo-folded', next.is && !next.open);
   root.classList.toggle('duo-tall', next.is && next.tall);
+  root.classList.toggle('duo-phone', next.phone);
   applyNative(root, next);
-  if (next.is) paintColumn();
+  if (next.phone) paintColumn();
 }
 
 // Inside the iOS shell (utils/nativeShell.js) the page covers the WHOLE
@@ -170,7 +187,7 @@ let bannerTint = null;
 let bannerShown = () => false;
 
 function paintColumn () {
-  if (!duo.is) return;
+  if (!duo.phone) return;
   const screen = document.querySelector('.app-main > *');
   const own = columnColourFor(screen && getComputedStyle(screen).backgroundColor);
   // Not in the shell: it has no banner photo, and the tint showed as an orange
@@ -198,7 +215,7 @@ export function startDuo (router, store) {
   window.addEventListener('cinemaroll-status', apply);
   window.screen?.orientation?.addEventListener?.('change', recheck);
   if (typeof ResizeObserver === 'function') new ResizeObserver(recheck).observe(document.documentElement);
-  if (!duo.is) return;
+  if (!duo.phone) return;
   paintColumnSoon();
   if (router) router.afterEach(paintColumnSoon);
   if (store) {

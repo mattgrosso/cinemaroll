@@ -22,6 +22,20 @@ export const WALLS = {
   folded: { cols: 4, top: 4 }
 };
 
+// 2026-12-12: the wall is every screen's Home now, not only the Duo's (Matt:
+// "a lot of the lessons we've learned from the duo could be applied certainly
+// to the iPad … and then … to larger screens"). A wide wall gets more cells
+// across, each about as wide as the open Duo's, so a poster is never the size
+// of a door: six up to an iPad held upright, eight on one held sideways, and
+// on up with the window. `width` is the wall's own width in points.
+export const CELL_WIDTH = 150;
+export const MAX_COLS = 14;
+export function wallCols (mode, width = 0) {
+  const { cols } = WALLS[mode] || WALLS.open;
+  if (mode !== 'open' || !(width > 0)) return cols;
+  return Math.max(cols, Math.min(MAX_COLS, Math.round(width / CELL_WIDTH)));
+}
+
 // Home's notice as a pane IN the wall (Matt, 2026-12-10: the strip across the
 // top "looks bad … maybe it could be like a pane that fits into the grid in the
 // top right … and the posters flow around it. Then we could also have different
@@ -72,8 +86,7 @@ export function paneFormStart (mode, notice) {
 }
 
 // The pane's box in points, for a wall `width` wide.
-export function paneBox (pane, width, mode = 'open') {
-  const { cols } = WALLS[mode] || WALLS.open;
+export function paneBox (pane, width, mode = 'open', cols = wallCols(mode)) {
   const cell = (width - (cols - 1) * WALL_LINE) / cols;
   const across = Math.min(pane.cols, cols);
   return {
@@ -101,8 +114,7 @@ export function wantedSize (score, mode) {
 // films are then laid as single cells so the bottom edge comes out nearly level.
 // `reserve` ({ cols, rows }) keeps that many cells free at the top right
 // (Home's notice pane); the films flow around it.
-export function mosaicLayout (scores, mode, complete = true, fitRows = 0, reserve = null) {
-  const { cols } = WALLS[mode] || WALLS.open;
+export function mosaicLayout (scores, mode, complete = true, fitRows = 0, reserve = null, cols = wallCols(mode)) {
   const earned = scores.map((score) => wantedSize(score, mode));
   const base = place(earned, cols, complete, reserve);
   if (!complete || !(fitRows > 0) || wallHeight(base) >= fitRows) return base;
@@ -127,8 +139,7 @@ export function wallHeight (wall) {
 // height (cells are 2:3 posters, a 4px line between), and a tile may run a
 // little past the bottom (under half a row) rather than leave a band empty.
 export const WALL_LINE = 4;
-export function screenRows ({ width, height, mode }) {
-  const { cols } = WALLS[mode] || WALLS.open;
+export function screenRows ({ width, height, mode, cols = wallCols(mode) }) {
   if (!(width > 0) || !(height > 0)) return 0;
   const row = (width - (cols - 1) * WALL_LINE) / cols * 1.5;
   return Math.max(1, Math.floor((height + WALL_LINE) / (row + WALL_LINE) + 0.4));

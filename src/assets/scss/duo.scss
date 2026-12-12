@@ -1,6 +1,10 @@
-/* The iPhone Duo's own layout (2026-12-09). EVERY rule here starts with
-   html.duo, the class utils/duo.js puts on <html> only on that phone, so no
-   other phone, tablet or computer is touched (duo.test.js holds that).
+/* The layout that began as the iPhone Duo's (2026-12-09) and, since
+   2026-12-12, is every screen's: utils/duo.js puts `duo` on <html> everywhere,
+   with `duo-folded` on a narrow page (a phone) or `duo-open` on a wide one (an
+   iPad, a desktop window), plus `duo-tall` when a wide page is upright. Rules
+   about the Duo's BODY (its status column down the right edge) start with
+   html.duo-phone, and the shell's with html.duo-native; everything else here
+   is for all of them.
 
    The phone's status column runs down the right edge, outside the page. A
    web page cannot draw in it; iOS fills it with the page's BODY colour and
@@ -21,11 +25,11 @@ html.duo {
    page under the status bar. The Duo's status bar is down the side, so the
    line guards nothing and just shows as a grey bar (Matt: "it looks bad here
    when the phone is open. It looks bad when the phone is closed too"). */
-html.duo {
+html.duo-phone {
   --top-strip: 0px !important;
 }
 
-html.duo .top-strip {
+html.duo-phone .top-strip {
   display: none !important;
 }
 
@@ -312,11 +316,11 @@ html.duo .home ul.grid-layout.duo-mosaic > li > img.poster {
    The phone's own column is already a margin there, so the details run to
    the page's edge and line up with the right edge of the banner ("we don't
    need that right-hand padding anymore … it just looks kind of awkward"). */
-html.duo .movie-detail-page .movie-content {
+html.duo-phone .movie-detail-page .movie-content {
   padding-right: 0 !important;
 }
 
-html.duo .movie-detail-page .movie-content > .container {
+html.duo-phone .movie-detail-page .movie-content > .container {
   padding-right: 0 !important;
 }
 
@@ -470,10 +474,11 @@ html.duo-open .insights {
   padding-right: 1rem;
 }
 
-/* Showtimes drew two enormous posters a row. Three fit the open screen and
-   still leave each poster room to be swiped. */
+/* Showtimes drew two enormous posters a row. Three fit the open Duo and
+   still leave each poster room to be swiped; a wider page (an iPad on its
+   side, a desktop window) gets as many as fit at about that size. */
 html.duo-open .showtimes .st-grid {
-  grid-template-columns: repeat(3, 1fr) !important;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)) !important;
 }
 
 /* Open, the search suggestions go DOWNWARD. On other phones (and the folded
@@ -1955,59 +1960,29 @@ html.duo-native .home .active-filters-section .badge .btn-close::after {
   position: absolute;
 }
 
-/* A year is a stepper, not a hundred buttons. */
+/* A year is the row of every year, on a line of its own above the chips.
+   It was a stepper here for two days (back a year, on a year); Matt,
+   2026-12-12: "I don't like the year stepper. I miss my list of years."
+   Tapping the year that is on takes it off. */
 html.duo-native .home .active-filters-section .year-scroller {
-  display: none !important;
+  flex: 1 1 100%;
+  gap: 6px;
+  order: -1;
+  padding: 0 0 4px;
+  scrollbar-width: none;
 }
 
-html.duo-native .home .active-filters-section .year-stepper {
-  align-items: center;
-  background: #0d6efd;
+html.duo-native .home .active-filters-section .year-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+html.duo-native .home .active-filters-section .year-scroller-pill {
   border-radius: 999px;
-  color: #fff;
-  display: inline-flex;
-  min-height: 34px;
-}
-
-html.duo-native .home .active-filters-section .year-stepper button {
-  align-items: center;
-  background: none;
-  border: 0;
-  color: #fff;
-  display: flex;
-  height: 34px;
-  justify-content: center;
-  padding: 0;
-  position: relative;
-  width: 34px;
-}
-
-/* Drawn 34 tall to keep the band slim; the tap reaches 40. */
-html.duo-native .home .active-filters-section .year-stepper button::after {
-  content: "";
-  inset: -3px 0;
-  position: absolute;
-}
-
-html.duo-native .home .active-filters-section .year-stepper button:disabled {
-  opacity: 0.35;
-}
-
-html.duo-native .home .active-filters-section .year-stepper button:active:not(:disabled) {
-  opacity: 0.55;
-}
-
-html.duo-native .home .active-filters-section .year-stepper-year {
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  min-width: 2.6rem;
-  text-align: center;
-}
-
-html.duo-native .home .active-filters-section .year-stepper-remove {
-  border-left: 1px solid rgba(255, 255, 255, 0.35) !important;
-  font-size: 0.7rem;
+  font-weight: 600;
+  min-height: 40px;
+  min-width: 60px;
 }
 
 /* Wikipedia and Add a filter stay small; Clear is a word, at the right end. */

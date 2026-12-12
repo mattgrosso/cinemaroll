@@ -353,6 +353,32 @@ In the installed app the 8px top line (`--top-strip`, App.vue) also lies over th
 page top: BackLink and the bug button get the line's height + 5px in App.vue's
 standalone block (2026-12-03). A new top-pinned thing measured from the page top does too.
 
+## The Duo's layout is every screen's layout (2026-12-12)
+
+It began as the iPhone Duo's own (the section below, 2026-12-09). After four days Matt asked
+for it everywhere: the poster wall and the notice tile on "the regular iPhones", and "a lot of
+the lessons we've learned from the duo could be applied certainly to the iPad for portrait and
+landscape … [and] to larger screens … put some love onto those other screen sizes". So:
+
+- `duo.is` is true on EVERY device and `html.duo` is always set. The page's width picks the
+  shape: under 600 points is `duo-folded` (a phone: ordinary header and rainbow bar, the wall
+  four cells across, the notice a tile in the wall); 600 and over is `duo-open` (an iPad, a
+  desktop window, a phone on its side: the one-line header, the rainbow down the right edge,
+  the wall, the two-page film and Rate pages), plus `duo-tall` when that page is upright.
+- `duo.phone` / `html.duo-phone` is the real Duo (known by its screen's shape). Use it for
+  anything about that phone's BODY: the status column's colour, no top strip, a film page with
+  no right margin. `html.duo-native` is still only the shell.
+- A wide wall gets more cells, not bigger posters: `wallCols(mode, width)` in `duoMosaic.js`
+  (about 150 points a cell: 6 on an upright iPad, 8 sideways, 9 at 1440, 12 at 1920). Home
+  hands the count to the grid as `--wall-cols`. Any new "open" layout must be looked at from
+  600 points to 1920, not only at the Duo's 867.
+- Matt does NOT want the rainbow bar changed on phones, nor the shell's search band brought to
+  them. He does not like a year stepper: a year is always the row of years (tap the one that
+  is on to take it off).
+- Still to bring over (agreed 2026-12-12): Settings as its own screen everywhere, Watchlist
+  Years as a wall, Film Club Activity's screen-filling posters (both shell-only today), and a
+  proper look at every other screen on the iPad and desktop.
+
 ## The iPhone Duo has its own layout (2026-12-09)
 
 **Inside the iOS shell the rainbow lives in the phone's column (2026-12-10).** Matt runs Cinema

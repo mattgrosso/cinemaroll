@@ -5,27 +5,27 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { duo, duoBook, duoState, columnColourFor, isOpenPage, isTallPage } from '../utils/duo.js';
 import MovieDetail from '../components/MovieDetail.vue';
-import { mosaicLayout, wantedSize, WALLS, wallHeight, screenRows, PANES, paneBox } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout, wantedSize, WALLS, wallHeight, screenRows, PANES, paneBox, wallCols } from '../assets/javascript/duoMosaic.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15';
 
 describe('knowing the iPhone Duo by its shape', () => {
   it('folded: the 466x678 screen with a 382-wide page', () => {
-    expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 382, innerH: 678 })).toEqual({ is: true, open: false, tall: false });
+    expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 382, innerH: 678 })).toEqual({ is: true, phone: true, open: false, tall: false });
   });
 
   it('open: the page is wide both ways', () => {
-    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 867, innerH: 669 })).toEqual({ is: true, open: true, tall: false });
+    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 867, innerH: 669 })).toEqual({ is: true, phone: true, open: true, tall: false });
     // Should the screen keep reporting the outer size, the page still says open.
-    expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 867, innerH: 669 })).toEqual({ is: true, open: true, tall: false });
+    expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 867, innerH: 669 })).toEqual({ is: true, phone: true, open: true, tall: false });
   });
 
   // Report 2026-12-12: the open phone turned upright kept the side-by-side film page.
   it('open and upright: still open, and tall', () => {
     // Safari's page stops at the phone's column; the shell's covers it.
-    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 585, innerH: 951 })).toEqual({ is: true, open: true, tall: true });
-    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 669, innerH: 951 })).toEqual({ is: true, open: true, tall: true });
+    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 585, innerH: 951 })).toEqual({ is: true, phone: true, open: true, tall: true });
+    expect(duoState({ ua: IPHONE, screenW: 669, screenH: 951, innerW: 669, innerH: 951 })).toEqual({ is: true, phone: true, open: true, tall: true });
     // Folded is never "tall": it is upright already, and has its own layout.
     expect(isTallPage(382, 678)).toBe(true);
     expect(duoState({ ua: IPHONE, screenW: 466, screenH: 678, innerW: 382, innerH: 678 }).tall).toBe(false);
@@ -41,8 +41,48 @@ describe('knowing the iPhone Duo by its shape', () => {
       ['Mozilla/5.0 (Linux; Android 15) Chrome/130 Mobile', 673, 841] // a folding Android
     ];
     for (const [ua, screenW, screenH] of others) {
-      expect(duoState({ ua, screenW, screenH, innerW: screenW, innerH: screenH }).is, `${screenW}x${screenH}`).toBe(false);
+      expect(duoState({ ua, screenW, screenH, innerW: screenW, innerH: screenH }).phone, `${screenW}x${screenH}`).toBe(false);
     }
+  });
+
+  // Matt, 2026-12-12: the Duo's layout is brought to "the regular iPhones",
+  // "the iPad for portrait and landscape" and "larger screens". Every screen
+  // gets it, and the page's width picks the shape.
+  it('every screen gets the layout: narrow is folded, wide is open, wide and upright is tall', () => {
+    const at = (innerW, innerH, ua = IPHONE) => duoState({ ua, screenW: innerW, screenH: innerH, innerW, innerH });
+    expect(at(402, 874)).toEqual({ is: true, phone: false, open: false, tall: false }); // an iPhone
+    expect(at(874, 402)).toEqual({ is: true, phone: false, open: true, tall: false }); // on its side
+    expect(at(834, 1178, IPAD)).toEqual({ is: true, phone: false, open: true, tall: true }); // Matt's iPad upright
+    expect(at(1210, 624, IPAD)).toEqual({ is: true, phone: false, open: true, tall: false }); // and sideways
+    expect(at(1440, 900, 'Mozilla/5.0 (Macintosh) Chrome/140')).toEqual({ is: true, phone: false, open: true, tall: false });
+    expect(at(480, 900, 'Mozilla/5.0 (Macintosh) Chrome/140').open).toBe(false); // a narrow desktop window
+  });
+});
+
+describe('a wide wall gets more cells across, not bigger posters', () => {
+  it('six on the open Duo and an upright iPad, more as the page widens, never fewer', () => {
+    expect(wallCols('folded', 358)).toBe(4);
+    expect(wallCols('folded', 2000)).toBe(4);
+    expect(wallCols('open', 0)).toBe(6);
+    expect(wallCols('open', 783)).toBe(6); // the open Duo in the shell
+    expect(wallCols('open', 788)).toBe(6); // an iPad upright
+    expect(wallCols('open', 1164)).toBe(8); // an iPad sideways
+    expect(wallCols('open', 1394)).toBe(9);
+    expect(wallCols('open', 1874)).toBe(12);
+    expect(wallCols('open', 5000)).toBe(14);
+  });
+
+  it('the wall, the rows a screen holds and the pane all take the wider count', () => {
+    const scores = Array.from({ length: 60 }, (_, i) => (i % 7 === 0 ? 9.5 : i % 3 === 0 ? 8 : 6));
+    const wall = mosaicLayout(scores, 'open', true, 0, { cols: 3, rows: 2 }, 9);
+    cellsOf(wall, 9);
+    // Nothing sits in the pane's cells (the top right three, two rows down).
+    expect(wall.some((tile) => tile.row <= 2 && tile.col + tile.span - 1 >= 7)).toBe(false);
+    expect(screenRows({ width: 1394, height: 800, mode: 'open', cols: 9 })).toBeGreaterThan(screenRows({ width: 1394, height: 800, mode: 'open' }));
+    // A pane of three cells is the same size in points whatever the wall's width.
+    const narrow = paneBox({ cols: 3, rows: 1 }, 783, 'open', 6);
+    const wide = paneBox({ cols: 3, rows: 1 }, 1394, 'open', 9);
+    expect(Math.abs(narrow.width - wide.width)).toBeLessThan(80);
   });
 });
 
@@ -90,7 +130,7 @@ describe('folding and unfolding is noticed', () => {
   });
 
   it('a phone once seen to be a Duo stays one through a fold', () => {
-    expect(source).toMatch(/else if \(remembered\(\)\) \{\s*next\.is = true;/);
+    expect(source).toMatch(/else if \(remembered\(\)\) \{\s*next\.phone = true;/);
   });
 });
 
@@ -261,7 +301,7 @@ describe('a short list fills the screen (report 2026-12-11: two small posters)',
 
   it('Home hands the screen\'s rows to every wall, half a screen to each group', () => {
     const home = readFileSync(resolve(__dirname, '../components/Home.vue'), 'utf8');
-    expect(home).toMatch(/mosaicLayout\([^;]*fitRows, reserve\)/);
+    expect(home).toMatch(/mosaicLayout\([^;]*fitRows, reserve, cols\)/);
     expect(home).toMatch(/duoWallFor\(group\.movies, true, 0\.5\)/);
     expect(home).toMatch(/window\.addEventListener\('resize', this\.measureDuoScreen\)/);
   });
@@ -342,8 +382,9 @@ describe('Duo header and film page, second round', () => {
   });
 
   it('no thin line across the top on the Duo', () => {
-    expect(scss).toMatch(/html\.duo \{\s*--top-strip: 0px !important;/);
-    expect(scss).toMatch(/html\.duo \.top-strip \{\s*display: none !important;/);
+    // Only the real Duo: every other iPhone needs the strip (2026-12-12, the layout went to every screen).
+    expect(scss).toMatch(/html\.duo-phone \{\s*--top-strip: 0px !important;/);
+    expect(scss).toMatch(/html\.duo-phone \.top-strip \{\s*display: none !important;/);
   });
 
   it('open film page: the right page scrolls by itself and the title is not laid over the poster', () => {
@@ -487,8 +528,8 @@ describe('Duo, round five', () => {
   });
 
   it('the film page has no right margin on the Duo, folded or open', () => {
-    expect(rule('html.duo .movie-detail-page .movie-content')).toMatch(/padding-right: 0 !important/);
-    expect(rule('html.duo .movie-detail-page .movie-content > .container')).toMatch(/padding-right: 0 !important/);
+    expect(rule('html.duo-phone .movie-detail-page .movie-content')).toMatch(/padding-right: 0 !important/);
+    expect(rule('html.duo-phone .movie-detail-page .movie-content > .container')).toMatch(/padding-right: 0 !important/);
   });
 });
 

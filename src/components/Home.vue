@@ -295,19 +295,10 @@
             type="button"
             class="btn btn-sm year-scroller-pill"
             :class="year === activeYearChipValue ? 'btn-primary selected' : 'btn-outline-secondary'"
-            @click="selectYear(year)"
+            :aria-pressed="year === activeYearChipValue"
+            @click="year === activeYearChipValue ? removeYearChips() : selectYear(year)"
           >{{ year }}</button>
         </div>
-        <!-- The same year chip as a stepper, for the iOS shell's search band
-             (duo.scss), where the scroller's hundred buttons "interfere":
-             back a year, the year, on a year, and an X that takes it off. -->
-        <div v-if="hasActiveYearChip" class="year-stepper">
-          <button type="button" :disabled="yearBefore == null" aria-label="The year before" @click="selectYear(yearBefore)"><i class="bi bi-chevron-left"></i></button>
-          <span class="year-stepper-year">{{ activeYearChipValue }}</span>
-          <button type="button" :disabled="yearAfter == null" aria-label="The year after" @click="selectYear(yearAfter)"><i class="bi bi-chevron-right"></i></button>
-          <button type="button" class="year-stepper-remove" aria-label="Take the year off" @click="removeYearChips"><i class="bi bi-x-lg"></i></button>
-        </div>
-
         <!-- Additional Filter Chips — every active chip EXCEPT a year one
              (which renders as the scroller above instead). When no year
              chip is active, otherActiveFilters is just
@@ -1633,7 +1624,7 @@
                 {{ group.categoryDisplay }}
                 <i class="bi bi-arrow-down-up group-header-icon"></i>
               </h6>
-              <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoWallFor(group.movies, true, 0.5) }]">
+              <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoWallFor(group.movies, true, 0.5) }]" :style="duoWallStyle">
                 <DBGridLayoutSearchResult
                   v-for="(result, index) in group.movies"
                   :key="result.movie.id"
@@ -1652,7 +1643,7 @@
             </div>
           </div>
           <!-- Regular results list -->
-          <ul v-else class="grid-layout main-wall pb-3" :class="[listCountClasses, { 'duo-mosaic': duoWall }]">
+          <ul v-else class="grid-layout main-wall pb-3" :class="[listCountClasses, { 'duo-mosaic': duoWall }]" :style="duoWallStyle">
             <DBGridLayoutSearchResult
               v-for="(result, index) in paginatedSortedResults"
               :key="result.movie.id"
@@ -2041,7 +2032,7 @@ import { makePlaceholderId } from '../utils/placeholderId.js';
 import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix } from '../assets/javascript/watchNumbers.js';
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
 import { duo } from '../utils/duo.js';
-import { mosaicLayout, screenRows, PANES, paneFormStart, paneBox } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout, screenRows, PANES, paneFormStart, paneBox, wallCols } from '../assets/javascript/duoMosaic.js';
 import { MIRROR_FEED_SHAPE } from '../assets/javascript/mirrorFeed.js';
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
@@ -4254,15 +4245,6 @@ export default {
     queryActive () {
       return Boolean((this.inputValue || '').trim()) || this.activeFiltersMinusTemps.length > 0 || this.activeQuickLinkList !== 'title';
     },
-    // The years either side of the year chip, among the years the library has.
-    yearBefore () {
-      const years = this.availableYearsAscending.map(Number).filter((year) => year < this.activeYearChipValue);
-      return this.activeYearChipValue == null || !years.length ? null : Math.max(...years);
-    },
-    yearAfter () {
-      const years = this.availableYearsAscending.map(Number).filter((year) => year > this.activeYearChipValue);
-      return this.activeYearChipValue == null || !years.length ? null : Math.min(...years);
-    },
     settingsBandIsHome () {
       return duo.native && this.showSettingsPanel;
     },
@@ -4290,8 +4272,16 @@ export default {
     duoPaneStyle () {
       const pane = this.duoNoticePane;
       if (!pane) return null;
-      const box = paneBox(pane, this.duoPane.width, this.duoPane.mode);
+      const box = paneBox(pane, this.duoPane.width, this.duoPane.mode, wallCols(this.duoPane.mode, this.duoPane.width));
       return { top: `${this.duoPane.top}px`, right: `${this.duoPane.right}px`, width: `${box.width}px`, height: `${box.height}px` };
+    },
+    // How many cells across the wall is (duoMosaic.js wallCols), and the
+    // style that tells the grid so.
+    duoCols () {
+      return wallCols(duo.open ? 'open' : 'folded', this.duoScreen.width);
+    },
+    duoWallStyle () {
+      return duo.is ? { '--wall-cols': this.duoCols } : null;
     },
     duoWall () {
       return this.duoWallFor(this.paginatedSortedResults, !this.canLoadMore, 1, this.duoNoticePane);
@@ -5550,12 +5540,13 @@ export default {
     duoWallFor (movies, complete = true, share = 1, reserve = null) {
       if (!duo.is || !movies || !movies.length) return null;
       const mode = duo.open ? 'open' : 'folded';
-      const fitRows = screenRows({ width: this.duoScreen.width, height: this.duoScreen.height * share, mode });
-      const key = `${mode}:${complete}:${fitRows}:${reserve ? `${reserve.cols}x${reserve.rows}` : ''}`;
+      const cols = this.duoCols;
+      const fitRows = screenRows({ width: this.duoScreen.width, height: this.duoScreen.height * share, mode, cols });
+      const key = `${mode}:${cols}:${complete}:${fitRows}:${reserve ? `${reserve.cols}x${reserve.rows}` : ''}`;
       let byMode = duoWallCache.get(movies);
       if (!byMode) duoWallCache.set(movies, (byMode = {}));
       if (!byMode[key]) {
-        byMode[key] = mosaicLayout(movies.map((result) => this.mostRecentRating(result).calculatedTotal), mode, complete, fitRows, reserve);
+        byMode[key] = mosaicLayout(movies.map((result) => this.mostRecentRating(result).calculatedTotal), mode, complete, fitRows, reserve, cols);
       }
       return byMode[key];
     },
@@ -5668,7 +5659,7 @@ export default {
       section.style.height = 'auto';
       let pick = sizes.length - 1;
       for (let index = from; index < sizes.length; index += 1) {
-        const box = paneBox(sizes[index], width, mode);
+        const box = paneBox(sizes[index], width, mode, wallCols(mode, width));
         section.style.width = `${box.width}px`;
         if (shown.getBoundingClientRect().height <= box.height + 1 && shown.scrollWidth <= shown.clientWidth + 2) { pick = index; break; }
       }
@@ -9213,7 +9204,6 @@ export default {
 /* Parts of the iOS shell's search band (assets/scss/duo.scss draws them);
    everywhere else they are not shown, and the page is as it was. */
 .search-clear,
-.year-stepper,
 .band-clear {
   display: none;
 }

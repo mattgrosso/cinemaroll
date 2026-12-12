@@ -82,13 +82,17 @@ describe('the column\'s bands', () => {
     expect(rule('html.duo-native .home .search-bar {')).toContain('max-height: 0;');
     expect(rule('html.duo-native .home .search-bar {')).not.toContain('display: none');
     expect(css).toContain('html.duo-native .home.home-has-text .search-bar');
-    // A year is a stepper there, and one Clear takes everything off.
-    expect(rule('html.duo-native .home .active-filters-section .year-scroller {')).toContain('display: none');
+    // A year is the row of years on its own line (Matt, 2026-12-12: "I don't
+    // like the year stepper. I miss my list of years"), the year that is on
+    // comes off with a tap, and one Clear takes everything off.
+    expect(rule('html.duo-native .home .active-filters-section .year-scroller {')).toContain('flex: 1 1 100%');
+    expect(rule('html.duo-native .home .active-filters-section .year-scroller-pill {')).toContain('min-height: 40px');
     const home = fs.readFileSync('src/components/Home.vue', 'utf8');
-    expect(home).toContain('class="year-stepper"');
+    expect(home).not.toContain('year-stepper');
+    expect(home).toContain('year === activeYearChipValue ? removeYearChips() : selectYear(year)');
     expect(home).toMatch(/class="band-clear" @click="clearAllFilters"/);
     // Outside the shell none of the band's parts are drawn.
-    expect(home).toMatch(/\.search-clear,\n\.year-stepper,\n\.band-clear \{\n {2}display: none;/);
+    expect(home).toMatch(/\.search-clear,\n\.band-clear \{\n {2}display: none;/);
   });
 
   it('with something searched, the column\'s search button clears it, and says so with its icon', () => {
