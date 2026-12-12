@@ -106,7 +106,32 @@ page said about itself in `?healed=`. The page reports that note (`takeHealNote`
 console.error, so it reaches Sentry): **search Sentry for "found a blank screen" to learn the
 cause.** `simctl launch … --test-blank` empties the page after 12 seconds to watch it work.
 
-The same day: the status height is now sent every second and the page ignores it unless it
+### It came back, and the first version could not see it (2026-12-12)
+
+Matt opened it to the dark screen again (only the clock and Wi-Fi showing) with the healer
+installed, and Sentry had nothing. In the simulator a **load that never finishes** looks exactly
+like that (the web view's own `#212529`, nothing drawn), and the first healer was blind to it
+twice over: it stood down while anything was loading, and WebKit's `takeSnapshot` never answers
+during a stuck load. Likeliest cause, not yet proven on the phone: the page comes through its
+service worker, and after a long time away the worker (or the web view's network process) never
+answers the reload.
+
+What the shell does now (`lookForBlank`):
+
+- looks at 4, 7, 11 and 15 seconds, at **what is on screen** (`drawHierarchy`), believed only
+  once it has seen a drawn page on this phone (`screenLookWorks`); WebKit's picture is a second
+  opinion and gets one second to answer;
+- blank twice and not loading, or still blank and loading at 15 seconds: load again. The second
+  heal in ten minutes removes the service worker's registration first;
+- every blank look is written to UserDefaults (`blankTrail`: how the app came forward, loading
+  or not, progress, both pictures) so a force quit keeps it, and the next page that draws
+  reports it. **Search Sentry for "saw a blank screen"**: `load=1 snap=silent` is a stuck load,
+  `snap=drawn screen=flat` is a page that rendered but never reached the glass.
+
+To watch it: serve `dist/` from a server whose `/hang` never answers, point the simulator build
+at it, and `simctl launch … --test-stuck`.
+
+The same day (12-11): the status height is now sent every second and the page ignores it unless it
 changed. It used to be sent only on change, so a page that reloaded itself for a new version
 forgot it and fell back to the fixed heights (the unexplained "124 when folded").
 

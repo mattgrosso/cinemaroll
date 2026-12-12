@@ -49,6 +49,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
                 self.watchForBlank()
             }
         }
+        // `--test-stuck`: after 12 seconds, a load that never finishes. Needs a
+        // local server whose /hang accepts and never answers (docs/ios-shell.md).
+        if args.contains("--test-stuck") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+                guard let home = (self.keyWindow?.rootViewController as? CAPBridgeViewController)?.bridge?.config.serverURL else { return }
+                self.webView?.evaluateJavaScript("document.body.innerHTML = ''", completionHandler: nil)
+                self.webView?.load(URLRequest(url: home.appendingPathComponent("hang")))
+                self.watchForBlank()
+            }
+        }
         #endif
         UNUserNotificationCenter.current().delegate = self
         return true
@@ -93,76 +103,181 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     // Matt, 2026-12-11: "several times I've opened [it] and [been] greeted with
     // just this blank screen... when I force quit it and come back it works."
     // The screenshot was the bare web view (its background colour, nothing
-    // drawn), still scrollable. Killing the web view's processes in the
-    // simulator did not reproduce it (Capacitor reloads), so the cause is not
-    // known. What IS known is what it looks like, so that is what is checked:
-    // a few seconds after the app comes forward, take a small picture of the
-    // web view; if it is one flat colour twice running and nothing is loading,
-    // load the site again, carrying what the page said about itself so the
-    // next page can report it (?healed=, read by utils/nativeShell.js).
-    // At most once per coming-forward and twice in ten minutes, so a slow
-    // connection can never turn this into a loop.
+    // drawn). Killing the web view's processes in the simulator did not
+    // reproduce it (Capacitor reloads), so the cause is not known. What IS
+    // known is what it looks like, so that is what is checked: a few seconds
+    // after the app comes forward, look at the web view; if it is one flat
+    // colour twice running, load the site again, carrying what the page said
+    // about itself so the next page can report it (?healed=, read by
+    // utils/nativeShell.js). At most once per coming-forward and twice in ten
+    // minutes, so a slow connection can never turn this into a loop.
+    //
+    // 2026-12-12: it happened again with this installed, and nothing was
+    // reported, so the first version could not see it. It had two blind spots,
+    // both closed here:
+    //   - it stood down whenever a load was under way, so a load that never
+    //     finishes (the likeliest cause: the page comes through its service
+    //     worker, and a wedged one never answers) was left alone for ever.
+    //     Now a screen still blank and still loading at 15 seconds is healed.
+    //   - it asked WebKit for a picture of the page, which can be fine while
+    //     nothing reaches the glass. Now it also looks at what is on screen.
+    // The second heal in ten minutes also removes the service worker's
+    // registration before loading (the page registers a fresh one).
+    // And every blank look is written down (UserDefaults, so a force quit
+    // doesn't lose it) and handed to the next page that draws, which reports
+    // it: search Sentry for "saw a blank screen".
+    static let lookTimes = [4.0, 7.0, 11.0, 15.0]
+    static let stuckAfter = 14.0
     var blankStreak = 0
     var blankRound = 0
+    var roundStart = Date()
+    var roundNoted = false
+    var rounds = 0
+    var resignedAt: Date?
     var heals: [Date] = []
+
+    func resignedActive() { resignedAt = Date() }
 
     func watchForBlank() {
         blankRound += 1
         blankStreak = 0
+        roundStart = Date()
+        roundNoted = false
+        rounds += 1
         let round = blankRound
-        for delay in [4.0, 7.0] {
+        for delay in AppDelegate.lookTimes {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.lookForBlank(round: round) }
         }
     }
 
     func lookForBlank(round: Int) {
         guard round == blankRound, UIApplication.shared.applicationState == .active, let web = webView else { return }
-        if web.isLoading { blankStreak = 0; return }
+        let loading = web.isLoading
+        let progress = Int(web.estimatedProgress * 100)
+        let since = Date().timeIntervalSince(roundStart)
+        // What is on the glass. Only believed once it has been seen to work
+        // on this phone (it has shown a drawn page), so a phone where this
+        // kind of picture always comes out empty never heals on its say-so.
+        let screen = AppDelegate.screenPicture(of: web).map { AppDelegate.look($0) }
+        if let screen, !screen.flat { UserDefaults.standard.set(true, forKey: "screenLookWorks") }
+        let trusted = UserDefaults.standard.bool(forKey: "screenLookWorks")
+        // WebKit's own picture of the page, as a second opinion. While a load
+        // is stuck it never answers at all (seen in the simulator, 2026-12-12),
+        // so it gets a second and then the look goes on without it.
+        var decided = false
+        let decide: (String, Bool) -> Void = { snap, snapBlank in
+            guard !decided else { return }
+            decided = true
+            guard round == self.blankRound else { return }
+            let blank = trusted ? (screen?.flat ?? snapBlank) : snapBlank
+            if !blank {
+                self.blankStreak = 0
+                self.tellTrail()
+                return
+            }
+            self.blankStreak += 1
+            let said = "+\(Int(since))s load=\(loading ? 1 : 0) prog=\(progress) snap=\(snap) screen=\(screen.map { $0.flat ? "flat#\($0.hex)" : "drawn" } ?? "none")\(trusted ? "" : "?")"
+            self.note(said)
+            if self.blankStreak >= 2, !loading || since >= AppDelegate.stuckAfter {
+                self.heal(what: said)
+            }
+        }
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = 64
-        web.takeSnapshot(with: config) { image, error in
-            guard round == self.blankRound else { return }
-            if let image = image, !AppDelegate.isFlat(image) { self.blankStreak = 0; return }
-            self.blankStreak += 1
-            if self.blankStreak >= 2 { self.heal(snapshotError: error) }
+        web.takeSnapshot(with: config) { image, _ in
+            let seen = image.map { AppDelegate.look($0) }
+            decide(seen.map { $0.flat ? "flat#\($0.hex)" : "drawn" } ?? "failed", seen?.flat ?? true)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { decide("silent", true) }
+    }
+
+    /// A small picture of what the view is showing on screen.
+    static func screenPicture(of view: UIView) -> UIImage? {
+        guard view.bounds.width > 0, view.bounds.height > 0, view.window != nil else { return nil }
+        let size = CGSize(width: 48, height: (48 * view.bounds.height / view.bounds.width).rounded())
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: false)
         }
     }
 
-    /// True when the picture is one colour all over (nothing drawn).
-    static func isFlat(_ image: UIImage) -> Bool {
+    /// Whether the picture is one colour all over (nothing drawn), and that colour.
+    static func look(_ image: UIImage) -> (flat: Bool, hex: String) {
         let side = 24
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         guard let cg = image.cgImage,
               let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return (false, "") }
         context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+        let hex = String(format: "%02x%02x%02x", pixels[0], pixels[1], pixels[2])
         for i in stride(from: 0, to: pixels.count, by: 4) {
-            for c in 0..<3 where abs(Int(pixels[i + c]) - Int(pixels[c])) > 8 { return false }
+            for c in 0..<3 where abs(Int(pixels[i + c]) - Int(pixels[c])) > 8 { return (false, hex) }
         }
-        return true
+        return (true, hex)
     }
 
-    func heal(snapshotError: Error?) {
+    // What was seen, kept where a force quit can't lose it.
+    static let trailKey = "blankTrail"
+
+    func note(_ line: String) {
+        var trail = UserDefaults.standard.stringArray(forKey: AppDelegate.trailKey) ?? []
+        if !roundNoted {
+            roundNoted = true
+            let how = rounds <= 1 ? "cold start" : "back after \(Int(Date().timeIntervalSince(resignedAt ?? launchedAt)))s away"
+            trail.append("[\(ISO8601DateFormatter().string(from: roundStart)) \(how), app up \(Int(Date().timeIntervalSince(launchedAt)))s]")
+        }
+        trail.append(line)
+        UserDefaults.standard.set(Array(trail.suffix(30)), forKey: AppDelegate.trailKey)
+        NSLog("Cinema Roll blank look: \(line)")
+    }
+
+    /// A page is drawn: if blank screens were written down, it reports them
+    /// (console.error reaches Sentry), and only then are they forgotten.
+    func tellTrail() {
+        guard let trail = UserDefaults.standard.stringArray(forKey: AppDelegate.trailKey), !trail.isEmpty, let web = webView else { return }
+        let message = "The iOS shell saw a blank screen: " + String(trail.joined(separator: " | ").prefix(1500))
+        let js = "(function(){var a=document.getElementById('app');if(!a||!a.childElementCount)return 'wait';console.error(\(jsString(message)));return 'sent'})()"
+        web.evaluateJavaScript(js) { result, _ in
+            if result as? String == "sent" { UserDefaults.standard.removeObject(forKey: AppDelegate.trailKey) }
+        }
+    }
+
+    func heal(what: String) {
         blankRound += 1 // no more looks this time forward
         let now = Date()
         heals = heals.filter { now.timeIntervalSince($0) < 600 }
-        guard heals.count < 2, let web = webView else { return }
+        guard heals.count < 2, let web = webView else { note("left alone: healed twice in ten minutes"); return }
         heals.append(now)
+        let second = heals.count == 2
         // What the page can say about itself, if it can say anything.
-        let ask = "(function(){try{var a=document.getElementById('app');var e=document.elementFromPoint(120,300);return JSON.stringify({rs:document.readyState,kids:a?a.childElementCount:-1,text:(document.body.innerText||'').length,h:document.documentElement.scrollHeight,at:location.hash.slice(0,40),top:e?(e.tagName+'.'+String(e.className).slice(0,60)):'none',cls:document.documentElement.className.slice(0,80),vis:document.visibilityState})}catch(x){return 'threw '+x}})()"
+        let ask = "(function(){try{var a=document.getElementById('app');var e=document.elementFromPoint(120,300);return JSON.stringify({rs:document.readyState,kids:a?a.childElementCount:-1,text:(document.body.innerText||'').length,h:document.documentElement.scrollHeight,at:location.hash.slice(0,40),top:e?(e.tagName+'.'+String(e.className).slice(0,60)):'none',cls:document.documentElement.className.slice(0,80),vis:document.visibilityState,age:Math.round(performance.now()/1000),sw:!!(navigator.serviceWorker&&navigator.serviceWorker.controller)})}catch(x){return 'threw '+x}})()"
         var done = false
         let go: (String) -> Void = { said in
             guard !done else { return }
             done = true
-            let note = "url=\(web.url?.absoluteString.prefix(60) ?? "nil") snap=\(snapshotError == nil ? "flat" : "failed") page=\(said)"
-            NSLog("Cinema Roll blank screen, loading again: \(note)")
+            let note = "url=\(web.url?.absoluteString.prefix(60) ?? "nil") \(what) try=\(second ? "2 worker-removed" : "1") page=\(said)"
+            self.note("healed: \(note)")
             // Wherever this build loads from (the simulator can point at a local copy).
             let home = (self.keyWindow?.rootViewController as? CAPBridgeViewController)?.bridge?.config.serverURL ?? URL(string: AppDelegate.site)!
             var parts = URLComponents(url: home.appendingPathComponent(""), resolvingAgainstBaseURL: false)!
             parts.path = "/"
             parts.queryItems = [URLQueryItem(name: "healed", value: String(note.prefix(600)))]
             self.lastStatus = ""
-            web.load(URLRequest(url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData))
+            let load = {
+                web.stopLoading()
+                web.load(URLRequest(url: parts.url!, cachePolicy: .reloadIgnoringLocalCacheData))
+                // Look once more, so the next page (if it draws) reports straight away.
+                let round = self.blankRound
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                    guard round == self.blankRound else { return }
+                    self.roundStart = Date()
+                    self.lookForBlank(round: round)
+                }
+            }
+            if second {
+                web.configuration.websiteDataStore.removeData(ofTypes: [WKWebsiteDataTypeServiceWorkerRegistrations], modifiedSince: .distantPast) { load() }
+            } else {
+                load()
+            }
         }
         web.evaluateJavaScript(ask) { result, error in
             go((result as? String) ?? "no answer: \(error?.localizedDescription ?? "nil")")

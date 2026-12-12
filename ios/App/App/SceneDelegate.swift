@@ -18,6 +18,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) { app?.becameActive() }
+    func sceneWillResignActive(_ scene: UIScene) { app?.resignedActive() }
 
     var app: AppDelegate? { UIApplication.shared.delegate as? AppDelegate }
 }
