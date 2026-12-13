@@ -33,6 +33,7 @@ function factory ({ routeParams = { userDBKey: 'user-1', shareKey: 'share-1' } }
   const commit = vi.fn()
   const wrapper = mount(ShareDBResults, {
     global: {
+      stubs: { 'router-link': { template: '<a><slot/></a>' } },
       mocks: {
         $store: { commit },
         $route: { params: routeParams }
@@ -58,16 +59,20 @@ describe('ShareDBResults', () => {
     expect(commit).toHaveBeenCalledWith('setShowHeader', true)
   })
 
-  it('logs an error and renders no results when the share link does not exist', async () => {
+  // It used to log an error and leave a blank grey page (seen 2026-12-12).
+  it('says so on the page when the share link does not exist, or cannot be read', async () => {
     get.mockResolvedValue({ exists: () => false })
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { wrapper } = factory()
     await flushPromises()
-
-    expect(errorSpy).toHaveBeenCalledWith('No share data')
+    expect(wrapper.find('.share-missing').text()).toContain("This shared list isn't here.")
+    expect(wrapper.find('.terms').exists()).toBe(false)
     expect(wrapper.vm.filteredResults).toEqual([])
     expect(wrapper.vm.showMoreButton).toBe(false)
-    errorSpy.mockRestore()
+
+    get.mockRejectedValue(new Error('permission denied'))
+    const refused = factory().wrapper
+    await flushPromises()
+    expect(refused.find('.share-missing').exists()).toBe(true)
   })
 
   it('loads the shared results and defaults to grid view', async () => {

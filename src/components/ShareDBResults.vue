@@ -4,7 +4,12 @@
       <img v-if="shareBannerUrl" class="col-12" :src="shareBannerUrl">
       <h1 class="text-light col-12 m-0 px-3 py-2">Movie Log</h1>
     </div>
-    <div v-if="shareObject" class="terms d-flex justify-content-between align-items-center p-3">
+    <div v-if="missing" class="share-missing">
+      <p class="share-missing-title">This shared list isn't here.</p>
+      <p class="share-missing-text">The link may be old or mistyped. Ask whoever sent it to share it again.</p>
+      <router-link class="btn btn-warning share-missing-home" to="/">Go to Cinema Roll</router-link>
+    </div>
+    <div v-if="shareObject && !missing" class="terms d-flex justify-content-between align-items-center p-3">
       <div>
         <span class="badge rounded-pill text-bg-dark mx-2">{{shareObject.value}}</span>
         <span class="badge rounded-pill text-bg-dark mx-2">{{shareObject.sortValue}}</span>
@@ -95,6 +100,7 @@ export default {
   data () {
     return {
       shareObject: {},
+      missing: false,
       numberOfResultsToShow: 50,
       gridView: true
     }
@@ -105,11 +111,18 @@ export default {
     const userDBKey = this.$route.params.userDBKey;
     const shareKey = this.$route.params.shareKey;
 
-    const shareObject = await get(child(ref(getDatabase()), `${userDBKey}/sharedDBSearches/${shareKey}`));
-    if (shareObject.exists()) {
-      this.shareObject = shareObject.val();
-    } else {
-      console.error('No share data');
+    // A link to a list that is gone (or mistyped, or refused) used to leave
+    // a blank grey page with nothing on it but the bug button (seen
+    // 2026-12-12). It says so now.
+    try {
+      const shareObject = await get(child(ref(getDatabase()), `${userDBKey}/sharedDBSearches/${shareKey}`));
+      if (shareObject.exists()) {
+        this.shareObject = shareObject.val();
+      } else {
+        this.missing = true;
+      }
+    } catch (error) {
+      this.missing = true;
     }
   },
   beforeRouteLeave () {
@@ -166,6 +179,33 @@ export default {
 <style lang="scss">
   .share-db-results {
     background-color: #3c3c3c;
+
+    .share-missing {
+      color: #fff;
+      margin: 0 auto;
+      max-width: 30rem;
+      padding: 5rem 1.25rem 2rem;
+      text-align: center;
+    }
+
+    .share-missing-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin: 0 0 0.5rem;
+    }
+
+    .share-missing-text {
+      color: #ddd;
+      margin: 0 0 1.25rem;
+    }
+
+    .share-missing-home {
+      align-items: center;
+      display: inline-flex;
+      font-weight: 700;
+      min-height: 44px;
+      padding: 0 1.25rem;
+    }
 
     .share-header {
       position: relative;

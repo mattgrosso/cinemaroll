@@ -561,6 +561,12 @@ html.duo-folded:not(.duo-native) .game-nameplate {
   display: none;
 }
 
+/* The Web in the shell: its back link is a band in the column, so its title
+   needs no room for one (WebScreen.vue leaves 7.5rem everywhere else). */
+html.duo-native .web-screen .web-head {
+  padding-left: 1rem;
+}
+
 /* Open, the search suggestions go DOWNWARD. On other phones (and the folded
    Duo) they open up over the banner photo; open, the search box is at the
    very top, so up is off the screen (Matt, 2026-12-09: "they expand off the

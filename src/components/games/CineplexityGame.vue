@@ -168,7 +168,10 @@ export default {
       this.feedback = '';
       this.gaveUp = false;
       this.persistRound();
-      this.$nextTick(() => this.$refs.guessInput?.focus?.());
+      // Not under the how-to card: on a first visit the keyboard came up
+      // over half the card with nothing to type into (seen in Safari on an
+      // iPhone and an iPad, 2026-12-12).
+      setTimeout(() => { if (!document.querySelector('.howto-backdrop')) this.$refs.guessInput?.focus?.(); }, 80);
     },
     persistRound () {
       try {
