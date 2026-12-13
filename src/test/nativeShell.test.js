@@ -221,3 +221,23 @@ describe('the shell heals a blank screen and says what it saw', () => {
     expect(delegate).not.toContain('guard js != lastStatus else { return }');
   });
 });
+
+// 2026-12-13: the page froze on the phone and nothing could reproduce it, so
+// the page tells the shell what it is busy redrawing, before it can freeze.
+describe('the page says what it is busy with', () => {
+  it('names the busiest components first', async () => {
+    const { busiest } = await import('../utils/nativeShell.js');
+    expect(busiest({ Home: 40, ResultTile: 900, Header: 2 }, 2)).toBe('ResultTile 900, Home 40');
+  });
+
+  it('only in the shell, and only on a busy second', async () => {
+    const { watchRedraws, BUSY_REDRAWS } = await import('../utils/nativeShell.js');
+    expect(watchRedraws({ mixin: () => { throw new Error('not in a browser'); } })).toBe(null);
+    const source = readFileSync(resolve(process.cwd(), 'src/utils/nativeShell.js'), 'utf8');
+    expect(source).toMatch(/if \(total >= BUSY_REDRAWS \|\| late > 1500\)/);
+    expect(BUSY_REDRAWS).toBeGreaterThanOrEqual(200);
+    const delegate = readFileSync(resolve(process.cwd(), 'ios/App/App/AppDelegate.swift'), 'utf8');
+    expect(delegate).toContain('"cinemarollCrumb"');
+    expect(delegate).toContain('shell-journal.txt');
+  });
+});

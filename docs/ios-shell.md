@@ -139,6 +139,37 @@ iOS drops it). What froze the page is NOT known: the tiebreak tap works in Chrom
 at the Duo's size. The Sentry report will say whether it was a freeze, a stuck load, or a page
 that never reached the glass. `--test-frozen` watches it work.
 
+**What the phone itself says (2026-12-13).** A third and fourth freeze (a film's page not laid
+out again after the open phone was turned, then blank on coming back). Still not reproduced:
+turning and folding every screen in WebKit with the shell's identity, in a development build
+that reports runaway Vue updates, found nothing. But the phone keeps reports, and they can be
+read from the Mac:
+
+```sh
+xcrun devicectl device info files --device <udid> --domain-type systemCrashLogs      # list
+xcrun devicectl device copy from --device <udid> --domain-type systemCrashLogs --source <name> --destination <file>
+```
+
+`com.apple.WebKit.WebContent.cpu_resource-2026-12-12-171316.ips` covers the minutes of the dead
+tiebreak tap: a page's script at 54% of a core for 168 seconds, about 120 calls deep in a
+four-call cycle, which is what Vue drawing components again and again looks like. So the
+freeze is the PAGE's script spinning, not the load and not the shell. What sets it off is
+still unknown. (The same listing shows Mailroom's shell crashing whenever it goes to the
+background: `App-*.ips`, an assertion in state restoration.)
+
+To catch it: the page counts component redraws and, on a busy second, tells the shell which
+components and which screen (`watchRedraws`, `cinemarollCrumb`). The shell keeps a journal
+that nothing clears, `Documents/shell-journal.txt` (came forward / left, every change of the
+screen's size, an answer slower than 0.7s, a silence, a heal, and those busy seconds):
+
+```sh
+xcrun devicectl device copy from --device <udid> --domain-type appDataContainer \
+  --domain-identifier com.mattgrosso.cinemaroll --source Documents/shell-journal.txt --destination <file>
+```
+
+Read that first after any report of a freeze; Sentry has never shown a single shell report,
+so do not wait for one. A silent page is now ended and loaded again after 5 seconds, not 12.
+
 To watch it: serve `dist/` from a server whose `/hang` never answers, point the simulator build
 at it, and `simctl launch … --test-stuck`.
 

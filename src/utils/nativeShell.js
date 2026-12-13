@@ -160,3 +160,47 @@ export function takeHealNote (loc = window.location, history = window.history) {
   } catch { /* the note still gets reported */ }
   return note;
 }
+
+// ---------------------------------------------------------------------------
+// What the page was busy with, told to the shell (2026-12-13).
+//
+// Matt's screen froze on the phone four times in three days (taps dead, a
+// turned phone not laid out again, then blank), and nothing could be made to
+// do it here. The phone's own report for one of them shows this page's script
+// spinning for minutes in deeply nested calls, which is what Vue drawing
+// components over and over looks like. A frozen page cannot say what it was
+// doing, so it says so BEFORE: once a second, if components were redrawn
+// more than a few hundred times, the busiest ones and the screen go to the
+// shell, which writes them to a file on the phone (AppDelegate `crumb`).
+// Costs one counter per redraw. Nothing is sent on a quiet second.
+export const BUSY_REDRAWS = 300;
+
+export function busiest (counts, most = 6) {
+  return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, most).map(([name, n]) => `${name} ${n}`).join(', ');
+}
+
+export function watchRedraws (app, { every = 1000, post: send = (body) => post('cinemarollCrumb', body), where = () => window.location.hash.slice(0, 60) } = {}) {
+  if (!isNativeShell()) return null;
+  let counts = {};
+  let total = 0;
+  app.mixin({
+    updated () {
+      const name = this.$options.name || this.$options.__name || (this.$options.__file || '').split('/').pop() || 'anonymous';
+      counts[name] = (counts[name] || 0) + 1;
+      total += 1;
+    }
+  });
+  let last = Date.now();
+  return setInterval(() => {
+    const now = Date.now();
+    // A second that took far longer than a second is itself the news.
+    const late = now - last - every;
+    last = now;
+    if (total >= BUSY_REDRAWS || late > 1500) {
+      send({ at: where(), redraws: total, late: Math.max(0, Math.round(late)), busiest: busiest(counts), size: `${window.innerWidth}x${window.innerHeight}` });
+    }
+    counts = {};
+    total = 0;
+  }, every);
+}
+

@@ -103,6 +103,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         // app comes forward; the page listens for this to check for a new build.
         webView?.evaluateJavaScript("window.dispatchEvent(new Event('cinemaroll-foreground'))", completionHandler: nil)
         lastPulse = Date()
+        journal("came forward at \(webView?.url?.fragment?.prefix(50) ?? "") after \(resignedAt.map { "\(Int(Date().timeIntervalSince($0)))s away" } ?? "launch")")
         watchForBlank()
     }
 
@@ -143,7 +144,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     var resignedAt: Date?
     var heals: [Date] = []
 
-    func resignedActive() { resignedAt = Date() }
+    func resignedActive() { resignedAt = Date(); journal("left at \(webView?.url?.fragment?.prefix(50) ?? "")") }
 
     func watchForBlank() {
         blankRound += 1
@@ -235,6 +236,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         trail.append(line)
         UserDefaults.standard.set(Array(trail.suffix(30)), forKey: AppDelegate.trailKey)
         NSLog("%@", "Cinema Roll blank look: \(line)")
+        journal("blank: \(line)")
     }
 
     /// A page is drawn: if blank screens were written down, it reports them
@@ -335,17 +337,44 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     // front and nothing is loading is written down and loaded again (the same
     // heal, with the same limits).
     var lastPulse = Date()
-    static let frozenAfter = 12.0
+    var lastSize = ""
+    // Five seconds, not twelve (2026-12-13): Matt met the frozen page twice
+    // more and each time had left before twelve were up. A healthy page
+    // answers in a few milliseconds.
+    static let frozenAfter = 5.0
 
     func feelPulse() {
         guard let web = webView else { return }
-        web.evaluateJavaScript("1") { _, _ in self.lastPulse = Date() }
+        // The screen's shape, when it changes (a fold, a turn): the page is
+        // expected to lay itself out again, and one freeze came right after.
+        let size = "\(Int(web.bounds.width))x\(Int(web.bounds.height))"
+        if size != lastSize { journal("size \(lastSize.isEmpty ? "-" : lastSize) -> \(size) at \(web.url?.fragment?.prefix(50) ?? "")"); lastSize = size }
+        let asked = Date()
+        web.evaluateJavaScript("1") { _, _ in
+            self.lastPulse = Date()
+            let took = self.lastPulse.timeIntervalSince(asked)
+            if took > 0.7 { self.journal("slow answer \(Int(took * 1000))ms at \(web.url?.fragment?.prefix(50) ?? "")") }
+        }
         let quiet = Date().timeIntervalSince(lastPulse)
         guard quiet >= AppDelegate.frozenAfter, !web.isLoading else { return }
         lastPulse = Date() // one heal per silence
-        let said = "page silent \(Int(quiet))s (frozen) load=0 prog=\(Int(web.estimatedProgress * 100))"
+        let said = "page silent \(Int(quiet))s (frozen) at \(web.url?.fragment?.prefix(50) ?? "") load=0 prog=\(Int(web.estimatedProgress * 100))"
         note(said)
         heal(what: said, frozen: true)
+    }
+
+    // A plain file on the phone, the last few hundred lines, never cleared by
+    // the app: Library/Caches would be purged, so Documents. Claude reads it
+    // off the phone (docs/ios-shell.md). The page being frozen, or Sentry not
+    // hearing the shell, cannot lose it.
+    static let journalURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("shell-journal.txt")
+    var journalLines: [String] = (try? String(contentsOf: AppDelegate.journalURL, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
+    static let journalStamp: DateFormatter = { let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm:ss"; return f }()
+
+    func journal(_ line: String) {
+        journalLines.append("\(AppDelegate.journalStamp.string(from: Date())) \(line)")
+        if journalLines.count > 400 { journalLines.removeFirst(journalLines.count - 400) }
+        try? journalLines.joined(separator: "\n").write(to: AppDelegate.journalURL, atomically: true, encoding: .utf8)
     }
 
     func readStatus() {
@@ -375,7 +404,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     var hooksAdded = false
     func addHooks() {
         guard !hooksAdded, let web = webView else { return }
-        for name in ["cinemarollAuth", "cinemarollPush", "cinemarollBadge", "cinemarollClear", "cinemarollDelivered"] {
+        for name in ["cinemarollAuth", "cinemarollPush", "cinemarollBadge", "cinemarollClear", "cinemarollDelivered", "cinemarollCrumb"] {
             web.configuration.userContentController.add(self, name: name)
         }
         hooksAdded = true
@@ -384,6 +413,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         // Only our own site may ask.
         guard let host = message.frameInfo.request.url?.host, host == "cinemaroll.org" || host == "www.cinemaroll.org" || host == "localhost" else { return }
+        if message.name == "cinemarollCrumb" {
+            // What the page says it is busy with (nativeShell.js watchRedraws).
+            if let body = message.body as? [String: Any] {
+                journal("busy at \(body["at"] ?? "?") \(body["size"] ?? ""): \(body["redraws"] ?? 0) redraws, \(body["late"] ?? 0)ms late; \(body["busiest"] ?? "")")
+            }
+            return
+        }
         if message.name == "cinemarollAuth" {
             let account = (message.body as? [String: Any])?["account"] as? String ?? "cinemaroll"
             signIn(account: account == "hat" ? "hat" : "cinemaroll")
