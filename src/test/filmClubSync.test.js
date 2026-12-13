@@ -226,4 +226,61 @@ describe('filmClubSync — the ceremony name in the header', () => {
     expect(profileFromFeed(feed, { fallbackName: 'Knox' }).awardsName).toBe('The Ollies');
     expect(feedFromSync(meta, movies).awardsName).toBeUndefined();
   });
+
+// 2026-12-12: the test account's journal had grown to 574 MB, every one of its
+// 722 batches the whole library again with nothing changed in it.
+describe('a publish from a browser with no memory of its last one', () => {
+  // What Firebase hands back: fields in alphabetical order, nulls and empty lists gone.
+  const readBack = (value) => {
+    if (Array.isArray(value)) return value.map(readBack);
+    if (value && typeof value === 'object') {
+      const out = {};
+      Object.keys(value).sort().forEach((key) => {
+        const child = value[key];
+        if (child === null || child === undefined || (Array.isArray(child) && !child.length)) return;
+        out[key] = readBack(child);
+      });
+      return out;
+    }
+    return value;
+  };
+  const films = [
+    { tmdbId: 11, title: 'Star Wars', year: 1977, rating: 9.2, viewings: [{ medium: 'Disney+', at: 5 }], criteria: [9, 8], posterPath: null, awards: [] },
+    { tmdbId: 12, title: 'Finding Nemo', year: 2003, rating: 8, viewings: [], criteria: [7, 7], posterPath: '/p.jpg' }
+  ];
+
+  it('a record read back from Firebase is the same as the one just built', async () => {
+    const { same } = await import('../assets/javascript/filmClubSync.js');
+    expect(JSON.stringify(readBack(films[0]))).not.toBe(JSON.stringify(films[0]));
+    expect(same(readBack(films[0]), films[0])).toBe(true);
+    expect(same(readBack(films[0]), { ...films[0], rating: 9.3 })).toBe(false);
+    expect(same({ name: 'M', source: 'cinemaroll', awardsName: 'The Groskers' }, { awardsName: 'The Groskers', name: 'M', source: 'cinemaroll' })).toBe(true);
+  });
+
+  it('nothing changed: nothing is written, whatever order the stored fields are in', () => {
+    const feed = { source: 'cinemaroll', name: 'Tester', awardsName: 'The Testies', movies: films };
+    const head = buildRebuild({ owner: 'tester', secret: 'abc', feed, epoch: 'e'.repeat(32), now: 1, databaseUrl: DB });
+    const stored = { meta: readBack(head.meta), movies: moviesMapFromSnapshot(readBack(head.movies)) };
+    expect(buildAppend({ owner: 'tester', secret: 'abc', feed, prevMeta: stored.meta, prevMovies: stored.movies, newKey: 'k1', now: 2, databaseUrl: DB })).toBeNull();
+  });
+
+  it('one film changed: the batch carries that film and no other', () => {
+    const feed = { source: 'cinemaroll', name: 'Tester', movies: films };
+    const head = buildRebuild({ owner: 'tester', secret: 'abc', feed, epoch: 'e'.repeat(32), now: 1, databaseUrl: DB });
+    const stored = { meta: readBack(head.meta), movies: moviesMapFromSnapshot(readBack(head.movies)) };
+    const next = { ...feed, movies: [films[0], { ...films[1], rating: 8.5 }] };
+    const out = buildAppend({ owner: 'tester', secret: 'abc', feed: next, prevMeta: stored.meta, prevMovies: stored.movies, newKey: 'k1', now: 2, databaseUrl: DB });
+    expect(Object.keys(out.batch.upserts)).toEqual(['12']);
+  });
+
+  it('only the header behind: the batch carries no films at all', () => {
+    const feed = { source: 'cinemaroll', name: 'Tester', movies: films };
+    const head = buildRebuild({ owner: 'tester', secret: 'abc', feed, epoch: 'e'.repeat(32), now: 1, databaseUrl: DB });
+    const stale = { ...readBack(head.meta), profile: { name: 'Old name', source: 'cinemaroll' } };
+    const out = buildAppend({ owner: 'tester', secret: 'abc', feed, prevMeta: stale, prevMovies: {}, newKey: 'k1', now: 2, databaseUrl: DB });
+    expect(out.batch.upserts).toBeUndefined();
+    expect(Object.keys(out.updates).some((path) => path.includes('/movies/'))).toBe(false);
+    expect(out.meta.profile.name).toBe('Tester');
+  });
+});
 });

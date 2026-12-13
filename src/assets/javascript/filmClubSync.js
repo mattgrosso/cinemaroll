@@ -160,7 +160,31 @@ export function moviesMapFromSnapshot (raw) {
   return map;
 }
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Two records are the same when they say the same thing, whatever order
+// their fields are in and whether an empty field is written out or left off.
+// It was a plain JSON.stringify comparison until 2026-12-12, and a record
+// read back from Firebase never matched the one just built from the library:
+// Firebase hands fields back in alphabetical order and drops nulls and empty
+// lists. So a publish from a browser with no memory of its last one (a new
+// device, a cleared cache, every automated test session) found EVERY film
+// "changed" and wrote the whole library into the journal again, about 800 KB
+// a time. The test account's journal reached 574 MB that way, the database
+// passed the size one read may return, and the backup hung.
+const empty = (value) => value === null || value === undefined
+  || (Array.isArray(value) && value.length === 0)
+  || (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
+
+export function canonical (value) {
+  if (Array.isArray(value)) return value.map((item) => (empty(item) ? null : canonical(item)));
+  if (value !== null && typeof value === 'object') {
+    const out = {};
+    Object.keys(value).sort().forEach((key) => { if (!empty(value[key])) out[key] = canonical(value[key]); });
+    return out;
+  }
+  return value;
+}
+
+export const same = (a, b) => JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 
 /** Whole-record replacements and tombstones that take `prev` to `next`. */
 export function diffMovies (prev, next) {
@@ -240,7 +264,11 @@ export function buildAppend ({ owner, secret, feed, prevMeta, prevMovies, newKey
   // `awardsName` for a day before the header learned it), and the body's
   // revision never moves for that — so the profile is compared on its own.
   if (revision === prevMeta.bodyRevision && same(profileOf(feed), prevMeta.profile)) return null;
-  const diff = diffMovies(prevMovies, movies);
+  // The revision is taken from the films themselves, so an unchanged one
+  // means no film moved: only the header is catching up, and the batch
+  // carries no films at all (it used to be handed whatever the comparison
+  // above called different, which was everything).
+  const diff = revision === prevMeta.bodyRevision ? { upserts: {}, deleted: {}, changed: 0 } : diffMovies(prevMovies, movies);
   const syncUrl = `${databaseUrl}/clubFeedSync/${owner}/${secret}.json`;
   const root = `clubFeedSync/${owner}/${secret}`;
   const updates = {};

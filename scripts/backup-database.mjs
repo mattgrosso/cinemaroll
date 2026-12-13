@@ -24,15 +24,15 @@
 // missing or the upload fails, the local snapshot still stands and the
 // failure is reported, never thrown.
 
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync } from 'fs';
-import { gzipSync } from 'zlib';
+import { readFileSync, mkdirSync, readdirSync, unlinkSync, createWriteStream, renameSync, statSync } from 'fs';
+import { createGzip } from 'zlib';
 import { homedir } from 'os';
 import { join } from 'path';
 import { execFileSync } from 'child_process';
 import { loadEnvLocal } from './loadEnvLocal.mjs';
 import { freshSnapshot } from './snapshotFreshness.mjs';
-import { initializeApp, cert } from 'firebase-admin/app';
-import { getDatabase } from 'firebase-admin/database';
+import { cert } from 'firebase-admin/app';
+import { writeTree, restGetter } from './readDatabaseTree.mjs';
 
 const quiet = process.argv.includes('--quiet');
 const localOnly = process.argv.includes('--local-only');
@@ -50,8 +50,20 @@ if (!keyPath) {
   process.exit(1);
 }
 const databaseURL = 'https://movie-log-8c4d5-default-rtdb.firebaseio.com';
-initializeApp({ credential: cert(JSON.parse(readFileSync(keyPath, 'utf8'))), databaseURL });
-const db = getDatabase();
+// Read over REST, a piece at a time: the root is past what one read may
+// return, and the SDK hangs on that instead of failing (readDatabaseTree.mjs).
+const credential = cert(JSON.parse(readFileSync(keyPath, 'utf8')));
+// One token for the run (they last an hour): asking Google for a new one
+// before each of a few hundred reads would be most of the run.
+let tokenAt = 0;
+let tokenValue = '';
+const accessToken = async () => {
+  if (!tokenValue || Date.now() - tokenAt > 30 * 60 * 1000) {
+    tokenValue = (await credential.getAccessToken()).access_token;
+    tokenAt = Date.now();
+  }
+  return tokenValue;
+};
 
 export const BACKUP_DIR = join(homedir(), 'cinemaroll-backups');
 const S3_BUCKET = 'cinemaroll-db-backups';
@@ -100,17 +112,45 @@ async function main () {
     }
   }
   log('Reading full database…');
-  const snapshot = await db.ref('/').once('value');
-  const data = snapshot.val() || {};
-  const accounts = Object.keys(data).filter((k) => k !== 'bugReports').length;
-  const json = JSON.stringify(data);
-  const gz = gzipSync(Buffer.from(json));
-
   mkdirSync(BACKUP_DIR, { recursive: true });
   const name = `db-${timestampName()}.json.gz`;
   const localPath = join(BACKUP_DIR, name);
-  writeFileSync(localPath, gz);
-  const mb = (gz.length / 1024 / 1024).toFixed(1);
+  // Written under another name until it is whole, so a run that fails part
+  // way never leaves something that looks like a backup.
+  const partPath = `${localPath}.part`;
+  const gzip = createGzip();
+  const file = createWriteStream(partPath);
+  const done = new Promise((resolve, reject) => { file.on('finish', resolve); file.on('error', reject); gzip.on('error', reject); });
+  gzip.pipe(file);
+  // How much text each top-level place came to, to say which are the big ones.
+  let written = 0;
+  let mark = 0;
+  const sizes = [];
+  const put = (text) => new Promise((resolve, reject) => { written += text.length; gzip.write(text, (error) => (error ? reject(error) : resolve())); });
+  const split = [];
+  let keys;
+  try {
+    keys = await writeTree(restGetter(databaseURL, accessToken), put, {
+      onSplit: (path) => split.push(path),
+      onKey: (key) => { sizes.push([key, written - mark]); mark = written; }
+    });
+    gzip.end();
+    await done;
+  } catch (error) {
+    gzip.destroy();
+    file.destroy();
+    try { unlinkSync(partPath); } catch { /* never made */ }
+    throw error;
+  }
+  renameSync(partPath, localPath);
+  if (split.length) log(`  read in pieces at ${split.length} place(s), the largest under /${split[0]}`);
+  // Names of the shared places only: an account's key is its owner's email.
+  const SHARED = new Set(['bugReports', 'clubFeed', 'clubFeedSync', 'clubInbox', 'social']);
+  const biggest = sizes.sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([key, size]) => `${SHARED.has(key) ? key : 'an account'} ${(size / 1024 / 1024).toFixed(0)} MB`);
+  log(`  ${(written / 1024 / 1024).toFixed(0)} MB of JSON; largest: ${biggest.join(', ')}`);
+  const accounts = keys.filter((k) => k !== 'bugReports').length;
+  const mb = (statSync(localPath).size / 1024 / 1024).toFixed(1);
   log(`✔ local: ${localPath} (${mb} MB gz, ${accounts} top-level accounts)`);
 
   const removed = pruneLocal(BACKUP_DIR);
