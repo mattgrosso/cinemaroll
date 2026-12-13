@@ -4245,8 +4245,10 @@ export default {
     queryActive () {
       return Boolean((this.inputValue || '').trim()) || this.activeFiltersMinusTemps.length > 0 || this.activeQuickLinkList !== 'title';
     },
+    // While Settings is open it is the whole screen (duo.scss), and its
+    // button on the rainbow is the way back: a house.
     settingsBandIsHome () {
-      return duo.native && this.showSettingsPanel;
+      return duo.is && this.showSettingsPanel;
     },
     // In the iOS shell Home's bar IS the column's bands, and bands never leave
     // (a search with no results used to leave the column empty under the head).
@@ -5407,6 +5409,9 @@ export default {
     },
     toggleSettingsPanel () {
       this.showSettingsPanel = !this.showSettingsPanel;
+      // Settings is its own screen: it starts at its top, and so does Home
+      // on the way back (the wall was scrolled wherever it was left).
+      if (duo.is && typeof window !== 'undefined' && !duo.native) window.scrollTo?.({ top: 0 });
     },
     handleCancelSuggestions () {
       // Covers both paths that can land here: a 1-9-rated user tapping the

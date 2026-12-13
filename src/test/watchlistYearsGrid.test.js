@@ -35,15 +35,17 @@ describe('Watchlist Years as a wall in the shell', () => {
     expect(gridRows[0]).toContain('selectedYearMovies');
   });
 
-  it('lays the grid out only inside the shell: two across folded, four open', () => {
+  // It began in the shell; since 2026-12-12 it is every screen's ("Watch list
+  // years as a poster wall, that's a good change").
+  it('lays the grid out on every screen: two across on a phone, as many as fit when wide', () => {
     expect(gridRules.length).toBeGreaterThan(0);
     for (const { selector } of gridRules) {
-      for (const part of selector.split(',')) expect(part.trim()).toMatch(/^html\.duo-native[.\s]/);
+      for (const part of selector.split(',')) expect(part.trim()).toMatch(/^html\.duo(-open)?\s/);
     }
     const base = gridRules.find((r) => !r.selector.includes('duo-open') && /display:\s*grid/.test(r.body));
     expect(base.body).toMatch(/grid-template-columns:\s*repeat\(2,/);
-    const open = gridRules.find((r) => r.selector.startsWith('html.duo-native.duo-open'));
-    expect(open.body).toMatch(/grid-template-columns:\s*repeat\(4,/);
+    const open = gridRules.find((r) => r.selector.startsWith('html.duo-open'));
+    expect(open.body).toMatch(/grid-template-columns:\s*repeat\(auto-fill, minmax\(170px, 1fr\)\)/);
   });
 
   it('keeps every poster the same 2:3 shape so a line of them lines up', () => {

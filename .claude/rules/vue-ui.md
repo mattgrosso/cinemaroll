@@ -375,9 +375,16 @@ landscape … [and] to larger screens … put some love onto those other screen 
 - Matt does NOT want the rainbow bar changed on phones, nor the shell's search band brought to
   them. He does not like a year stepper: a year is always the row of years (tap the one that
   is on to take it off).
-- Still to bring over (agreed 2026-12-12): Settings as its own screen everywhere, Watchlist
-  Years as a wall, Film Club Activity's screen-filling posters (both shell-only today), and a
-  proper look at every other screen on the iPad and desktop.
+- Brought over the same day (1.162.0): **Settings is its own screen everywhere** (the rest of
+  Home steps aside, its rainbow button becomes a house; two columns when open; outside the
+  shell the open header's room is kept by leaving the search box's block in place, hidden);
+  **Watchlist Years is a wall** on every screen (two across on a phone, `auto-fill` at 170
+  points when wide); Film Club Activity posters grow to 720 on a tall wide page.
+- The wide pass (834x1178, 1210x624, 1440x900, 1920x1080, by screenshot): Insights People is
+  an `auto-fill` grid, Overview's facts run up to four a row, Your theaters is a 760-point
+  column, Showtimes fits what the width holds. Left alone on purpose: the Awards tab's
+  980-point column, the newsletter, the Trophy Case, games. Not looked at wide: individual
+  games, Wrapped, the Web, the Library Poster.
 
 ## The iPhone Duo has its own layout (2026-12-09)
 

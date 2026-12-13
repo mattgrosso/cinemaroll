@@ -481,6 +481,40 @@ html.duo-open .showtimes .st-grid {
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)) !important;
 }
 
+/* ---- The other screens on a WIDE page (2026-12-12) -----------------------
+   Once the open layout went to iPads and desktop windows, each screen was
+   looked at again at 834x1178, 1210x624, 1440x900 and 1920x1080. These were
+   the ones that only got bigger instead of using the room. */
+
+/* Insights, People: four portraits a row whatever the width (352 points
+   each at 1440). As many as fit at about the open Duo's size instead. */
+html.duo-open .insights .insights-pane ul:has(> .favorite-list-item) {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+}
+
+html.duo-open .insights .insights-pane ul > .favorite-list-item {
+  max-width: none !important;
+  width: auto !important;
+}
+
+/* Insights, Overview: the facts were two long tiles a row. Up to four. */
+html.duo-open .insights .fun-facts-row {
+  grid-template-columns: repeat(auto-fit, minmax(max(280px, 25% - 0.5rem), 1fr));
+}
+
+html.duo-open .insights .fun-facts-row .fun-fact-card:last-child:nth-child(odd) {
+  grid-column: span 2;
+}
+
+/* Your theaters: a form, so a column to read and not a field the width of
+   the window. */
+html.duo-open .app-main > .setup {
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 760px;
+}
+
 /* Open, the search suggestions go DOWNWARD. On other phones (and the folded
    Duo) they open up over the banner photo; open, the search box is at the
    very top, so up is off the screen (Matt, 2026-12-09: "they expand off the
@@ -1068,8 +1102,15 @@ html.duo-folded .film-club-screen .cs-feed-row {
   --feed-poster-h: clamp(190px, calc(100dvh - 454px), 440px);
 }
 
+/* Open: the height left under the heading, up to 720 on a tall page (an
+   upright iPad left half its screen empty at the Duo's 480), and never so
+   tall that one poster is wider than the row (90cqw tall is 60cqw wide). */
+html.duo .film-club-screen .cs-section {
+  container-type: inline-size;
+}
+
 html.duo-open .film-club-screen .cs-feed-row {
-  --feed-poster-h: clamp(190px, calc(100dvh - 296px), 480px);
+  --feed-poster-h: clamp(190px, min(calc(100dvh - 296px), 90cqw), 720px);
 }
 
 html.duo .film-club-screen .cs-feed-row .cs-poster-note { font-size: 0.86rem; }
@@ -1167,7 +1208,7 @@ html.duo .watchlist-screen .section-caption { font-size: 0.86rem; }
    bottoms line up; the caption under each runs as long as it needs. The
    selectors carry .watchlist-row-wrapper twice over so they outrank the Duo
    sizes above. watchlistYearsGrid.test.js. */
-html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row {
+html.duo .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row {
   align-items: start;
   display: grid;
   gap: 0.9rem 0.6rem;
@@ -1175,28 +1216,107 @@ html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .wat
   overflow: visible;
 }
 
-html.duo-native.duo-open .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+/* Four on the open Duo and an upright iPad; a wider page fits more at about
+   that size. Everywhere since 2026-12-12 (it began in the shell). */
+html.duo-open .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
 }
 
-html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-card,
-html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster-frame,
-html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster {
+html.duo .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-card,
+html.duo .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster-frame,
+html.duo .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster {
   width: 100%;
 }
 
-html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster-frame,
-html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster {
+html.duo .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster-frame,
+html.duo .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster {
   aspect-ratio: 2 / 3;
   height: auto;
 }
 
-html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster-frame .watchlist-poster {
+html.duo .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-poster-frame .watchlist-poster {
   height: 100%;
 }
 
-html.duo-native .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-meta {
+html.duo .watchlist-screen .watchlist-row-wrapper.watchlist-row-grid .watchlist-row .watchlist-meta {
   font-size: 0.85rem;
+}
+
+/* ---- Settings is a screen of its own ------------------------------------
+   Everywhere since 2026-12-12 (Matt: "Settings as their own screen, I think
+   that's totally a thing we should do"); it began in the shell. Settings used
+   to open in line, above the grid. With the rainbow as the way around, that
+   read wrong (Matt, 2026-12-10: "when I scroll down, I
+   get to my grid again … it shouldn't have the grid content below it"). So
+   while it is open, the rest of Home steps aside. Open, the groups run in two
+   columns ("it doesn't feel like we're really using the space very well"). */
+html.duo .home.home-settings-open .search-bar,
+html.duo .home.home-settings-open .home-notices,
+html.duo .home.home-settings-open .results-exist > :not(.settings-panel-inline) {
+  display: none !important;
+}
+
+/* Open (outside the shell) the header floats over the top of Home and the
+   search box's block is what keeps the page below it, so there the block
+   stays, empty, and only the box in it goes. */
+html.duo-open:not(.duo-native) .home.home-settings-open .search-bar {
+  display: block !important;
+  visibility: hidden;
+}
+
+html.duo .home.home-settings-open .settings-panel-inline {
+  border: 0;
+  box-shadow: none;
+  margin-bottom: 0;
+  max-width: none;
+}
+
+html.duo-open .home.home-settings-open .settings-panel-body {
+  column-gap: 0.75rem;
+  columns: 2;
+}
+
+html.duo-open .home.home-settings-open .settings-panel-body > * {
+  break-inside: avoid;
+}
+
+/* The same groups in the same column, always. Left to balance themselves,
+   the columns re-dealt the groups whenever one was opened: Prompts jumped
+   from the top of the second column to the foot of the first (Matt,
+   2026-12-11: "it shifts … and I have to scroll down"). So the second column
+   STARTS at a fixed group, the first of the second half, however many groups
+   this account has (each line below is one count of groups), and an opened
+   group only ever makes its own column longer. Both columns start level:
+   no group has a top margin, and the gap is under each one. */
+html.duo-open .home.home-settings-open .settings-panel-body > * {
+  margin-bottom: 0.75rem;
+  margin-top: 0;
+}
+
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(3):nth-last-child(2),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(4):nth-last-child(2),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(4):nth-last-child(3),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(5):nth-last-child(3),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(5):nth-last-child(4),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(6):nth-last-child(4),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(6):nth-last-child(5),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(7):nth-last-child(5),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(7):nth-last-child(6),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(8):nth-last-child(6),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(8):nth-last-child(7),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(9):nth-last-child(7),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(9):nth-last-child(8),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(10):nth-last-child(8),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(10):nth-last-child(9),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(11):nth-last-child(9),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(11):nth-last-child(10),
+html.duo-open .home.home-settings-open .settings-panel-body > :nth-child(12):nth-last-child(10) {
+  break-before: column;
+  -webkit-column-break-before: always;
+}
+
+html.duo-native.duo-open .home.home-settings-open {
+  padding-top: 0.75rem !important;
 }
 
 /* ---- Inside the iOS shell: the rainbow lives in the phone's column -------
@@ -1606,73 +1726,6 @@ html.duo-native.duo-open .app-main > .home {
 }
 
 html.duo-native.duo-folded .app-main > .home {
-  padding-top: 0.75rem !important;
-}
-
-/* ---- Settings is a screen of its own in the shell ------------------------
-   On every phone Settings opens in line, above the grid. With the rainbow as
-   the way around, that read wrong (Matt, 2026-12-10: "when I scroll down, I
-   get to my grid again … it shouldn't have the grid content below it"). So
-   while it is open, the rest of Home steps aside. Open, the groups run in two
-   columns ("it doesn't feel like we're really using the space very well"). */
-html.duo-native .home.home-settings-open .search-bar,
-html.duo-native .home.home-settings-open .home-notices,
-html.duo-native .home.home-settings-open .results-exist > :not(.settings-panel-inline) {
-  display: none !important;
-}
-
-html.duo-native .home.home-settings-open .settings-panel-inline {
-  border: 0;
-  box-shadow: none;
-  margin-bottom: 0;
-  max-width: none;
-}
-
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body {
-  column-gap: 0.75rem;
-  columns: 2;
-}
-
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > * {
-  break-inside: avoid;
-}
-
-/* The same groups in the same column, always. Left to balance themselves,
-   the columns re-dealt the groups whenever one was opened: Prompts jumped
-   from the top of the second column to the foot of the first (Matt,
-   2026-12-11: "it shifts … and I have to scroll down"). So the second column
-   STARTS at a fixed group, the first of the second half, however many groups
-   this account has (each line below is one count of groups), and an opened
-   group only ever makes its own column longer. Both columns start level:
-   no group has a top margin, and the gap is under each one. */
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > * {
-  margin-bottom: 0.75rem;
-  margin-top: 0;
-}
-
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(3):nth-last-child(2),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(4):nth-last-child(2),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(4):nth-last-child(3),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(5):nth-last-child(3),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(5):nth-last-child(4),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(6):nth-last-child(4),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(6):nth-last-child(5),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(7):nth-last-child(5),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(7):nth-last-child(6),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(8):nth-last-child(6),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(8):nth-last-child(7),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(9):nth-last-child(7),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(9):nth-last-child(8),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(10):nth-last-child(8),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(10):nth-last-child(9),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(11):nth-last-child(9),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(11):nth-last-child(10),
-html.duo-native.duo-open .home.home-settings-open .settings-panel-body > :nth-child(12):nth-last-child(10) {
-  break-before: column;
-  -webkit-column-break-before: always;
-}
-
-html.duo-native.duo-open .home.home-settings-open {
   padding-top: 0.75rem !important;
 }
 
