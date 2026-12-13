@@ -17,10 +17,13 @@ describe('Talk it over: the opening message', () => {
     expect(prompt).toContain('I last watched it on Dec 13, 2026.');
   });
 
-  it('asks for the discourse, for pushback, for fun, and for short turns', () => {
+  it('asks for the discourse, for honesty without a fight, for fun, and for short turns', () => {
     const prompt = buildPrompt({ title: 'Heat', rating });
     expect(prompt).toMatch(/search the web and gather as much of the discourse/);
-    expect(prompt).toMatch(/Push back on me/);
+    // Willing to disagree, not sent to find a fight (his note after the first chat).
+    expect(prompt).toMatch(/Be honest with me rather than agreeable/);
+    expect(prompt).toMatch(/do not go looking for a disagreement/);
+    expect(prompt).not.toMatch(/Push back on me|defend myself/);
     expect(prompt).toMatch(/Keep it fun/);
     expect(prompt).toMatch(/Keep your turns short/);
     expect(prompt).toMatch(/Do not hand me a report/);

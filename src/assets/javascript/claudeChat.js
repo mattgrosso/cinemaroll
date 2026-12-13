@@ -3,7 +3,7 @@
 // that starts a Claude chat about the movie … tells Claude to gather as much
 // discourse as it can … then I can chat with Claude about my thoughts … I want
 // Claude to be willing to push back on my takes … but the conversation should
-// be fun. Bonus points if we can have the conversation orally").
+// be fun. (Willing, not eager: see the note in buildPrompt.) Bonus points if we can have the conversation orally").
 //
 // It opens Claude itself (claude.ai/new?q=…, which the Claude app takes over
 // on a phone) with the opening message written here. That gets everything
@@ -44,9 +44,13 @@ export function buildPrompt ({ title, year = '', directors = [], rating = null, 
     `I want to talk about the film ${film}.`,
     take ? `Where I stand so far: ${take}` : 'I have not rated it yet, so ask me what I made of it.',
     'First, search the web and gather as much of the discourse around it as you can: what critics praised and attacked, the arguments people keep having about it, interviews with the people who made it, how its reputation has moved since it came out, and the good essays and video essays. Read widely before you answer, and remember where each idea came from so you can tell me when I ask.',
-    'Do not hand me a report. Open with two or three sentences on the most interesting argument people are having about this film, then ask me what I think.',
+    'Do not hand me a report. Open with two or three sentences on the most interesting thing people have said about this film, then ask me what I made of it.',
     'After that, talk with me like a friend who loves movies and has done the reading. Keep your turns short, a few sentences, because I may be talking to you out loud. Bring in what you found when it bears on what I just said.',
-    'Push back on me. If there is a real counter-argument to my take, make it properly and make me defend myself, and do not just agree to be agreeable. If I persuade you, say so. Keep it fun: this is a good argument over a drink, not a seminar.',
+    // Softened 2026-12-13. The first version said "Push back on me … make me
+    // defend myself", and Claude took it as the job: Matt, after the first
+    // chat, "it sort of set a tone in its responses of looking for conflict.
+    // And that's not really what I want." Disagreement is allowed, not assigned.
+    'Be honest with me rather than agreeable. Where you see it the way I do, say so and build on it; where you see it differently, or the people who have written about it do, tell me that too. But do not go looking for a disagreement: most of the time I want you to be curious about what I noticed, add what you found, and take the thought somewhere new. Keep it fun, like two friends talking a film over on the way home.',
     'Spoilers are fine. I have seen it.'
   ].join('\n\n');
 }
