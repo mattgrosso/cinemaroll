@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardGroup, awardsItem, boardMovieIds, buildClubFeed, CATEGORIES, categoryMatchKey, externalAwardItems, externalAwardYears, externalBoards, externalItems, releaseAwardYears, awardsReleaseAt, posterGrid, houseCategoryRank, logItems, reviewItems } from './clubPaper.js';
+import { awardGroup, awardsItem, awardsQueue, awardsWeek, boardMovieIds, buildClubFeed, CATEGORIES, categoryMatchKey, clubAwardsStory, crBoardPiece, mlBoardPiece, pickAwardYear, externalAwardYears, externalBoards, externalItems, releaseAwardYears, awardsReleaseAt, posterGrid, houseCategoryRank, logItems, reviewItems } from './clubPaper.js';
 import { PERSONAL_AWARD_CATEGORIES } from '../src/assets/javascript/personalAwardsCategories.js';
 import { categoryMatchKey as appMatchKey, houseCategoryRank as appRank } from '../src/assets/javascript/awardsShare.js';
 
@@ -76,7 +76,7 @@ describe('club paper items', () => {
     }
   });
 
-  it('a Movie Log friend\'s awards fold into boards and are told when a year changes, the newest only at first', () => {
+  it('a Movie Log friend\'s awards fold into boards, kept whole, a change moving only its year\'s hash', () => {
     const movies = [
       { tmdbId: 1, title: 'Arrival', awards: [{ year: 2016, category: 'pic', label: 'Brians: Best Film', result: 'won' }, { year: 2016, category: 'act', label: 'Brians: Best Actress', result: 'won', name: 'Amy Adams' }] },
       { tmdbId: 2, title: 'Moonlight', awards: [{ year: 2016, category: 'pic', label: 'Brians: Best Film', result: 'nominated', name: 'A Producer' }, { year: 2015, category: 'pic', label: 'Brians: Best Film', result: 'won' }] }
@@ -91,24 +91,23 @@ describe('club paper items', () => {
     expect(edited['Brians|2016'].picks.map((p) => p.label)).toEqual(['Best Film', 'Best Actress', 'Best Editing']);
 
     const T = Date.parse('2026-11-11T00:00:00Z');
-    const first = externalAwardYears(boards, null, T + 100);
-    const told = Object.values(first).filter((y) => y.at);
-    expect(told.map((y) => y.year)).toEqual([2016]);
-    const items = externalAwardItems({ id: 'ext-1', name: 'Brian Goegan', years: first }, T + 50);
-    expect(items).toHaveLength(1);
-    expect(items[0].title).toBe("Brian's 2016 Brians: Arrival for Best Film");
-    expect(items[0].content_html).toBe('<p>Best Film goes to <i>Arrival</i>, ahead of Moonlight. It wins the most, 2 in all, adding Best Actress.</p>' +
+    const years = externalAwardYears(boards, T);
+    expect(Object.values(years).map((y) => y.year).sort()).toEqual([2015, 2016]);
+    expect(Object.values(years).every((y) => y.categories.length && !y.held)).toBe(true);
+    const y2016 = Object.values(years).find((y) => y.year === 2016);
+    const piece = mlBoardPiece({ name: 'Brian Goegan', y: y2016 });
+    expect(piece.heading).toBe("Brian's 2016 Brians");
+    expect(piece.picture).toBe('Arrival');
+    expect(piece.html).toBe('<p>Best Film goes to <i>Arrival</i>, ahead of Moonlight. It wins the most, 2 in all, adding Best Actress.</p>' +
       '<p><b>Best Film</b> · Arrival</p><p><small>Also nominated: Moonlight</small></p>' +
       '<h3>Directing and acting</h3><p><b>Best Actress</b> · Amy Adams <i>(Arrival)</i></p>');
-    expect(items[0].summary).toBe('Arrival takes Best Film and 2 awards in all. Amy Adams wins for acting.');
-
-    // Nothing moved: nothing new. 2015 changes: told, 2016 keeps its old story.
-    const same = externalAwardYears(boards, first, T + 200);
-    expect(Object.values(same).filter((y) => y.at === T + 200)).toHaveLength(0);
+    expect(piece.summary).toBe('Arrival takes Best Film and 2 awards in all. Amy Adams wins for acting.');
+    // A change moves only that year's hash.
     movies[1].awards.push({ year: 2015, category: 'act', label: 'Brians: Best Actor', result: 'won', name: 'Someone' });
-    const moved = externalAwardYears(externalBoards(movies, null), same, T + 300);
-    expect(Object.values(moved).filter((y) => y.at === T + 300).map((y) => y.year)).toEqual([2015]);
-    expect(Object.values(moved).filter((y) => y.at === T + 100).map((y) => y.year)).toEqual([2016]);
+    const moved = externalAwardYears(externalBoards(movies, null), T + 300);
+    const sig = (ys, yr) => Object.values(ys).find((y) => y.year === yr).sig;
+    expect(sig(moved, 2016)).toBe(sig(years, 2016));
+    expect(sig(moved, 2015)).not.toBe(sig(years, 2015));
     expect(Object.keys(moved).every((k) => /^[A-Za-z0-9-]+$/.test(k))).toBe(true);
   });
 
@@ -125,33 +124,24 @@ describe('club paper items', () => {
     expect(awardsItem({ key: 'k', name: 'Knox', year: '2026', board: { ...board, lastUpdated: later }, now: later + 1 }, () => 'X').date_published).toBe(iso(later));
   });
 
-  it('a Movie Log friend\'s year under way is held, then told once on the first check after its March', () => {
+  it('a Movie Log friend\'s year under way is held until its March', () => {
     const movies = [{ tmdbId: 9, title: 'Project Hail Mary', awards: [{ year: 2026, category: 'pic', label: 'Ollies: Best Picture', result: 'won' }] }];
     const nov = Date.parse('2026-11-11T12:00:00Z');
-    const held = externalAwardYears(externalBoards(movies, null), {}, nov);
+    const held = externalAwardYears(externalBoards(movies, null), nov);
     const [slot] = Object.keys(held);
     expect(held[slot].held).toBe(true);
-    expect(held[slot].at).toBeUndefined();
-    expect(externalAwardItems({ id: 'e', name: 'Knox', years: held }, 0)).toHaveLength(0);
-    // A story told before the hold existed is taken back.
-    expect(releaseAwardYears({ [slot]: { ...held[slot], held: undefined, at: nov - 1000 } }, nov)[slot].held).toBe(true);
     // Still February: unchanged (same object).
     const feb = Date.parse('2027-02-28T23:00:00-05:00');
     expect(releaseAwardYears(held, feb)).toBe(held);
     const mar = Date.parse('2027-03-01T08:00:00-05:00');
     const out = releaseAwardYears(held, mar);
-    expect(out[slot].at).toBe(mar);
     expect(out[slot].held).toBeUndefined();
     expect(releaseAwardYears(out, mar + 1000)).toBe(out);
-    const items = externalAwardItems({ id: 'e', name: 'Knox', years: out }, mar - 1, (id) => (id === 9 ? 'https://image.tmdb.org/t/p/w342/phm.jpg' : null));
-    expect(items).toHaveLength(1);
-    expect(items[0].title).toBe("Knox's 2026 Ollies: Project Hail Mary for Best Picture");
-    expect(items[0].image).toBe('https://image.tmdb.org/t/p/w342/phm.jpg');
-    expect(items[0].content_html).toContain('<figure><img src="https://image.tmdb.org/t/p/w500/phm.jpg" alt="Project Hail Mary"');
-    // A fresh read after the March tells a held board (its hash unchanged) once, then not again.
-    const fresh = externalAwardYears(externalBoards(movies, null), held, mar);
-    expect(fresh[slot].at).toBe(mar);
-    expect(externalAwardYears(externalBoards(movies, null), fresh, mar + 5000)[slot].at).toBe(mar);
+    // Released after its March by a fresh read too.
+    expect(externalAwardYears(externalBoards(movies, null), mar)[slot].held).toBeUndefined();
+    const piece = mlBoardPiece({ name: 'Knox', y: out[slot] }, (id) => (id === 9 ? 'https://image.tmdb.org/t/p/w342/phm.jpg' : null));
+    expect(piece.poster).toBe('https://image.tmdb.org/t/p/w342/phm.jpg');
+    expect(piece.html).toContain('<figure><img src="https://image.tmdb.org/t/p/w500/phm.jpg" alt="Project Hail Mary"');
   });
 
   it('an awards story opens on every category winner\'s poster, a film winning twice on one poster', () => {
@@ -202,22 +192,108 @@ describe('club paper items', () => {
       'seth/movieLog': { '1792808221530-x-Film': true, '1709866106769-y-Old': true },
       'seth/movieLog/1792808221530-x-Film': { movie: { id: 7, title: 'Film' }, ratings: [{ date: now - 1000, rating: 7, title: 'Film', id: 7 }] },
       'seth/settings/letterboxdUsername': null,
-      'seth/personalAwards': { 1999: true },
-      'seth/personalAwards/1999/lastUpdated': now - 5000,
-      'seth/personalAwards/1999': { lastUpdated: now - 5000, completed: true, categories: { bestPicture: { winner: { movieId: 745, type: 'movie' } } } },
       'me/settings/externalFriends': { 'ext-1': { name: 'Brian Goegan', feedUrl: 'https://x/clubFeed/a/b.json' } }
     };
     const reads = [];
     const writes = {};
     const db = { get: async (p, q) => { reads.push(q ? `${p}?${q}` : p); return p in writes ? writes[p] : data[p] ?? null; }, set: async (p, v) => { writes[p] = v; } };
-    const feed = await buildClubFeed({ topKey: 'me', db, now, readExternal: async () => ({ revision: 'r1', watches: [{ tmdbId: 568, title: 'Apollo 13', watchedAt: now - 2000, score: 9.9 }], awardsName: 'The Briannies', awards: [{ tmdbId: 568, title: 'Apollo 13', awards: [{ year: 1995, category: 'p', label: 'Best Picture', result: 'won' }] }] }), titleOf: async (id) => (id === 745 ? 'The Sixth Sense' : null) });
-    expect(feed.items.map((i) => i.title)).toEqual(["Brian's 1995 Briannies: Apollo 13 for Best Picture", 'Seth watched Film', 'Brian logged Apollo 13', "Seth's 1999 awards: The Sixth Sense for Best Picture"]);
+    const feed = await buildClubFeed({ topKey: 'me', db, now, readExternal: async () => ({ revision: 'r1', watches: [{ tmdbId: 568, title: 'Apollo 13', watchedAt: now - 2000, score: 9.9 }], awards: [] }), titleOf: async () => null });
+    expect(feed.items.map((i) => i.title)).toEqual(['Seth watched Film', 'Brian logged Apollo 13']);
     expect(reads).toContain('seth/movieLog?shallow=true');
     expect(reads).not.toContain('seth/movieLog/1709866106769-y-Old');
     expect(reads.some((r) => r.startsWith('cinemaroll-tester-example-com'))).toBe(false);
     expect(writes['me/paper/club/external/ext-1'].revision).toBe('r1');
-    expect(writes['me/paper/club/external/ext-1'].awardsRead).toBe(true);
-    expect(reads).toContain('seth/settings/personalAwardName');
+    expect(writes['me/paper/club/external/ext-1'].awardsKept).toBe(true);
+  });
+
+  it('friends\' awards wait in a pool and come out one year a week, every friend\'s board in one story', async () => {
+    // Sunday 13 December 2026, afternoon: the pool's first look counts what's out there as told.
+    const sun = Date.parse('2026-12-13T20:00:00Z');
+    const data = {
+      'social/friends/me': { knox: true, nat: true },
+      'social/directory/knox/name': 'Knox Smith',
+      'social/directory/nat/name': 'Natalie Grosso',
+      'knox/personalAwards': { 1987: true },
+      'knox/personalAwards/1987/lastUpdated': sun - 1000,
+      'knox/personalAwards/1987': { lastUpdated: sun - 1000, completed: true, categories: { bestPicture: { winner: { movieId: 1, type: 'movie' } } } },
+      'knox/settings/personalAwardName': "Ollie's",
+      'nat/personalAwards': { 1987: true },
+      'nat/personalAwards/1987/lastUpdated': 5,
+      'nat/personalAwards/1987': { lastUpdated: 5, completed: true, categories: { bestPicture: { winner: { movieId: 2, type: 'movie' } } } },
+      'nat/settings/personalAwardName': 'The Roses'
+    };
+    const writes = {};
+    const db = { get: async (p) => (p in writes ? writes[p] : data[p] ?? null), set: async (p, v) => { writes[p] = v; } };
+    const titles = { 1: 'Empire of the Sun (1987)', 2: 'Wings of Desire (1987)', 3: 'Broadcast News (1987)', 4: 'Raising Arizona (1987)' };
+    const titleOf = async (id) => ({ title: titles[id], poster: `https://image.tmdb.org/t/p/w342/${id}.jpg` });
+    const build = (now) => buildClubFeed({ topKey: 'me', db, now, readExternal: async () => null, titleOf });
+    const awardsOf = (feed) => feed.items.filter((i) => i.id.startsWith('club-awards-'));
+
+    expect(awardsOf(await build(sun))).toEqual([]);
+    expect(writes['me/paper/club/awards'].seeded).toBe(true);
+
+    // Knox fills in three old years on Monday: nothing that week.
+    const mon = Date.parse('2026-12-14T15:00:00Z');
+    Object.assign(data, {
+      'knox/personalAwards': { 1987: true, 1988: true, 1989: true },
+      'knox/personalAwards/1987/lastUpdated': mon,
+      'knox/personalAwards/1987': { lastUpdated: mon, completed: true, categories: { bestPicture: { winner: { movieId: 3, type: 'movie' } } } },
+      'knox/personalAwards/1988/lastUpdated': mon + 1,
+      'knox/personalAwards/1988': { lastUpdated: mon + 1, completed: true, categories: { bestPicture: { winner: { movieId: 4, type: 'movie' } } } },
+      'knox/personalAwards/1989/lastUpdated': mon + 2,
+      'knox/personalAwards/1989': { lastUpdated: mon + 2, completed: true, categories: { bestPicture: { winner: { movieId: 4, type: 'movie' } } } }
+    });
+    expect(awardsOf(await build(mon))).toEqual([]);
+    expect(awardsOf(await build(mon + 3 * 86400000))).toEqual([]);
+    // Sunday before 7 AM Eastern: still nothing. After: one year, both friends in it.
+    expect(awardsOf(await build(Date.parse('2026-12-20T06:30:00-05:00')))).toEqual([]);
+    const first = awardsOf(await build(Date.parse('2026-12-20T07:15:00-05:00')));
+    expect(first.map((i) => i.title)).toEqual(["1987: the club's awards"]);
+    expect(first[0].content_html).toContain("2 friends have their 1987 boards in: Knox's Ollie's and Natalie's Roses. New since the club last saw 1987: Knox's Ollie's.");
+    expect(first[0].content_html).toContain('<i>Broadcast News (1987)</i> for Knox; <i>Wings of Desire (1987)</i> for Natalie.');
+    expect(first[0].content_html).toContain("<h3>Knox's 1987 Ollie's</h3>");
+    expect(first[0].content_html).toContain('3.jpg');
+    expect(first[0].content_html).toContain('2.jpg');
+    // The rest of the day and week: the same one story.
+    expect(awardsOf(await build(Date.parse('2026-12-22T12:00:00Z'))).map((i) => i.id)).toEqual([first[0].id]);
+    // The next Sunday: one more year, told alone as before.
+    const second = awardsOf(await build(Date.parse('2026-12-27T08:00:00-05:00')));
+    expect(second.map((i) => i.title)).toEqual(["Knox's 1988 Ollie's: Raising Arizona (1987) for Best Picture", "1987: the club's awards"]);
+    const third = awardsOf(await build(Date.parse('2027-01-03T08:00:00-05:00')));
+    expect(third[0].title).toBe("Knox's 1989 Ollie's: Raising Arizona (1987) for Best Picture");
+    // Nothing waiting: no story that week, and a told year doesn't come back unchanged.
+    expect(awardsOf(await build(Date.parse('2027-01-10T08:00:00-05:00'))).some((i) => i.id.endsWith('2027-01-10'))).toBe(false);
+    // Natalie edits 1987 again: it waits for a Sunday and comes back.
+    data['nat/personalAwards/1987/lastUpdated'] = Date.parse('2027-01-12T12:00:00Z');
+    expect(awardsOf(await build(Date.parse('2027-01-17T08:00:00-05:00')))[0].id).toBe('club-awards-1987-2027-01-17');
+  });
+});
+
+describe('the awards pool', () => {
+  it('a week starts Sunday 7 AM Eastern', () => {
+    expect(awardsWeek(Date.parse('2026-12-20T06:59:00-05:00'))).toBe('2026-12-13');
+    expect(awardsWeek(Date.parse('2026-12-20T07:00:00-05:00'))).toBe('2026-12-20');
+    expect(awardsWeek(Date.parse('2026-12-26T23:00:00-05:00'))).toBe('2026-12-20');
+    expect(awardsWeek(Date.parse('2026-07-05T07:30:00-04:00'))).toBe('2026-07-05');
+  });
+  it('a changed board puts its year in the pool, waiting since first seen; the oldest wait goes first, then the most boards', () => {
+    const seeded = awardsQueue([{ id: 'a', year: 1987, sig: '1' }], null, 100);
+    expect(seeded.waiting).toEqual({});
+    const current = [{ id: 'a', year: 1987, sig: '2' }, { id: 'b', year: 1990, sig: '1' }, { id: 'c', year: 1990, sig: '1' }];
+    const q = awardsQueue(current, seeded, 200);
+    expect(q.waiting).toEqual({ y1987: 200, y1990: 200 });
+    expect(pickAwardYear(q.waiting, current)).toBe(1990);
+    expect(awardsQueue(current, { ...q, waiting: { y1987: 150 } }, 300).waiting).toEqual({ y1987: 150, y1990: 300 });
+    expect(pickAwardYear({ y1987: 150, y1990: 300 }, current)).toBe(1987);
+    expect(pickAwardYear({}, current)).toBeNull();
+  });
+  it('everyone agreeing reads as one line and one big poster', () => {
+    const piece = (who) => ({ who, word: 'awards', heading: `${who}'s 1999 awards`, picture: 'Magnolia', pictureLabel: 'Best Picture', poster: 'https://image.tmdb.org/t/p/w342/m.jpg', completed: true, html: '<p>x</p><h3>And the rest</h3>', summary: '' });
+    const story = clubAwardsStory({ year: 1999, pieces: [piece('Nat'), piece('Knox')], at: 0, week: '2026-12-20' });
+    expect(story.content_html).toContain('Everyone agrees on the top prize: <i>Magnolia</i>.');
+    expect(story.content_html).toContain('w500/m.jpg');
+    expect(story.content_html).toContain('<h4>And the rest</h4>');
+    expect(story.summary).toBe('Magnolia (Knox and Nat) for the top prize.');
   });
 });
 

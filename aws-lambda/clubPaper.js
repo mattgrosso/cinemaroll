@@ -12,13 +12,14 @@
 //            a rewatch added to an old entry is the one thing this misses)
 //   review   a friend's Letterboxd review (their synced letterboxd/reviews,
 //            only entries with words)
-//   awards   a friend's awards board for a year, when they last touched it:
-//            every category in the app's order, winner and nominees, under
-//            the name they gave their awards (Natalie's Roses)
+//   awards   one year a week (Sunday 7 AM Eastern) from the pool of boards
+//            new or changed since last told: every friend's board for that
+//            year in one story, each under the name they gave their awards
+//            (Natalie's Roses); see "the awards pool" below
 //   external a Movie Log friend's log (their film-club feed, read only when
 //            its revision changed, and remembered under paper/club so the
 //            friend's Firebase bill isn't charged for every reader fetch),
-//            and their awards: a year whose board changed is told like ours
+//            and their awards, which join the same pool
 //
 // Pure builders take data and hand back items; `buildClubFeed` does the I/O
 // through the handles it is given, so the tests need no network.
@@ -316,17 +317,11 @@ function boardMovieIds (board) {
 }
 
 /**
- * A friend's awards board for one year, as touched at `lastUpdated`: every
- * category in the app's order, the winner and the other nominees.
- * `titleOf` names a TMDB id; `awardsName` is what the friend calls them. Pure.
+ * A Cinema Roll friend's board as a piece of a story: its heading ("Natalie's
+ * 1999 Roses"), Best Picture, the article and the card's summary. Shared by
+ * awardsItem and the week's story. `titleOf` names a TMDB id. Pure.
  */
-function awardsItem ({ key, name, year, board, awardsName, now = Date.now() }, titleOf, posterOf = () => null) {
-  const touched = Number(board?.lastUpdated);
-  if (!Number.isFinite(touched)) return null;
-  // Held until the March after; a board last touched before then is told as of then.
-  const release = awardsReleaseAt(year);
-  if (now < release) return null;
-  const at = Math.max(touched, release);
+function crBoardPiece ({ name, year, board, awardsName }, titleOf, posterOf = () => null) {
   const pickText = (p) => {
     if (!p) return null;
     const film = titleOf(p.movieId) || null;
@@ -351,15 +346,45 @@ function awardsItem ({ key, name, year, board, awardsName, now = Date.now() }, t
     categories.push({ label, winners: winner ? [winner] : [], nominees });
   }
   if (!categories.length) return null;
-  const image = (pictureId != null && posterOf(pictureId)) || picks.map((p) => p.posterUrl).find(Boolean) || undefined;
+  const poster = (pictureId != null && posterOf(pictureId)) || null;
   const story = awardsArticle({ categories, picks, completed: Boolean(board.completed) });
+  return {
+    who: firstName(name),
+    word: ceremonyWord(awardsName),
+    heading: `${firstName(name)}'s ${year} ${ceremonyWord(awardsName)}`,
+    picture,
+    pictureLabel: 'Best Picture',
+    poster,
+    image: poster || picks.map((p) => p.posterUrl).find(Boolean) || undefined,
+    completed: Boolean(board.completed),
+    html: story.html,
+    summary: story.summary
+  };
+}
+
+/** A piece's own title: "Knox's 1987 Ollie's: Empire of the Sun for Best Picture". Pure. */
+const pieceTitle = (p) => `${p.heading}${p.picture ? `: ${p.picture} for ${p.pictureLabel}` : ''}${p.completed ? '' : ' (so far)'}`;
+
+/**
+ * A friend's awards board for one year as a story of its own, as touched at
+ * `lastUpdated` (held until the March after). Pure.
+ */
+function awardsItem ({ key, name, year, board, awardsName, now = Date.now() }, titleOf, posterOf = () => null) {
+  const touched = Number(board?.lastUpdated);
+  if (!Number.isFinite(touched)) return null;
+  // Held until the March after; a board last touched before then is told as of then.
+  const release = awardsReleaseAt(year);
+  if (now < release) return null;
+  const at = Math.max(touched, release);
+  const piece = crBoardPiece({ name, year, board, awardsName }, titleOf, posterOf);
+  if (!piece) return null;
   return {
     id: `awards-${key}-${year}-${at}`,
     url: `https://www.cinemaroll.org/awards?year=${encodeURIComponent(year)}`,
-    title: `${firstName(name)}'s ${year} ${ceremonyWord(awardsName)}${picture ? `: ${picture} for Best Picture` : ''}${board.completed ? '' : ' (so far)'}`,
-    content_html: story.html,
-    ...(story.summary ? { summary: story.summary } : {}),
-    image,
+    title: pieceTitle(piece),
+    content_html: piece.html,
+    ...(piece.summary ? { summary: piece.summary } : {}),
+    image: piece.image,
     date_published: iso(at)
   };
 }
@@ -443,35 +468,25 @@ const shortHash = (text) => require('crypto').createHash('sha1').update(String(t
 const boardSlot = (board) => `y${board.year}-${shortHash(board.ceremony || '')}`;
 
 /**
- * The remembered summaries after a fresh read: a board whose summary moved is
- * stamped `at: now` and keeps its categories for the story; on the first
- * sighting (`prior` null) only the newest year is stamped. Pure.
+ * The remembered boards after a fresh read: every board kept whole (its
+ * categories, picks and a hash of the categories), a year still under way
+ * marked `held` until its March. Whether a board is told is the awards
+ * pool's business (awardsQueue). Pure.
  */
-function externalAwardYears (boards, prior, now) {
+function externalAwardYears (boards, now) {
   const next = {};
-  const list = Object.values(boards || {});
-  const released = (b) => now >= awardsReleaseAt(b.year);
-  const newest = list.filter(released).reduce((top, b) => Math.max(top, b.year), -Infinity);
-  for (const board of list) {
-    const slot = boardSlot(board);
+  for (const board of Object.values(boards || {})) {
     // The hash covers the categories only (the posters came later and mustn't re-tell every board).
     const sig = shortHash(JSON.stringify(board.categories));
-    const before = prior ? prior[slot] : null;
-    const story = { ceremony: board.ceremony, year: board.year, sig, categories: board.categories, picks: board.picks || [] };
-    // A year still under way waits, whole, until its March.
-    if (!released(board)) { next[slot] = { ...story, held: true }; continue; }
-    const told = prior ? !before || before.sig !== sig || Boolean(before.held) : board.year === newest && board.categories.some((c) => c.winners.length);
-    if (told) next[slot] = { ...story, at: now };
-    else if (before && before.at) next[slot] = { ...before, ...story, at: before.at };
-    else next[slot] = { year: board.year, sig };
+    next[boardSlot(board)] = { ceremony: board.ceremony, year: board.year, sig, categories: board.categories, picks: board.picks || [], ...(now >= awardsReleaseAt(board.year) ? {} : { held: true }) };
   }
   return next;
 }
 
 /**
  * The remembered boards on a check with no fresh read: a held year whose March
- * has come is told now (once); a told year not yet released (from before the
- * hold) is held. Hands back the same object when nothing changed. Pure.
+ * has come is let go; a year not yet released is held. Hands back the same
+ * object when nothing changed. Pure.
  */
 function releaseAwardYears (years, now) {
   if (!years) return years;
@@ -479,35 +494,123 @@ function releaseAwardYears (years, now) {
   const next = {};
   for (const [slot, y] of Object.entries(years)) {
     const due = now >= awardsReleaseAt(y?.year);
-    if (y?.held && due) { const { held, ...rest } = y; next[slot] = { ...rest, at: now }; changed = true; } // eslint-disable-line no-unused-vars
-    else if (!due && y?.at) { const { at, ...rest } = y; next[slot] = { ...rest, held: true }; changed = true; } // eslint-disable-line no-unused-vars
+    if (y?.held && due) { const { held, ...rest } = y; next[slot] = rest; changed = true; } // eslint-disable-line no-unused-vars
+    else if (!due && !y?.held) { next[slot] = { ...y, held: true }; changed = true; }
     else next[slot] = y;
   }
   return changed ? next : years;
 }
 
-/** Stories for a Movie Log friend's boards that moved in the window. Pure. */
-function externalAwardItems ({ id, name, years }, since, posterOf = () => null) {
-  const out = [];
-  for (const [slot, y] of Object.entries(years || {})) {
-    const at = Number(y?.at);
-    if (y?.held || !Number.isFinite(at) || at < since || !Array.isArray(y.categories) || !y.categories.length) continue;
-    const categories = y.categories.map((c) => ({ label: c.label, winners: c.winners || [], nominees: c.nominees || [] }));
-    const best = categories.find((c) => houseCategoryRank(c.label) === -1 && c.winners.length);
-    const picks = (Array.isArray(y.picks) ? y.picks : []).map((p) => ({ ...p, posterUrl: posterOf(p.tmdbId) }));
-    const picture = best ? plain(best.winners[0]) : null;
-    const story = awardsArticle({ categories, picks });
-    out.push({
-      id: `external-awards-${id}-${slot}-${at}`,
-      url: 'https://www.cinemaroll.org/awards',
-      title: `${firstName(name)}'s ${y.year} ${ceremonyWord(y.ceremony)}${picture ? `: ${picture} for ${best.label}` : ''}`,
-      content_html: story.html,
-      ...(story.summary ? { summary: story.summary } : {}),
-      image: picks.map((p) => p.posterUrl).find(Boolean) || undefined,
-      date_published: iso(at)
-    });
+/** A Movie Log friend's remembered board as a piece of a story (see crBoardPiece). Pure. */
+function mlBoardPiece ({ name, y }, posterOf = () => null) {
+  if (!Array.isArray(y?.categories) || !y.categories.length) return null;
+  const categories = y.categories.map((c) => ({ label: c.label, winners: c.winners || [], nominees: c.nominees || [] }));
+  const best = categories.find((c) => houseCategoryRank(c.label) === -1 && c.winners.length);
+  const picks = (Array.isArray(y.picks) ? y.picks : []).map((p) => ({ ...p, posterUrl: posterOf(p.tmdbId) }));
+  const story = awardsArticle({ categories, picks });
+  const bestPick = best ? picks.find((p) => p.label === best.label) : null;
+  return {
+    who: firstName(name),
+    word: ceremonyWord(y.ceremony),
+    heading: `${firstName(name)}'s ${y.year} ${ceremonyWord(y.ceremony)}`,
+    picture: best ? plain(best.winners[0]) : null,
+    pictureLabel: best ? best.label : 'Best Picture',
+    poster: bestPick?.posterUrl || null,
+    image: picks.map((p) => p.posterUrl).find(Boolean) || undefined,
+    completed: true,
+    html: story.html,
+    summary: story.summary
+  };
+}
+
+// --- the awards pool (Matt, 2026-12-13: a friend filling in old years landed a
+// pile of awards stories in one day; "There's no reason for me to get more than
+// one year a week … an award summary that shows all of my friends awards one
+// year every week in a single story"). A board (one friend, one year) that is
+// new or changed since it was last told puts its year in the pool, waiting
+// since it was noticed. The first build after Sunday 7 AM Eastern takes the
+// year that has waited longest (then the one with the most boards) and tells
+// every friend's board for it in one story; the rest wait for later Sundays.
+// A told year comes back only when a board in it changes. State at
+// <account>/paper/club/awards { seeded, told: {boardId: sig}, waiting: {y<year>: ms}, week, stories (JSON) }.
+
+const AWARDS_HOUR = 7;
+const AWARDS_STORIES_KEPT = 8;
+
+/** The Eastern date of the latest Sunday 7 AM at or before `now`: the week's slot. Pure. */
+function awardsWeek (now) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short', hour: 'numeric', hourCycle: 'h23' })
+    .formatToParts(new Date(now)).map((p) => [p.type, p.value]));
+  const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday);
+  const back = weekday === 0 && Number(parts.hour) < AWARDS_HOUR ? 7 : weekday;
+  return new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) - back)).toISOString().slice(0, 10);
+}
+
+/**
+ * The pool after looking at the boards out there now (`current`: [{ id, year,
+ * sig }], released ones only): a year waits while any of its boards differs
+ * from what was told, since the first time that was seen. The very first look
+ * counts everything as told, so the pool starts empty. Pure.
+ */
+function awardsQueue (current, state, now) {
+  const told = { ...(state?.told || {}) };
+  if (!state?.seeded) {
+    for (const b of current) told[b.id] = String(b.sig);
+    return { seeded: true, told, waiting: {}, week: awardsWeek(now), stories: state?.stories || '[]' };
   }
-  return out;
+  const before = state.waiting || {};
+  const waiting = {};
+  for (const b of current) {
+    if (told[b.id] === String(b.sig)) continue;
+    const slot = `y${b.year}`;
+    waiting[slot] = Number(before[slot]) || now;
+  }
+  return { ...state, told, waiting };
+}
+
+/** The year to tell: the longest waiting, then the most boards, then the earliest. Pure. */
+function pickAwardYear (waiting, current) {
+  const count = (slot) => current.filter((b) => `y${b.year}` === slot).length;
+  const [slot] = Object.keys(waiting || {}).sort((x, y) => Number(waiting[x]) - Number(waiting[y]) || count(y) - count(x) || x.localeCompare(y));
+  return slot ? Number(slot.slice(1)) : null;
+}
+
+/**
+ * One year's story from every friend's board for it (`pieces`, the new or
+ * changed ones marked `fresh`). One board reads as before; several open on
+ * each friend's Best Picture side by side, then each board in turn. Pure.
+ */
+function clubAwardsStory ({ year, pieces, at, week }) {
+  const list = [...pieces].filter(Boolean).sort((x, y) => Number(Boolean(y.fresh)) - Number(Boolean(x.fresh)) || x.who.localeCompare(y.who));
+  if (!list.length) return null;
+  const base = { id: `club-awards-${year}-${week}`, url: `https://www.cinemaroll.org/awards?year=${encodeURIComponent(year)}`, date_published: iso(at) };
+  if (list.length === 1) {
+    const [p] = list;
+    return { ...base, title: pieceTitle(p), content_html: p.html, ...(p.summary ? { summary: p.summary } : {}), image: p.image };
+  }
+  const owner = (p) => `${p.who}'s ${p.word}`;
+  let html = `<p>${list.length} friends have their ${year} boards in: ${andList(list.map((p) => esc(owner(p))))}.`;
+  const fresh = list.filter((p) => p.fresh);
+  if (fresh.length && fresh.length < list.length) html += ` New since the club last saw ${year}: ${andList(fresh.map((p) => esc(owner(p))))}.`;
+  html += '</p>';
+  // Best Picture, film by film.
+  const byFilm = new Map();
+  for (const p of list) if (p.picture) byFilm.set(p.picture, [...(byFilm.get(p.picture) || []), p]);
+  const films = [...byFilm].sort((x, y) => y[1].length - x[1].length);
+  if (films.length === 1 && films[0][1].length === list.length) html += `<p>Everyone agrees on the top prize: <i>${esc(films[0][0])}</i>.</p>`;
+  else if (films.length) html += `<p>${films.map(([film, ps]) => `<i>${esc(film)}</i> for ${andList(ps.map((p) => esc(p.who)))}`).join('; ')}.</p>`;
+  const posters = list.filter((p) => p.picture && p.poster && /^https:\/\//.test(p.poster));
+  if (new Set(posters.map((p) => p.poster)).size >= 2) html += posterGrid(posters.map((p) => ({ label: p.who, film: p.picture, person: '', posterUrl: p.poster })));
+  else if (posters.length) html += `<figure><img src="${esc(bigPoster(posters[0].poster))}" alt="${esc(posters[0].picture)}" loading="lazy"><figcaption><b>${esc(posters[0].pictureLabel)}</b> · ${esc(posters[0].picture)}</figcaption></figure>`;
+  for (const p of list) html += `<h3>${esc(p.heading)}${p.completed ? '' : ' (so far)'}</h3>${p.html.replace(/<(\/?)h3>/g, '<$1h4>')}`;
+  const summary = films.length ? `${films.map(([film, ps]) => `${film} (${andList(ps.map((p) => p.who))})`).join(', ')} for the top prize.` : '';
+  return {
+    ...base,
+    title: `${year}: the club's awards`,
+    content_html: html,
+    ...(summary ? { summary } : {}),
+    image: (byFilm.size && films[0][1].find((p) => p.poster)?.poster) || list.map((p) => p.image).find(Boolean) || undefined
+  };
 }
 
 const sortNewest = (items) => items.sort((a, b) => String(b.date_published).localeCompare(String(a.date_published)));
@@ -550,10 +653,10 @@ async function buildClubFeed ({ topKey, db, readExternal, titleOf, now = Date.no
     }
   }
 
-  // Awards boards touched in the window.
+  // Awards: every released board out there now goes to the pool (awardsQueue);
+  // one year a week comes out as a story (clubAwardsStory).
   // titleOf may answer a title or { title, poster }.
   const films = {};
-  const awardsNames = {};
   const filmOf = async (id) => {
     if (!Number.isFinite(Number(id))) return null;
     if (!(id in films)) {
@@ -563,20 +666,15 @@ async function buildClubFeed ({ topKey, db, readExternal, titleOf, now = Date.no
     return films[id];
   };
   const posterOf = (id) => films[id]?.poster || null;
+  const current = [];
   for (const key of friendKeys) {
     try {
-      const years = Object.keys((await db.get(`${key}/personalAwards`, 'shallow=true')) || {});
+      const years = Object.keys((await db.get(`${key}/personalAwards`, 'shallow=true')) || {}).filter((y) => /^\d{1,4}$/.test(y));
       for (const year of years) {
-        // Told as of the later of its last touch and its March (awardsReleaseAt).
-        const release = awardsReleaseAt(year);
-        if (now < release) continue;
-        const at = Math.max(Number(await db.get(`${key}/personalAwards/${year}/lastUpdated`)), release);
-        if (!Number.isFinite(at) || at < since) continue;
-        const board = await db.get(`${key}/personalAwards/${year}`);
-        for (const id of boardMovieIds(board)) await filmOf(id);
-        if (awardsNames[key] === undefined) awardsNames[key] = (await db.get(`${key}/settings/personalAwardName`).catch(() => null)) || null;
-        const item = awardsItem({ key, name: names[key], year, board, awardsName: awardsNames[key], now }, (id) => films[id]?.title || null, posterOf);
-        if (item) items.push(item);
+        if (now < awardsReleaseAt(year)) continue;
+        const touched = Number(await db.get(`${key}/personalAwards/${year}/lastUpdated`));
+        if (!Number.isFinite(touched)) continue;
+        current.push({ id: `cr-${key}-y${year}`, year: Number(year), sig: String(touched), key });
       }
     } catch (error) {
       log(`club paper: ${key} awards read failed: ${error.message}`);
@@ -592,29 +690,70 @@ async function buildClubFeed ({ topKey, db, readExternal, titleOf, now = Date.no
       const cached = (await db.get(cachePath).catch(() => null)) || null;
       let watches = cached?.watches || [];
       let awardYears = cached?.awardYears || null;
-      // A cache from before the awards were read is read afresh once.
-      const awardsRead = Boolean(cached?.awardsRead);
-      if (!cached || !awardsRead || now - Number(cached.checkedAt || 0) > EXTERNAL_RECHECK_MS) {
-        const read = await readExternal(friend.feedUrl, awardsRead ? cached : null);
+      // A cache from before every board was kept whole is read afresh once.
+      const kept = Boolean(cached?.awardsKept);
+      if (!cached || !kept || now - Number(cached.checkedAt || 0) > EXTERNAL_RECHECK_MS) {
+        const read = await readExternal(friend.feedUrl, kept ? cached : null);
         if (read) {
           watches = read.watches;
-          awardYears = externalAwardYears(externalBoards(read.awards || [], read.awardsName), awardsRead ? cached.awardYears || {} : null, now);
-          await db.set(cachePath, { revision: read.revision || null, watches: watches.slice(0, 40), awardYears, awardsRead: true, checkedAt: now });
+          awardYears = externalAwardYears(externalBoards(read.awards || [], read.awardsName), now);
+          await db.set(cachePath, { revision: read.revision || null, watches: watches.slice(0, 40), awardYears, awardsRead: true, awardsKept: true, checkedAt: now });
         } else if (cached) {
           await db.set(`${cachePath}/checkedAt`, now);
         }
       }
-      // A held year whose March came (or a told one from before the hold) moves without a fresh read.
+      // A held year whose March came moves without a fresh read.
       const settled = releaseAwardYears(awardYears, now);
       if (settled !== awardYears) { awardYears = settled; await db.set(`${cachePath}/awardYears`, awardYears); }
       items.push(...externalItems({ id, name: friend.name, watches }, since));
-      for (const y of Object.values(awardYears || {})) {
-        if (!y?.held && Number(y?.at) >= since) for (const p of (y.picks || []).slice(0, MAX_TITLE_LOOKUPS)) await filmOf(p.tmdbId);
+      for (const [slot, y] of Object.entries(awardYears || {})) {
+        if (y?.held || !Number.isInteger(y?.year) || !Array.isArray(y.categories) || !y.categories.length) continue;
+        current.push({ id: `ml-${id}-${slot}`, year: y.year, sig: String(y.sig), name: friend.name, y });
       }
-      items.push(...externalAwardItems({ id, name: friend.name, years: awardYears }, since, posterOf));
     } catch (error) {
       log(`club paper: external ${id} failed: ${error.message}`);
     }
+  }
+
+  try {
+    const statePath = `${topKey}/paper/club/awards`;
+    const stored = (await db.get(statePath).catch(() => null)) || null;
+    const state = awardsQueue(current, stored, now);
+    let stories = [];
+    try { stories = JSON.parse(state.stories || '[]'); } catch { stories = []; }
+    const week = awardsWeek(now);
+    if (state.week !== week) {
+      state.week = week;
+      const year = pickAwardYear(state.waiting, current);
+      if (year != null) {
+        const boards = current.filter((b) => b.year === year);
+        const pieces = [];
+        for (const b of boards) {
+          const fresh = state.told[b.id] !== b.sig;
+          if (b.y) {
+            for (const p of (b.y.picks || []).slice(0, MAX_TITLE_LOOKUPS)) await filmOf(p.tmdbId);
+            const piece = mlBoardPiece({ name: b.name, y: b.y }, posterOf);
+            if (piece) pieces.push({ ...piece, fresh });
+          } else {
+            const board = await db.get(`${b.key}/personalAwards/${year}`);
+            for (const filmId of boardMovieIds(board)) await filmOf(filmId);
+            const awardsName = (await db.get(`${b.key}/settings/personalAwardName`).catch(() => null)) || null;
+            const piece = board && crBoardPiece({ name: names[b.key], year, board, awardsName }, (filmId) => films[filmId]?.title || null, posterOf);
+            if (piece) pieces.push({ ...piece, fresh });
+          }
+          state.told[b.id] = b.sig;
+        }
+        delete state.waiting[`y${year}`];
+        const story = clubAwardsStory({ year, pieces, at: now, week });
+        if (story) stories = [story, ...stories];
+      }
+    }
+    stories = stories.filter((s) => Date.parse(s.date_published) >= since).slice(0, AWARDS_STORIES_KEPT);
+    const next = { ...state, stories: JSON.stringify(stories) };
+    if (JSON.stringify(next) !== JSON.stringify(stored)) await db.set(statePath, next);
+    items.push(...stories);
+  } catch (error) {
+    log(`club paper: awards pool failed: ${error.message}`);
   }
 
   return {
@@ -633,4 +772,4 @@ function storedClubBody (stored, now = Date.now()) {
   return stored.body;
 }
 
-module.exports = { buildClubFeed, storedClubBody, CLUB_STORED_MAX_AGE_MS, logItems, reviewItems, awardsItem, boardMovieIds, externalItems, externalBoards, externalAwardYears, externalAwardItems, releaseAwardYears, awardsReleaseAt, posterGrid, awardsArticle, awardGroup, categoryMatchKey, houseCategoryRank, CATEGORIES, WINDOW_DAYS };
+module.exports = { buildClubFeed, storedClubBody, CLUB_STORED_MAX_AGE_MS, logItems, reviewItems, awardsItem, crBoardPiece, mlBoardPiece, clubAwardsStory, awardsQueue, awardsWeek, pickAwardYear, boardMovieIds, externalItems, externalBoards, externalAwardYears, releaseAwardYears, awardsReleaseAt, posterGrid, awardsArticle, awardGroup, categoryMatchKey, houseCategoryRank, CATEGORIES, WINDOW_DAYS };

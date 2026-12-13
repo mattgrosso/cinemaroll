@@ -349,6 +349,18 @@ the top prize over whom, which film won most, how many films won), then the top 
 w500) with its nominees, then three headings (`awardGroup`: Directing and acting, Writing and craft, And the rest),
 each with a poster row of its own winners (only with two or more posters: Feeds draws a lone one page-wide) and its
 categories. The item carries a `summary` for the card. No model.
+**One year a week** (Matt, 2026-12-13: Knox filling in old years landed a pile of awards stories in one day; "no reason
+for me to get more than one year a week … all of my friends awards one year every week in a single story"): boards no
+longer become stories as they are touched. Each build lists every released board (Cinema Roll: `lastUpdated` as its
+sig; Movie Log: the categories hash, every board now kept whole in `awardYears`, cache flag `awardsKept`) and
+`awardsQueue` puts the year of any board unlike what was told into `<account>/paper/club/awards` `waiting`
+{y<year>: first seen}. The first build after Sunday 7 AM Eastern (`awardsWeek`; the slot is used even when the pool is
+empty, so nothing comes midweek) takes the longest-waiting year (then most boards, `pickAwardYear`) and
+`clubAwardsStory` tells every friend's board for it: "1987: the club's awards", who's in it and who's new, each
+Best Picture (posters side by side), then each board under its own heading (the article's headings become h4). A
+year with one board reads as before ("Knox's 1988 Ollie's: …"). Told stories are kept in the state's `stories`
+(21 days). The pool's first look counted everything out there as told. A told year returns only when a board in it
+changes. The March hold still applies before a board can join.
 
 ## Stories from the log for Newsprinted (2026-10-28)
 `aws-lambda/logPaper.js` (tests beside it) turns Matt's own log into short
