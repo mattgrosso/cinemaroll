@@ -124,3 +124,30 @@ set `selectedYear` after the library arrived. It passed against the broken code,
 changing the year triggered the old `selectedYear` watcher and refetched. The real
 sequence is the data landing while the year stays put. Reproduce the bug's actual
 sequence, not a convenient neighbour of it.
+
+## Signed-in test sessions are real traffic on the production database (2026-12-12)
+
+The tester account (`yarn mint-test-token`) lives in the PRODUCTION database. Every browser
+or simulator signed in with it downloads the tester's whole library (billed download, about
+$1 a GB past 10 GB a month) and may write (it publishes the tester's Film Club feed; a tap in
+a test is a real write). On 2026-12-10 to 12 a few hundred screenshot sessions sent 18 GB
+against a normal 0.3 GB a day, tripped Matt's $10 Firebase budget for the first time in
+months, and (through a bug since fixed) grew the database from 87 MB to 664 MB until the
+backup hung. Matt: "write down notes … that we learn not to do this again."
+
+- **One signed-in session, many screenshots.** Sign in once per screen shape and walk the
+  routes inside that page (`location.hash = …`). Never a new browser context per shot, and
+  never a signed-in context per route. Twelve routes at four shapes is four sessions, not 48.
+- **Signed-out and static checks need no session at all.** Layout that does not depend on
+  the library (login, settings, a game's how-to) can be looked at without signing in.
+- **Before a big run, say what it will cost.** More than about twenty signed-in sessions in
+  a day is a spend decision: tell Matt first (`ask before spending money`).
+- **After a heavy day, look.** `node scripts/backup-database.mjs` prints the JSON size and
+  the largest places; the daily download is Cloud Monitoring's
+  `firebasedatabase.googleapis.com/network/sent_bytes_count`. Normal is about 90 MB of JSON
+  and 0.3 GB a day. Anything else, find out why before running more.
+- **A backup that says nothing for two minutes has failed.** Do not wait on it or retry it
+  blindly: each full read of the database is billed too.
+- **Do not run an old build signed in** to compare with a new one unless the old build is
+  known not to write: it carries its old bugs to production data.
+- **Tell Matt when a test changed the tester's data** (a tiebreak pick, a rating).

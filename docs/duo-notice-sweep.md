@@ -17,3 +17,8 @@ node scripts/preview/notice-sweep.mjs /tmp/cr-pv /tmp/cr-sweep      # ONLY=stick
 
 Playwright comes from `~/code/meal-hat/node_modules` and runs Chromium (WebKit stalls on Home). For the real
 web view, serve the preview build to the simulator (`docs/ios-shell.md`). A new notice needs a line in `CASES`.
+
+**Cost (2026-12-12).** Each job here is its own signed-in browser, and each one downloads the
+tester's library from the production database. A full sweep is about forty sessions. Use
+`ONLY=` and `SHAPES=` to run what you need, and read "Signed-in test sessions are real
+traffic" in `.claude/rules/testing.md` before running it more than once or twice a day.
