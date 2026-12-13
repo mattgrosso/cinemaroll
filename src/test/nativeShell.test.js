@@ -203,8 +203,17 @@ describe('the shell heals a blank screen and says what it saw', () => {
   });
 
   it('a page that stops answering is ended and loaded again', () => {
-    expect(delegate).toContain('quiet >= AppDelegate.frozenAfter, !web.isLoading');
-    expect(delegate).toContain('heal(what: said, frozen: true)');
+    expect(delegate).toContain('guard quiet >= limit, !web.isLoading, !checkingSilence');
+    expect(delegate).toContain('self.heal(what: said, frozen: true)');
+  });
+
+  // Sentry, 2026-12-13: a page 16 seconds old, fresh from its own reload for
+  // a new version, was busy 7 seconds with launch work and reloaded for it,
+  // though it answered the heal's question at once. Busy is not frozen.
+  it('a silent page is asked once more, and one that answers is left alone', () => {
+    expect(delegate).toContain('static let frozenAfterLoad = 20.0');
+    expect(delegate).toContain('let limit = young ? AppDelegate.frozenAfterLoad : AppDelegate.frozenAfter');
+    expect(delegate).toMatch(/guard !settled, error == nil else \{ return \}[\s\S]*recovered at[\s\S]*asyncAfter\(deadline: \.now\(\) \+ 1\.5\)[\s\S]*guard !settled else \{ return \}[\s\S]*self\.heal\(what: said, frozen: true\)/);
   });
 
   it('the page reports the note and takes it out of the address', async () => {
