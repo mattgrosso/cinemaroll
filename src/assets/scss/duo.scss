@@ -450,6 +450,11 @@ html.duo-open:not(.duo-tall) .rate-movie .rate-movie-content {
   margin: 0 !important;
   max-width: none !important;
   min-width: 0;
+  /* Up and down only (report 2026-12-13: "sliding side to side as [I]
+     scroll"). A scroller with overflow-y: auto scrolls sideways too as soon
+     as anything inside it is a little too wide, and the neighbours strip
+     was, by 26 points in the shell. */
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-top: 3.75rem !important;
@@ -1793,6 +1798,13 @@ html.duo-native .movie-detail-page .movie-content > .container {
 html.duo-native.duo-open:not(.duo-tall) .rate-movie .rate-movie-content {
   padding-right: 0.75rem !important;
   padding-top: 1rem !important;
+}
+
+/* The neighbours strip reaches the page's edges by a negative margin the
+   size of the content's padding (1rem); here the right padding is 0.75rem,
+   so the strip's right margin follows it, or it runs past the edge. */
+html.duo-native.duo-open:not(.duo-tall) .rate-movie .rate-movie-content .neighbors {
+  margin-right: -0.75rem;
 }
 
 /* ---- Games, unfolded, in the shell ---------------------------------------

@@ -612,6 +612,11 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   strip is sticky inside that scroller, so it still pins to the right page's bottom. The
   after-save scroll to top scrolls the form there, not the window. In the shell the Home
   link stays hidden and violet is Back as everywhere. `RateMovieDuoBook.test.js`.
+  **The form's page scrolls up and down only** (report 2026-12-13, in the shell: "sliding
+  side to side"): a scroller with `overflow-y: auto` also scrolls sideways once anything
+  in it is too wide, so it has `overflow-x: hidden`. The neighbours strip's negative
+  margins must equal the page's padding; the shell's right padding is 0.75rem, so the
+  strip's right margin is -0.75rem there. Change one, change the other.
 - **Open and upright is a third shape: `duo-tall`** (report 2026-12-12: the film page's
   two-page spread "doesn't really fit this shape" when the open phone is turned to portrait).
   About 669x951 (Safari's page ~585 wide; the phone's column stays on the RIGHT). `duo.js`
