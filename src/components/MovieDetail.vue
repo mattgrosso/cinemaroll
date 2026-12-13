@@ -95,6 +95,10 @@
           <button type="button" class="action-tile" @click="goToWikipedia()">
             <i class="bi bi-wikipedia"></i><span>Wikipedia</span>
           </button>
+          <!-- Opens a conversation with Claude about this film (claudeChat.js). -->
+          <button type="button" class="action-tile action-talk" title="Talk this film over with Claude" @click="talkItOver">
+            <i class="bi bi-chat-dots"></i><span>Talk it over</span>
+          </button>
           <button type="button" class="action-tile action-primary" @click="rateMedia(topStructure(result))">
             <i class="bi bi-plus-circle"></i><span>Add rating</span>
           </button>
@@ -844,6 +848,7 @@ import { archiveFacts, archiveSummary, todaysDollarsLabel, todaysBudgetLabel, bu
 import NameRow from './NameRow.vue';
 import { formatMoneyShort } from '../assets/javascript/formatMoney.js';
 import { getRating, getAllRatings } from "../assets/javascript/GetRating.js";
+import { buildPrompt, claudeChatUrl } from "../assets/javascript/claudeChat.js";
 import { watchNumbersFor, watchNumberOf, ordinalSuffix } from "../assets/javascript/watchNumbers.js";
 import ErrorLogService from "../services/ErrorLogService.js";
 import LetterboxdUrlService from '../services/LetterboxdUrlService.js';
@@ -1006,6 +1011,7 @@ export default {
         { id: 'rate', label: 'Add rating', icon: 'bi-plus-circle', action: () => this.rateMedia(this.topStructure(this.result)) },
         connected ? { id: 'log', label: logLabel, icon: tile === 'logged' ? 'bi-check2-circle' : 'bi-journal-plus', action: () => this.logOnLetterboxd() } : null,
         { id: 'wikipedia', label: 'Wikipedia', icon: 'bi-wikipedia', action: () => this.goToWikipedia() },
+        { id: 'talk', label: 'Talk it over', icon: 'bi-chat-dots', action: () => this.talkItOver() },
         { id: 'web', label: 'Web', icon: 'bi-diagram-3', action: () => this.openWeb() }
       ];
     },
@@ -2096,6 +2102,25 @@ export default {
         .catch(() => {});
     },
 
+    // A conversation with Claude about this film, opened in Claude itself
+    // with what I already think of it (assets/javascript/claudeChat.js).
+    talkItOver () {
+      const film = this.topStructure(this.result) || this.movie;
+      if (!film?.title) return;
+      const rated = Boolean(this.result?.ratings?.length);
+      const rating = rated ? this.mostRecentRating(this.result) : null;
+      const prompt = buildPrompt({
+        title: film.title,
+        year: String(film.release_date || '').slice(0, 4),
+        directors: this.directorNames.slice(0, 3),
+        rating,
+        rank: rated ? this.ordinalRank : '',
+        watches: this.result?.ratings?.length || 0,
+        lastWatched: rating?.date ? this.viewingDateLabel(rating.date) : ''
+      });
+      window.open(claudeChatUrl(prompt), '_blank');
+    },
+
     goToWikipedia (query) {
       const searchTerm = query || this.topStructure(this.result)?.title;
       // Route through Wikipedia's "go to page, else search" endpoint rather
@@ -2980,7 +3005,9 @@ export default {
       width: auto;
     }
 
-    &.two-up { grid-template-columns: repeat(2, 1fr); }
+    // Four tiles with Letterboxd, three without (Talk it over joined 2026-12-13).
+    grid-template-columns: repeat(4, 1fr);
+    &.two-up { grid-template-columns: repeat(3, 1fr); }
   }
 
   .letterboxd-stars-card {
