@@ -37,14 +37,43 @@ export function myTake ({ rating = null, rank = '', watches = 0, lastWatched = '
   return lines.join(' ');
 }
 
-export function buildPrompt ({ title, year = '', directors = [], rating = null, rank = '', watches = 0, lastWatched = '' } = {}) {
+// What I wrote on Letterboxd, newest first, as a start on my opinion (Matt,
+// 2026-12-13: "include my letterbox review, so at least it has sort of a
+// start of my opinion"). The whole message travels in a link, so the reviews
+// share REVIEW_ROOM characters between them: the newest in full if it fits,
+// older ones while there is room, a long one cut at a word with "…".
+export const REVIEW_ROOM = 2400;
+
+export function myReviews (reviews = [], room = REVIEW_ROOM) {
+  const written = reviews
+    .map((entry) => ({ text: String(entry?.review || '').replace(/\s+/g, ' ').trim(), date: String(entry?.watchedDate || '') }))
+    .filter((entry) => entry.text)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const out = [];
+  let left = room;
+  for (const entry of written) {
+    if (left < 80) break;
+    let text = entry.text;
+    if (text.length > left) text = `${text.slice(0, left).replace(/\s+\S*$/, '')}…`;
+    left -= text.length;
+    out.push(`${entry.date ? `(${entry.date}) ` : ''}"${text}"`);
+  }
+  if (!out.length) return '';
+  return `${out.length === 1 ? 'Here is what I wrote about it on Letterboxd' : 'Here is what I have written about it on Letterboxd, newest first'}:\n${out.join('\n')}\nTake that as where my thinking starts, not all of it. Do not quote it back at me.`;
+}
+
+export function buildPrompt ({ title, year = '', directors = [], rating = null, rank = '', watches = 0, lastWatched = '', reviews = [] } = {}) {
+  const wrote = myReviews(reviews);
   const film = `${title}${year ? ` (${year})` : ''}${directors.length ? `, directed by ${directors.join(' and ')}` : ''}`;
   const take = myTake({ rating, rank, watches, lastWatched });
   return [
     `I want to talk about the film ${film}.`,
-    take ? `Where I stand so far: ${take}` : 'I have not rated it yet, so ask me what I made of it.',
+    take ? `Where I stand so far: ${take}` : (wrote ? 'I have not scored it yet.' : 'I have not rated it yet, so ask me what I made of it.'),
+    wrote,
     'First, search the web and gather as much of the discourse around it as you can: what critics praised and attacked, the arguments people keep having about it, interviews with the people who made it, how its reputation has moved since it came out, and the good essays and video essays. Read widely before you answer, and remember where each idea came from so you can tell me when I ask.',
-    'Do not hand me a report. Open with two or three sentences on the most interesting thing people have said about this film, then ask me what I made of it.',
+    wrote
+      ? 'Do not hand me a report. Open with two or three sentences that put what I wrote next to the most interesting thing other people have said about this film, then ask me something that takes it further.'
+      : 'Do not hand me a report. Open with two or three sentences on the most interesting thing people have said about this film, then ask me what I made of it.',
     'After that, talk with me like a friend who loves movies and has done the reading. Keep your turns short, a few sentences, because I may be talking to you out loud. Bring in what you found when it bears on what I just said.',
     // Softened 2026-12-13. The first version said "Push back on me … make me
     // defend myself", and Claude took it as the job: Matt, after the first
@@ -52,7 +81,7 @@ export function buildPrompt ({ title, year = '', directors = [], rating = null, 
     // And that's not really what I want." Disagreement is allowed, not assigned.
     'Be honest with me rather than agreeable. Where you see it the way I do, say so and build on it; where you see it differently, or the people who have written about it do, tell me that too. But do not go looking for a disagreement: most of the time I want you to be curious about what I noticed, add what you found, and take the thought somewhere new. Keep it fun, like two friends talking a film over on the way home.',
     'Spoilers are fine. I have seen it.'
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 }
 
 // claude.ai fills the message box from ?q=. Kept well under what a link can

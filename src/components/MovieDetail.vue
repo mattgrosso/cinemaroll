@@ -2116,7 +2116,8 @@ export default {
         rating,
         rank: rated ? this.ordinalRank : '',
         watches: this.result?.ratings?.length || 0,
-        lastWatched: rating?.date ? this.viewingDateLabel(rating.date) : ''
+        lastWatched: rating?.date ? this.viewingDateLabel(rating.date) : '',
+        reviews: this.letterboxdWrittenReviews
       });
       window.open(claudeChatUrl(prompt), '_blank');
     },

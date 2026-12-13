@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { buildPrompt, claudeChatUrl, myTake } from '../assets/javascript/claudeChat.js';
+import { buildPrompt, claudeChatUrl, myTake, myReviews, REVIEW_ROOM } from '../assets/javascript/claudeChat.js';
 
 // Matt, 2026-12-13: "a button on a movie details page that starts a Claude
 // chat about the movie … gather as much discourse as it can … push back on my
@@ -40,6 +40,31 @@ describe('Talk it over: the opening message', () => {
     expect(url.startsWith('https://claude.ai/new?q=')).toBe(true);
     expect(decodeURIComponent(url.split('?q=')[1])).toBe(prompt);
     expect(url.length).toBeLessThan(4000);
+  });
+
+  // Matt, the same day: "include my letterbox review, so at least it has sort
+  // of a start of my opinion".
+  it('my Letterboxd reviews go in, newest first, as where my thinking starts', () => {
+    const reviews = [
+      { review: 'Older thoughts.', watchedDate: '2022-05-29' },
+      { review: '  Loved the   ending,\nhated the middle. ', watchedDate: '2024-02-17' },
+      { review: '', watchedDate: '2025-01-01' }
+    ];
+    const prompt = buildPrompt({ title: 'Titanic', year: '1997', rating, reviews });
+    expect(prompt).toContain('newest first:\n(2024-02-17) "Loved the ending, hated the middle."\n(2022-05-29) "Older thoughts."');
+    expect(prompt).toMatch(/put what I wrote next to the most interesting thing other people have said/);
+    expect(buildPrompt({ title: 'Titanic', rating })).not.toMatch(/Letterboxd/);
+    expect(buildPrompt({ title: 'Titanic', reviews })).toContain('I have not scored it yet.');
+  });
+
+  it('a very long review is cut at a word, and the link stays a link', () => {
+    const long = Array.from({ length: 900 }, (_, i) => `word${i}`).join(' ');
+    const text = myReviews([{ review: long, watchedDate: '2026-01-01' }, { review: 'An older one.', watchedDate: '2020-01-01' }]);
+    expect(text).toMatch(/word\d+…"/);
+    expect(text).not.toContain('An older one.');
+    expect(text.length).toBeLessThan(REVIEW_ROOM + 250);
+    const url = claudeChatUrl(buildPrompt({ title: 'Titanic', year: '1997', directors: ['James Cameron'], rating, rank: '3rd', watches: 2, lastWatched: 'Feb 17, 2024', reviews: [{ review: long, watchedDate: '2026-01-01' }] }));
+    expect(url.length).toBeLessThan(7000);
   });
 
   it('is on the film page as a tile and as a band of the shell\'s column', () => {
