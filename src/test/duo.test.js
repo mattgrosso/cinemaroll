@@ -663,3 +663,23 @@ describe('the version in the shell\'s column', () => {
     expect(duoScss).toMatch(/html\.duo-native \.native-spine-version \{/);
   });
 });
+
+// Matt, 2026-12-12: "Settings as their own screen, I think that's totally a
+// thing we should do." It began in the shell; now every screen has it.
+describe('Settings is its own screen everywhere', () => {
+  const css = readFileSync(resolve(__dirname, '../assets/scss/duo.scss'), 'utf8');
+  const home = readFileSync(resolve(__dirname, '../components/Home.vue'), 'utf8');
+
+  it('the rest of Home steps aside on every device, not only in the shell', () => {
+    expect(css).toMatch(/html\.duo \.home\.home-settings-open \.search-bar,\s*html\.duo \.home\.home-settings-open \.home-notices,\s*html\.duo \.home\.home-settings-open \.results-exist > :not\(\.settings-panel-inline\) \{\s*display: none !important;/);
+    expect(css).toMatch(/html\.duo-open \.home\.home-settings-open \.settings-panel-body \{[^}]*columns: 2;/);
+  });
+
+  it('outside the shell the open header keeps its room', () => {
+    expect(css).toMatch(/html\.duo-open:not\(\.duo-native\) \.home\.home-settings-open \.search-bar \{\s*display: block !important;\s*visibility: hidden;/);
+  });
+
+  it('the rainbow\'s Settings button is the way back', () => {
+    expect(home).toMatch(/settingsBandIsHome \(\) \{\s*return duo\.is && this\.showSettingsPanel;/);
+  });
+});
