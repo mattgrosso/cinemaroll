@@ -170,6 +170,13 @@ xcrun devicectl device copy from --device <udid> --domain-type appDataContainer 
 Read that first after any report of a freeze; Sentry has never shown a single shell report,
 so do not wait for one. A silent page is now ended and loaded again after 5 seconds, not 12.
 
+**Busy is not frozen** (Sentry, the same day): the 5-second rule reloaded a page 16 seconds old,
+fresh from its own reload for a new version, drawn in full, that answered the heal's question at
+once: launch work had held it 7 seconds. So a silence is now asked one last question (1.5 seconds
+to answer) before any heal; a page that answers is left alone and the journal says
+`busy Ns, recovered`. And a page gets 20 seconds after a load or a new address (not the hash)
+before the 5-second rule applies. Why launch can block for 7 seconds is still open.
+
 To watch it: serve `dist/` from a server whose `/hang` never answers, point the simulator build
 at it, and `simctl launch … --test-stuck`.
 

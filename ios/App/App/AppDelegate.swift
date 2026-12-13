@@ -342,6 +342,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     // more and each time had left before twelve were up. A healthy page
     // answers in a few milliseconds.
     static let frozenAfter = 5.0
+    // A page that has just loaded gets longer (2026-12-13, Sentry): straight
+    // after reloading itself for a new version, the page was busy for 7
+    // seconds with launch work (library, Home's indexes) and was reloaded
+    // again for it, although it was drawn and answered the moment it was
+    // asked. Twenty seconds from the last load or change of address.
+    static let frozenAfterLoad = 20.0
+    var lastLoadAt = Date()
+    var lastURL = ""
+    var checkingSilence = false
 
     func feelPulse() {
         guard let web = webView else { return }
@@ -349,6 +358,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         // expected to lay itself out again, and one freeze came right after.
         let size = "\(Int(web.bounds.width))x\(Int(web.bounds.height))"
         if size != lastSize { journal("size \(lastSize.isEmpty ? "-" : lastSize) -> \(size) at \(web.url?.fragment?.prefix(50) ?? "")"); lastSize = size }
+        // A load under way, or a new address without the hash (a reload, the
+        // page's own reload for a new version), restarts the grace period.
+        let url = web.url.map { "\($0.scheme ?? "")://\($0.host ?? "")\($0.path)?\($0.query ?? "")" } ?? ""
+        if web.isLoading || url != lastURL { lastLoadAt = Date(); lastURL = url }
         let asked = Date()
         web.evaluateJavaScript("1") { _, _ in
             self.lastPulse = Date()
@@ -356,11 +369,32 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             if took > 0.7 { self.journal("slow answer \(Int(took * 1000))ms at \(web.url?.fragment?.prefix(50) ?? "")") }
         }
         let quiet = Date().timeIntervalSince(lastPulse)
-        guard quiet >= AppDelegate.frozenAfter, !web.isLoading else { return }
-        lastPulse = Date() // one heal per silence
-        let said = "page silent \(Int(quiet))s (frozen) at \(web.url?.fragment?.prefix(50) ?? "") load=0 prog=\(Int(web.estimatedProgress * 100))"
-        note(said)
-        heal(what: said, frozen: true)
+        let young = Date().timeIntervalSince(lastLoadAt) < AppDelegate.frozenAfterLoad
+        let limit = young ? AppDelegate.frozenAfterLoad : AppDelegate.frozenAfter
+        guard quiet >= limit, !web.isLoading, !checkingSilence else { return }
+        // Busy is not frozen: one last question, a second and a half to
+        // answer. A page that answers was only busy and is left alone (written
+        // in the journal); a stuck page can't answer and is loaded again.
+        checkingSilence = true
+        let at = web.url?.fragment?.prefix(50) ?? ""
+        var settled = false
+        web.evaluateJavaScript("1") { _, error in
+            guard !settled, error == nil else { return }
+            settled = true
+            self.checkingSilence = false
+            self.lastPulse = Date()
+            self.journal("busy \(Int(quiet + Date().timeIntervalSince(asked)))s, recovered at \(at)")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            guard !settled else { return }
+            settled = true
+            self.checkingSilence = false
+            self.lastPulse = Date() // one heal per silence
+            let silent = Int(Date().timeIntervalSince(asked) + quiet)
+            let said = "page silent \(silent)s (frozen) at \(at) load=0 prog=\(Int(web.estimatedProgress * 100))"
+            self.note(said)
+            self.heal(what: said, frozen: true)
+        }
     }
 
     // A plain file on the phone, the last few hundred lines, never cleared by
