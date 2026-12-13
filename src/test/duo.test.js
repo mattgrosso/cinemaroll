@@ -683,3 +683,40 @@ describe('Settings is its own screen everywhere', () => {
     expect(home).toMatch(/settingsBandIsHome \(\) \{\s*return duo\.is && this\.showSettingsPanel;/);
   });
 });
+
+// "Check everything" (Matt, 2026-12-12): every screen photographed at phone,
+// iPad both ways and desktop sizes. What that found, held here.
+describe('the wide pass over every screen', () => {
+  const css = readFileSync(resolve(__dirname, '../assets/scss/duo.scss'), 'utf8');
+  const rule = (selector) => { const at = css.indexOf(`${selector} {`); return at < 0 ? '' : css.slice(at, css.indexOf('}', at)); };
+
+  it('a game says which game it is on a wide page, and plays in a column', () => {
+    const howTo = readFileSync(resolve(__dirname, '../components/games/GameHowTo.vue'), 'utf8');
+    expect(howTo).toMatch(/nameplate \(\) \{\s*return duo\.native \|\| duo\.open;/);
+    expect(rule('html.duo-open:not(.duo-native) .app-main > [class$="-game"]')).toMatch(/max-width: 820px/);
+    // A phone's header already wears the art.
+    expect(rule('html.duo-folded:not(.duo-native) .game-nameplate')).toMatch(/display: none/);
+  });
+
+  it('on a phone the version does not sit on the game\'s name', () => {
+    expect(rule('html.duo-folded .cinema-roll:has(.app-main > [class$="-game"]) .header .version-only')).toMatch(/left: 0 !important;[\s\S]*right: auto !important/);
+  });
+
+  it('the map and the Venn are never taller than the screen', () => {
+    expect(rule('html.duo-open .insights .coverage-map-svg')).toMatch(/max-height: calc\(100dvh - 15rem\)/);
+    expect(rule('html.duo-open .club-venn .cv-svg')).toMatch(/max-height: calc\(100dvh - 19rem\)/);
+  });
+
+  it('a poster grown to fill a short list is never taller than the screen holds', () => {
+    // Three films on an eight-cell wall whose screen holds two rows.
+    const wall = mosaicLayout([6, 6, 6], 'open', true, 2, null, 8);
+    expect(Math.max(...wall.map((tile) => tile.span))).toBeLessThanOrEqual(2);
+    // An earned size is kept: a 9 is still the biggest tile.
+    expect(mosaicLayout([9.5, 6, 6], 'open', true, 2, null, 8)[0].span).toBe(3);
+  });
+
+  it('the Web\'s title clears the back link', () => {
+    const web = readFileSync(resolve(__dirname, '../components/WebScreen.vue'), 'utf8');
+    expect(web).toMatch(/padding: calc\(10px \+ var\(--safe-top, 0px\)\) 60px 6px 7\.5rem;/);
+  });
+});

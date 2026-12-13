@@ -107,8 +107,10 @@ export default {
     game () {
       return gameForPath(this.$route?.path);
     },
+    // The shell has no header at all; a wide page's header is one plain
+    // line with no art (2026-12-12). Either way the game wears its own.
     nameplate () {
-      return duo.native;
+      return duo.native || duo.open;
     },
     spineButtons () {
       if (!this.game) return [];

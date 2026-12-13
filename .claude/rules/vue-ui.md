@@ -383,8 +383,15 @@ landscape … [and] to larger screens … put some love onto those other screen 
 - The wide pass (834x1178, 1210x624, 1440x900, 1920x1080, by screenshot): Insights People is
   an `auto-fill` grid, Overview's facts run up to four a row, Your theaters is a 760-point
   column, Showtimes fits what the width holds. Left alone on purpose: the Awards tab's
-  980-point column, the newsletter, the Trophy Case, games. Not looked at wide: individual
-  games, Wrapped, the Web, the Library Poster.
+  980-point column, the newsletter, the Trophy Case, the games hub.
+- "Check everything" (1.162.1): every route photographed at 390x760, 834x1178, 1210x624 and
+  1440x900, and twenty of them compared on a phone against the build from before the layout
+  went everywhere (identical but for the intended wall, notice tile and larger rows). Fixed:
+  a game on a wide page wears its art as a nameplate and plays in an 820-point column; on a
+  phone the version moves off the game's lettered name; the Places map and the Club Venn are
+  capped to the screen's height; a poster GROWN to fill a short list never spans more rows
+  than the screen holds (an earned 9+ tile still may); the Web's title cleared the back link
+  (it was covered on every screen, phones included).
 
 ## The iPhone Duo has its own layout (2026-12-09)
 

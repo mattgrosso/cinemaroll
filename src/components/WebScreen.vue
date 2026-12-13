@@ -914,7 +914,9 @@ export default {
        there is no header above it, and on the right for the bug button
        (top-right since 2026-11-15). */
     flex: 0 0 auto;
-    padding: calc(10px + var(--safe-top, 0px)) 60px 6px 56px;
+    /* 7.5rem, not 56px: the back link names where it goes now ("Insights"),
+       and lay over the title on every screen (seen 2026-12-12). */
+    padding: calc(10px + var(--safe-top, 0px)) 60px 6px 7.5rem;
   }
   .web-title {
     font-size: 1.15rem;

@@ -120,7 +120,9 @@ export function mosaicLayout (scores, mode, complete = true, fitRows = 0, reserv
   if (!complete || !(fitRows > 0) || wallHeight(base) >= fitRows) return base;
   let best = base;
   for (let grow = 1; grow < cols; grow++) {
-    const asked = earned.map((size) => Math.min(cols, size + grow));
+    // Never taller than the screen: on a short wide page (an iPad on its
+    // side holds two rows) a poster grown to three rows ran off the bottom.
+    const asked = earned.map((size) => Math.max(size, Math.min(cols, fitRows, size + grow)));
     const wall = place(asked, cols, false, reserve);
     if (wall.some((tile, i) => tile.span < asked[i])) break;
     if (wallHeight(wall) > fitRows) break;

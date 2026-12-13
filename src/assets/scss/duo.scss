@@ -515,6 +515,52 @@ html.duo-open .app-main > .setup {
   max-width: 760px;
 }
 
+/* Insights, Places: the map is a square as wide as the page, so on a wide
+   page it was taller than the screen and the land was below the fold. And
+   the Film Club's Venn the same. Neither is ever taller than the screen. */
+html.duo-open .insights .coverage-map-svg {
+  max-height: calc(100dvh - 15rem);
+}
+
+html.duo-open .club-venn .cv-svg {
+  max-height: calc(100dvh - 19rem);
+}
+
+/* The games: on a wide page the open header carries no art, so nothing said
+   which game this was, and several ran their boxes and buttons the whole
+   width of the window. Each wears its art as a nameplate (GameHowTo.vue, as
+   in the shell) and plays in a column. */
+html.duo-open .game-nameplate {
+  border-radius: 10px;
+  display: block;
+  height: 6rem;
+  margin: 0 auto 0.75rem;
+  max-width: 100%;
+  width: auto;
+}
+
+html.duo-open:not(.duo-native) .app-main > [class$="-game"] {
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 820px;
+}
+
+/* On a phone the header wears the game's art, whose name is lettered into
+   its bottom right corner, exactly where the version sat: "CINEPLEXITY" and
+   "YOU OR THE CROWD?" lost their last letters under it. On a game's page
+   the version goes to the bottom left. */
+html.duo-folded .cinema-roll:has(.app-main > [class$="-game"]) .header .version-only {
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 6px !important;
+  left: 0 !important;
+  right: auto !important;
+}
+
+/* Folded outside the shell the header already wears the art. */
+html.duo-folded:not(.duo-native) .game-nameplate {
+  display: none;
+}
+
 /* Open, the search suggestions go DOWNWARD. On other phones (and the folded
    Duo) they open up over the banner photo; open, the search box is at the
    very top, so up is off the screen (Matt, 2026-12-09: "they expand off the
