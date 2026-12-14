@@ -853,7 +853,7 @@ import { watchNumbersFor, watchNumberOf, ordinalSuffix } from "../assets/javascr
 import ErrorLogService from "../services/ErrorLogService.js";
 import LetterboxdUrlService from '../services/LetterboxdUrlService.js';
 import { normalizedRatingToStars } from '../assets/javascript/starRating.js';
-import { myLetterboxdReviews, letterboxdFilm } from '../utils/letterboxdData.js';
+import { myLetterboxdReviews, letterboxdFilm, freshenMyLetterboxd } from '../utils/letterboxdData.js';
 import { importedViewingIndex } from '../assets/javascript/letterboxdImport.js';
 import { starsFor, compactCount, watchedDateLabel, letterboxdTileState, relogStarsChange } from '../assets/javascript/letterboxdFormat.js';
 import { computeFlatKeywords } from '../utils/keywords.js';
@@ -944,6 +944,8 @@ export default {
     // app comes back to the front.
     window.addEventListener('pageshow', this.clearBackSpinner);
     document.addEventListener('visibilitychange', this.clearBackSpinner);
+    // Written a review in the Letterboxd app and come back: fetch it.
+    document.addEventListener('visibilitychange', this.freshenLetterboxd);
   },
 
   beforeUnmount () {
@@ -952,6 +954,7 @@ export default {
     this.$store.commit('setShowHeader', true);
     window.removeEventListener('pageshow', this.clearBackSpinner);
     document.removeEventListener('visibilitychange', this.clearBackSpinner);
+    document.removeEventListener('visibilitychange', this.freshenLetterboxd);
     this.stopPosterSentinel();
   },
   watch: {
@@ -2094,12 +2097,30 @@ export default {
           return reviews;
         })
         .catch(() => {});
+      this.freshenLetterboxd();
       letterboxdFilm(id, { online: this.$store.state.isOnline !== false })
         .then((stats) => {
           if (Number(this.$route.params.tmdbId) === id) this.letterboxdFilmStats = stats;
           return stats;
         })
         .catch(() => {});
+    },
+
+    // My newest Letterboxd entries, fetched now rather than at the next
+    // six-hourly sweep (freshenMyLetterboxd), so a review I just wrote is on
+    // the page and in Talk it over. Only this film's few entries are re-read.
+    freshenLetterboxd () {
+      if (document.visibilityState === 'hidden') return;
+      if (!this.$store.state.settings?.letterboxdConnected || this.$store.state.isOnline === false) return;
+      const id = Number(this.$route.params.tmdbId);
+      if (!Number.isInteger(id) || id <= 0) return;
+      const topKey = this.$store.getters.databaseTopKey;
+      freshenMyLetterboxd().then((ids) => {
+        if (!ids.includes(id) || Number(this.$route.params.tmdbId) !== id) return;
+        return myLetterboxdReviews(topKey, id).then((reviews) => {
+          if (Number(this.$route.params.tmdbId) === id) this.letterboxdReviews = reviews;
+        });
+      }).catch(() => {});
     },
 
     // A conversation with Claude about this film, opened in Claude itself

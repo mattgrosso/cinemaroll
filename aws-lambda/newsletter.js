@@ -1190,6 +1190,12 @@ exports.handler = async (event, context) => {
         if (!username) return response(400, { error: 'Set your Letterboxd username first' });
         const synced = await letterboxd.syncAccount({ topKey, username, db: letterboxdDb, now, log: console.log });
         if (synced.error) return response(200, { error: synced.error });
+        // The film page's quiet check (freshenMyLetterboxd, 2026-12-13): my
+        // diary only. Skips the film stats, whose read is the whole shared
+        // letterboxdFilms table — too much download to pay on every page.
+        let syncBody = {};
+        try { syncBody = JSON.parse(event.body || '{}'); } catch { syncBody = {}; }
+        if (syncBody.reviewsOnly) return response(200, { count: synced.count, tmdbIds: synced.tmdbIds });
         const existing = (await dbGet('letterboxdFilms').catch(() => null)) || {};
         const films = await letterboxd.refreshFilms({
           tmdbIds: synced.tmdbIds, existing, db: letterboxdDb, now, cap: 6, deadline: now + 22000, margin: 3000, log: console.log

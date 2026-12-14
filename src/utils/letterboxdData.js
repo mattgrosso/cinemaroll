@@ -84,6 +84,26 @@ export async function syncLetterboxdNow () {
   return data;
 }
 
+// The sweep reads my feed every six hours, so a review written a minute ago
+// isn't here yet — and Talk it over went to Claude without it (Matt,
+// 2026-12-13: "I had just written it, but I would love to have that be part
+// of the conversation"). A film page asks for a sync when it opens and when
+// the app comes back to the front, at most once every FRESHEN_MS across the
+// whole app. Resolves to the TMDB ids the feed holds, or [] on any failure.
+export const FRESHEN_MS = 2 * 60 * 1000;
+let freshenAt = -Infinity;
+let freshening = null;
+export function freshenMyLetterboxd ({ now = Date.now() } = {}) {
+  if (freshening) return freshening;
+  if (now - freshenAt < FRESHEN_MS) return Promise.resolve([]);
+  freshenAt = now;
+  freshening = postToLetterboxd('/sync', { reviewsOnly: true })
+    .then(({ data }) => (data?.error ? [] : (data?.tmdbIds || []).map(Number)))
+    .catch(() => [])
+    .finally(() => { freshening = null; });
+  return freshening;
+}
+
 // Friends' reviews now, after a username is typed on a friend's page; the
 // sweep does the same every six hours. Resolves to the Lambda's summary.
 export async function syncFriendLetterboxdNow () {
