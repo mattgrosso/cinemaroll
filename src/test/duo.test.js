@@ -247,6 +247,17 @@ describe('Home\'s notice is a pane in the wall, the posters flowing round it (20
       expect(PANES[mode][i].cols).toBeLessThanOrEqual(WALLS[mode].cols);
     }
   });
+  // Matt, 2026-12-14, the folded Duo's Home: Moulin Rouge (9.02) came fourth,
+  // the row had one cell left, and it was shrunk to the smallest poster.
+  it('a top score with no room for the biggest tile gets a 2x2, not one cell', () => {
+    const scores = ['6.25', '6.84', '5.18', '9.02', '6.80', '6.15', '3.43', '4.12', '7.93', '7.65', '4.75', '6.74', '6.06', '9.21', '5', '5', '5', '5'];
+    const wall = mosaicLayout(scores, 'folded', false);
+    expect(wall[3].span).toBeGreaterThanOrEqual(2);
+    expect(wall[13].span).toBeGreaterThanOrEqual(2);
+    const open = mosaicLayout(['6', '6', '6', '6', '6', '9.5', '6', '6', '6', '6'], 'open', false);
+    expect(open[5].span).toBeGreaterThanOrEqual(2);
+  });
+
   // Matt, 2026-12-14, on the open Duo held upright (a ~578-point wall, six
   // across): the stickiness form's buttons were under the posters, because
   // the biggest pane, 6x3, is ~430 points and the form is ~500.

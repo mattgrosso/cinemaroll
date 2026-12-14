@@ -165,14 +165,27 @@ function place (sizes, cols, complete, reserve = null) {
   sizes.forEach((size, index) => {
     let span = index >= levelFrom ? 1 : size;
     const lowest = Math.min(...heights);
-    let at = -1;
     // A flat stretch wide enough, as low as possible and then leftmost.
-    for (let c = 0; c + span <= cols; c++) {
-      const h = heights[c];
-      if (h > lowest + REACH) continue;
-      let flat = true;
-      for (let d = 1; d < span; d++) if (heights[c + d] !== h) { flat = false; break; }
-      if (flat && (at < 0 || h < heights[at])) at = c;
+    const flatAt = (wide) => {
+      let found = -1;
+      for (let c = 0; c + wide <= cols; c++) {
+        const h = heights[c];
+        if (h > lowest + REACH) continue;
+        let flat = true;
+        for (let d = 1; d < wide; d++) if (heights[c + d] !== h) { flat = false; break; }
+        if (flat && (found < 0 || h < heights[found])) found = c;
+      }
+      return found;
+    };
+    let at = flatAt(span);
+    // A top score with no room for the biggest tile takes the 2x2 before
+    // being shrunk into whatever gap is in front of it. Moulin Rouge at 9.02
+    // came fourth in a row of four on the folded Duo, where the only gap was
+    // one cell, and got the smallest poster on the screen (Matt, 2026-12-14:
+    // "a really highly rated movie, but its poster is small here").
+    if (at < 0 && span > 2) {
+      at = flatAt(2);
+      if (at >= 0) span = 2;
     }
     if (at < 0) {
       // No room at full size: fill the lowest gap, as wide as it allows.
