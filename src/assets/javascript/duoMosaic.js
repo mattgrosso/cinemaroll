@@ -53,7 +53,14 @@ export const PANES = {
     { cols: 3, rows: 2 },
     { cols: 4, rows: 2 },
     { cols: 4, rows: 3 },
-    { cols: 6, rows: 3 }
+    { cols: 6, rows: 3 },
+    // Open and held upright the wall is only six cells across, so 6x3 is
+    // about 430 points tall, and the stickiness form (poster, words, score,
+    // menu, buttons) is taller: its buttons sat under the posters (Matt,
+    // 2026-12-14: "not the right size on my vertical open duo because it is
+    // hiding its button"). Taller sizes for that; a wide wall never needs them.
+    { cols: 6, rows: 4 },
+    { cols: 6, rows: 5 }
   ],
   folded: [
     { cols: 2, rows: 2 },

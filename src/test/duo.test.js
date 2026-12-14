@@ -247,6 +247,15 @@ describe('Home\'s notice is a pane in the wall, the posters flowing round it (20
       expect(PANES[mode][i].cols).toBeLessThanOrEqual(WALLS[mode].cols);
     }
   });
+  // Matt, 2026-12-14, on the open Duo held upright (a ~578-point wall, six
+  // across): the stickiness form's buttons were under the posters, because
+  // the biggest pane, 6x3, is ~430 points and the form is ~500.
+  it('the open Duo held upright has a pane tall enough for the stickiness form, and still on the screen', () => {
+    const tallest = paneBox(PANES.open[PANES.open.length - 1], 578, 'open', wallCols('open', 578));
+    expect(tallest.height).toBeGreaterThan(560);
+    expect(tallest.height).toBeLessThan(951 - 60);
+    expect(Math.round(paneBox({ cols: 6, rows: 3 }, 578, 'open', 6).height)).toBeLessThan(440);
+  });
   it('Home stands the one notices section over the reserved cells, and only on the Duo', () => {
     const home = readFileSync(resolve(process.cwd(), 'src/components/Home.vue'), 'utf8');
     expect(home).toMatch(/<section class="home-notices" :class="\{ 'as-pane': duoPaneStyle \}" :style="duoPaneStyle">/);
