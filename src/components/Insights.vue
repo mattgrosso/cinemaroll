@@ -386,6 +386,7 @@ import FavoriteWriters from "./FavoriteWriters.vue";
 import FavoriteEditors from "./FavoriteEditors.vue";
 import FavoriteCinematographers from "./FavoriteCinematographers.vue";
 import FavoriteComposers from "./FavoriteComposers.vue";
+import FavoriteSongs from "./FavoriteSongs.vue";
 import FavoriteProducers from "./FavoriteProducers.vue";
 import CrownSection from "./stats/CrownSection.vue";
 import PantheonSection from "./stats/PantheonSection.vue";
@@ -409,7 +410,11 @@ const PEOPLE_CATEGORIES = [
   { key: 'writers', label: 'Writers', component: FavoriteWriters },
   { key: 'cinematographers', label: 'Cinematographers', component: FavoriteCinematographers },
   { key: 'editors', label: 'Editors', component: FavoriteEditors },
-  { key: 'composers', label: 'Composers', component: FavoriteComposers },
+  // Composers split two ways (2026-12-14): who wrote the score, and who
+  // picked the songs (musicCredits.js). 'composers' keeps its key so a
+  // remembered pill still opens the score list.
+  { key: 'composers', label: 'Score', component: FavoriteComposers },
+  { key: 'songs', label: 'Songs', component: FavoriteSongs },
   { key: 'producers', label: 'Producers', component: FavoriteProducers },
   // Moved from Ratings (2026-09-29): it ranks people, so it lives with the
   // people. Last because it's a different question — money, not taste.
@@ -496,6 +501,7 @@ export default {
     FavoriteEditors,
     FavoriteCinematographers,
     FavoriteComposers,
+    FavoriteSongs,
     FavoriteProducers,
     CrownSection,
     PantheonSection,

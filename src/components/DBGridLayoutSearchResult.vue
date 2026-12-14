@@ -310,6 +310,7 @@
 </template>
 
 <script>
+import { isSongJob } from '../assets/javascript/musicCredits.js';
 import axios from 'axios';
 
 const DATE_FORMATS = {
@@ -670,7 +671,10 @@ export default {
           default:
             titles = [title];
         }
-        matches = crew.filter((member) => titles.some(t => member.job.includes(t)));
+        // "Music Supervisor" contains "Music" but picked the songs, not the
+        // score (musicCredits.js, 2026-12-14).
+        matches = crew.filter((member) => titles.some(t => member.job.includes(t)) &&
+          !(title === "Composer" && isSongJob(member.job)));
       }
 
       const names = matches.map((match) => match.name);

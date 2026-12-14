@@ -8,6 +8,8 @@
 // Pure and store-free so both the write paths and the one-time migration can
 // share exactly one definition of "trimmed", and it can be tested directly.
 
+import { STORED_MUSIC_JOBS } from './musicCredits.js';
+
 // TMDB returns every credit — 91 people per film on average, including stunts,
 // hairstylists and "Thanks". These are the job titles the app actually reads or
 // searches on. Matching is by SUBSTRING, mirroring getCrewMember's own loose
@@ -41,9 +43,14 @@ export const RUNTIME_ENTRY_FIELDS = ['dbKey', '_search'];
 // and a stored copy could only ever drift from custom/removed keywords.
 export const DERIVED_MOVIE_FIELDS = ['flatKeywords'];
 
+// Kept by EXACT title (2026-12-14, the Score / Songs split in musicCredits.js):
+// "Music" is how TMDB credits many films' score, "Music Supervisor" is who
+// picked the songs. As substrings they would keep every music editor too.
+export const KEPT_EXACT_CREW_JOBS = STORED_MUSIC_JOBS;
+
 export function isKeptCrewJob (job) {
   const title = String(job || '');
-  return KEPT_CREW_JOBS.some((kept) => title.includes(kept));
+  return KEPT_EXACT_CREW_JOBS.includes(title) || KEPT_CREW_JOBS.some((kept) => title.includes(kept));
 }
 
 export function trimCrew (crew) {

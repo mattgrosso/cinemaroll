@@ -133,7 +133,9 @@ streak. Same-stamp-different-content (the Dune class) stays an error.
 `storedEntry.js` is the single definition of "trimmed". `KEPT_CREW_JOBS` uses substring
 matching; **Screenplay/Story/Novel are load-bearing** (754 of 1,368 movies have no plain
 "Writer" credit). `RUNTIME_ENTRY_FIELDS` (`dbKey`, `_search`) are injected on read and
-must never be written back. Cast is deliberately untrimmed — Six Degrees walks the full
+must never be written back. `KEPT_EXACT_CREW_JOBS` (2026-12-14) adds "Music" and "Music
+Supervisor" by EXACT title for the Score / Songs lists; new films carry `musicCrewChecked`,
+older ones get it from `backfillMusicCredits.js`. Cast is deliberately untrimmed — Six Degrees walks the full
 billing list on purpose.
 
 ## Re-rating must preserve locally-owned data

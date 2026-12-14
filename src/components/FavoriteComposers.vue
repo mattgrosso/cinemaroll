@@ -1,5 +1,11 @@
 <template>
   <div class="favorite-composers">
+    <!-- The one-time fetch of music credits (backfillMusicCredits.js). The
+         list re-ranks when it lands. #ccc: legible on the dark pane. -->
+    <p v-if="creditsRun.status === 'running'" class="music-credits-progress" role="status">
+      Fetching music credits for your library: {{ creditsRun.completed.toLocaleString() }} of {{ creditsRun.total.toLocaleString() }}
+    </p>
+    <p class="music-list-caption">{{ caption }}</p>
     <ul>
       <li v-for="entry in topTenList" :key="entry.name" class="favorite-list-item col-3" @click="openComposerModal(entry)">
         <div class="portrait-wrapper" v-if="entry.details && entry.details.profile_path">
@@ -28,7 +34,7 @@
     <PersonModal
       v-if="showModal && selectedComposer"
       :person="selectedComposer"
-      role-label="Composer"
+      :role-label="kind === 'songs' ? 'Songs' : 'Score'"
       :rank="rankOfComposer"
       :library-average="libraryAverageScore"
       @close="closeComposerModal"
@@ -42,12 +48,15 @@
 import FavoriteTuner from "./FavoriteTuner.vue";
 import favoriteTuning from "../mixins/favoriteTuning.js";
 import { getRating } from "../assets/javascript/GetRating.js";
-import { globalAverage } from "../assets/javascript/logScore.js";
-import { personLogScore } from "../assets/javascript/logScoreRankings.js";
-import { dedupeAppearancesByFilm } from "../assets/javascript/personCredits.js";
+import { gatherMusicPeople, musicPersonScore, soundtrackAverage } from "../assets/javascript/musicCredits.js";
+import { musicCreditsRun, ensureMusicCredits } from "../utils/musicCreditsRun.js";
 import PersonModal from "./PersonModal.vue";
 
-const TUNING_KEY = 'composer';
+// One component, two lists (2026-12-14): Score (who wrote the music, the old
+// Composers list) and Songs (who picked it; FavoriteSongs.vue sets `kind`).
+// Both rank by the Soundtrack criterion, not the overall score: the question
+// is the music. Score keeps the old 'composer' tuning key so saved levers stay.
+const TUNING_KEYS = { score: 'composer', songs: 'songs' };
 const TUNING_DEFAULTS = Object.freeze({
   minEntries: 5,
   // Brian's method (adopted for every Favorite section, 2026-08-15) has
@@ -60,6 +69,10 @@ export default {
   components: { FavoriteTuner, PersonModal },
   mixins: [favoriteTuning],
   props: {
+    kind: {
+      type: String,
+      default: 'score'
+    },
     allEntriesWithFlatKeywordsAdded: {
       type: Array,
       required: true
@@ -68,7 +81,8 @@ export default {
   data () {
     return {
       topTenList: [],
-      tuningKey: TUNING_KEY,
+      tuningKey: TUNING_KEYS[this.kind] || TUNING_KEYS.score,
+      creditsRun: musicCreditsRun,
       tuningDefaults: TUNING_DEFAULTS,
       minEntries: 5,
       // minEntries: Minimum number of movies you must have seen from a composer for them to be considered.
@@ -79,6 +93,11 @@ export default {
     }
   },
   computed: {
+    caption () {
+      return this.kind === 'songs'
+        ? 'Who picked the songs: music supervisors, and the director of any film with no score. Ranked by your Soundtrack scores.'
+        : 'Who wrote the score. Ranked by your Soundtrack scores.';
+    },
     rankOfComposer () {
       if (!this.selectedComposer) return null;
       const index = this.topTenList.findIndex((p) => p.name === this.selectedComposer.name);
@@ -116,44 +135,21 @@ export default {
       ];
     },
   },
+  watch: {
+    // The credits backfill just finished: re-gather with what it added.
+    'creditsRun.status' (status) {
+      if (status === 'done') this.buildTopTwelveList();
+    }
+  },
+  mounted () {
+    // Older films lack the music credits these lists read; fetch them once.
+    if (this.$store?.state) ensureMusicCredits(this.$store);
+  },
   methods: {
     async buildTopTwelveList () {
-      // Phase 1 (once per data load): gather every composer + their rated films.
-      const allEntries = this.allEntriesWithFlatKeywordsAdded;
-      const valueToMovies = {};
-      // List of job titles considered as 'composer'
-      const composerJobs = [
-        'Original Music Composer',
-        'Orchestrator'
-      ];
-
-      allEntries.forEach(entry => {
-        const movie = entry.movie;
-        const crew = movie.crew;
-        if (!crew || !Array.isArray(crew)) return;
-        crew.forEach((person) => {
-          if (composerJobs.includes(person.job) && person.name) {
-            if (!valueToMovies[person.name]) valueToMovies[person.name] = [];
-            valueToMovies[person.name].push({ entry, billing: 0 });
-          }
-        });
-      });
-
-      this.peopleData = Object.entries(valueToMovies).map(([name, appearances]) => {
-        const sortedAppearances = dedupeAppearancesByFilm(appearances).sort((a, b) => {
-          const titleA = a.entry.movie.title || '';
-          const titleB = b.entry.movie.title || '';
-          if (titleA < titleB) return -1;
-          if (titleA > titleB) return 1;
-          return a.billing - b.billing;
-        });
-        return {
-          name,
-          entries: sortedAppearances.map(a => a.entry),
-          weights: sortedAppearances.map(() => 1) // All weights 1 for composers
-        };
-      });
-
+      // Phase 1 (once per data load): gather everyone credited with this
+      // kind of music, one film each (musicCredits.js).
+      this.peopleData = gatherMusicPeople(this.allEntriesWithFlatKeywordsAdded, this.kind);
       await this.rescore();
     },
     async rescore () {
@@ -161,14 +157,14 @@ export default {
       // composite ratings through personLogScore (rank weighting + Bayesian
       // pull). TMDB details are fetched only for portraits.
       const seq = ++this.rescoreSeq;
-      const globalAvg = globalAverage(this.allEntriesWithFlatKeywordsAdded, getRating);
+      const globalAvg = soundtrackAverage(this.allEntriesWithFlatKeywordsAdded, getRating);
       const scored = this.peopleData
         .filter(p => p.entries.length >= this.minEntries)
         .map(p => ({
           name: p.name,
           entries: p.entries,
           count: p.entries.length,
-          finalScore: personLogScore(p, getRating, globalAvg, { rankWeight: this.rankWeight, bayesianWeight: this.bayesianWeight })
+          finalScore: musicPersonScore(p, getRating, globalAvg, { rankWeight: this.rankWeight, bayesianWeight: this.bayesianWeight })
         }))
         .filter(p => p.finalScore !== null)
         .sort((a, b) => b.finalScore - a.finalScore)
@@ -218,6 +214,14 @@ export default {
 
 <style lang="scss">
 .favorite-composers {
+  .music-list-caption,
+  .music-credits-progress {
+    color: #ccc;
+    font-size: 0.8rem;
+    margin: 0 0 0.5rem;
+    text-align: center;
+  }
+
   align-items: center;
   color: #fff;
   display: flex;

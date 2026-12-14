@@ -98,6 +98,10 @@ export const shapeTmdbDataIntoMovie = (tmdbData, ratings) => {
     budget: tmdbData.budget,
     cast,
     crew,
+    // The crew above came through today's trimCrew, so it carries the music
+    // credits the Score / Songs lists read (musicCredits.js); older entries
+    // get them from backfillMusicCredits.js.
+    musicCrewChecked: true,
     genres: tmdbData.genres,
     id: tmdbData.id,
     imdb_id: tmdbData.imdb_id,

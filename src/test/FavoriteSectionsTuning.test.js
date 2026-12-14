@@ -11,7 +11,7 @@ import FavoriteActors from '@/components/FavoriteActors.vue'
 import FavoriteActresses from '@/components/FavoriteActresses.vue'
 
 vi.mock('@/assets/javascript/GetRating.js', () => ({
-  getRating: vi.fn(() => ({ calculatedTotal: 8, normalizedRating: 8 }))
+  getRating: vi.fn(() => ({ calculatedTotal: 8, normalizedRating: 8, soundtrack: 8 }))
 }))
 
 // Every section now shares the favoriteTuning mixin. This verifies, for each,

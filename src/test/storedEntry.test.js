@@ -36,6 +36,15 @@ describe('isKeptCrewJob', () => {
     ['Screenplay', 'Story', 'Novel'].forEach((job) => expect(isKeptCrewJob(job), job).toBe(true));
   });
 
+  it('keeps the score credited as plain "Music" and the music supervisor (Score / Songs, 2026-12-14)', () => {
+    ['Music', 'Music Supervisor'].forEach((job) => expect(isKeptCrewJob(job), job).toBe(true));
+  });
+
+  it('matches the music credits exactly, so music assistants and coordinators stay out', () => {
+    ['Assistant Music Supervisor', 'Music Coordinator', 'Musician', 'Music Consultant']
+      .forEach((job) => expect(isKeptCrewJob(job), job).toBe(false));
+  });
+
   it('drops the bulk that nothing ever reads', () => {
     ['Stunts', 'Hairstylist', 'Makeup Artist', 'Set Dresser', 'Thanks',
       'Sound Re-Recording Mixer', 'Visual Effects Supervisor']

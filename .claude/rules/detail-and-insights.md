@@ -658,6 +658,23 @@ Known-for bonus intentionally differs by section — Directors/Composers blend t
 sub-score; Writers/Cinematographers/Editors/Producers use plain `calculatedTotal`. Cast
 sections re-gather each pass and gender-gate via cached lookups.
 
+**Score and Songs (2026-12-14, report: "Quentin Tarantino being good at picking songs is not
+quite the same as John Williams being good at writing a score").** The Composers pill is now
+two: **Score** (key still `composers`, tuning key still `composer`) and **Songs** (`songs`).
+One component, `FavoriteComposers.vue`, with a `kind` prop; `FavoriteSongs.vue` only sets it.
+Rules in `musicCredits.js`: Score = Original Music Composer / Composer / Music / Orchestrator;
+Songs = Music Supervisor, plus the DIRECTOR of a film with no score credit (Matt approved;
+TMDB never credits Tarantino as supervisor, Mary Ramos is), only on films with
+`movie.musicCrewChecked`. Both rank by the **Soundtrack criterion** (Log Score over each film's
+latest Soundtrack, anchored on the library's Soundtrack average; Letterboxd imports count
+nothing), the one exception to "plain composite ratings" in the Favorite sections. Older films
+lacked "Music" and "Music Supervisor" in stored crew, so either list opening runs the one-time
+`ensureMusicCredits` (`utils/musicCreditsRun.js`: `/movie/<id>/credits` per unchecked film,
+batched through `utils/movieFieldBatch.js`, which was Home's `writeMovieFieldBatch`), showing
+"Fetching music credits…" and re-ranking when done. The film page has a **Songs** row (music
+supervisors) under Composer; the search card's Composers line skips supervisors.
+`musicCredits.test.js`, `backfillMusicCredits.test.js`, `FavoriteMusicLists.test.js`.
+
 ## Stickiness
 
 Build updated ratings with `.map()`. See `.claude/rules/data-writes.md` — `{ ...array }`

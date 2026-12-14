@@ -2024,6 +2024,7 @@ import { findTiedGroup, liveTournament } from '../assets/javascript/tieBreakTour
 import { GAME_ICONS, GAME_NAMES, gameWinKey, lastPlayedGamePath } from '../mixins/gameData.js';
 import { collectImageUrls, warmImageCache } from '../assets/javascript/offlinePosterCache.js';
 import { backfillBoxOffice, collectMoviesNeedingBoxOffice } from '../assets/javascript/backfillBoxOffice.js';
+import { writeMovieFieldBatch } from '../utils/movieFieldBatch.js';
 import { backfillProductionCountries, collectMoviesNeedingCountries } from '../assets/javascript/backfillProductionCountries.js';
 import { backfillMovieLocations, collectMoviesNeedingLocations } from '../assets/javascript/movieLocations.js';
 import { backfillMoviePeriods, collectMoviesNeedingPeriods } from '../assets/javascript/moviePeriods.js';
@@ -6477,36 +6478,8 @@ export default {
     // own comment for the full story). Each batch becomes ONE combined local
     // commit (setMovieLogEntries) and ONE combined remote multi-path update,
     // instead of N of each.
-    async writeMovieFieldBatch (batch, fieldsFor) {
-      const entries = [];
-      const updates = {};
-
-      batch.forEach((item) => {
-        // Read fresh from state (not a captured closure) so this reflects
-        // whatever else might be true of the entry right now.
-        const existingEntry = this.$store.state.movieLog[item.dbKey];
-        if (!existingEntry) return;
-
-        const fields = fieldsFor(item);
-        entries.push({ key: item.dbKey, value: { ...existingEntry, movie: { ...existingEntry.movie, ...fields } } });
-        // Individual leaf-path keys (not the whole `movie` object) so this
-        // can never clobber sibling fields like cast/crew/genres with a
-        // possibly-stale local snapshot.
-        Object.entries(fields).forEach(([field, value]) => {
-          updates[`movieLog/${item.dbKey}/movie/${field}`] = value;
-        });
-      });
-
-      if (entries.length) {
-        this.$store.commit('setMovieLogEntries', entries);
-      }
-      if (Object.keys(updates).length) {
-        // No durable-queue treatment needed here (unlike a user-authored
-        // rating) - this is re-fetchable metadata, not irreplaceable data,
-        // and the whole operation is naturally safe to just re-run if a
-        // batch write fails.
-        await this.$store.dispatch('updateDatabaseEntriesNow', updates);
-      }
+    writeMovieFieldBatch (batch, fieldsFor) {
+      return writeMovieFieldBatch(this.$store, batch, fieldsFor);
     },
     refreshLibraryFromServer () {
       this.$store.dispatch('forceFullLibraryRefresh');

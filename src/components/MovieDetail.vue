@@ -672,6 +672,19 @@
           </p>
         </div>
         </DetailSection>
+        <!-- Who picked the songs (2026-12-14, musicCredits.js): TMDB's music
+             supervisors, stored since the Score / Songs split. -->
+        <DetailSection :expandable="crewOverflow.songs !== 0" v-if="getCrewMember('Music Supervisor', 'strict').length" id="songs" label="Songs" tone="people" :summary="listSummary(getCrewMember('Music Supervisor', 'strict'), 3)">
+          <template #summary><NameRow :people="people(getCrewMember('Music Supervisor', 'strict'))" @overflow="crewOverflow.songs = $event" @pick="searchFor($event, 'composer')" /></template>
+        <div class="songs mb-3">
+          <h4>Music supervisor<span v-if="multipleEntries(getCrewMember('Music Supervisor', 'strict'))">s</span></h4>
+          <p class="long-list">
+            <a v-for="(name, index) in getCrewMember('Music Supervisor', 'strict')" :key="index" class="link" @click.stop="searchFor(name, 'composer')">
+              {{name}}<CountMark :count="countCastCrew(name)" /><span v-if="index !== getCrewMember('Music Supervisor', 'strict').length - 1">&nbsp;&nbsp;</span>
+            </a>
+          </p>
+        </div>
+        </DetailSection>
         <DetailSection :expandable="crewOverflow.cinematographers !== 0" v-if="getCrewMember('Photo').length" id="cinematographers" label="Visuals" tone="people" :summary="listSummary(getCrewMember('Photo'), 3)">
           <template #summary><NameRow :people="people(getCrewMember('Photo'))" @overflow="crewOverflow.cinematographers = $event" @pick="searchFor($event, 'photo')" /></template>
         <!-- Cinematographers -->
@@ -2893,7 +2906,7 @@ export default {
      links among them keep their default underline, so they still read as
      tappable.
      --------------------------------------------------------------------- */
-  .directors, .cast, .writers, .composers,
+  .directors, .cast, .writers, .composers, .songs,
   .editors, .cinematographers, .producers { --sec: #cd7fe8; }
 
   .genres, .keywords, .tags { --sec: #6fd39b; }
@@ -2918,7 +2931,7 @@ export default {
 
   /* Micro-label, matching .standout-facet on Deep Stats and .coverage-month
      on Insights. Smaller than what it replaces, so it costs no height. */
-  .directors, .cast, .writers, .composers, .editors, .cinematographers,
+  .directors, .cast, .writers, .composers, .songs, .editors, .cinematographers,
   .producers, .genres, .keywords, .tags, .awards {
     > h4,
     > .tags-header > h4,
