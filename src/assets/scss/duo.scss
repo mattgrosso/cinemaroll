@@ -1425,7 +1425,13 @@ html.duo-native .settings-panel {
   right: var(--duo-column) !important;
 }
 
+/* Tap the very top to go back up, but only in the 14 points of air above
+   the search band and the row of years (their padding-top). At its full 40
+   points the strip lay over the middle of the years and swallowed the swipe
+   that slides them (report 2026-12-14: "I would expect to be able to slide
+   back-and-forth … but I can't"). */
 html.duo-native .scroll-to-top-trigger {
+  height: 14px;
   right: calc(var(--duo-column) + 75px);
 }
 

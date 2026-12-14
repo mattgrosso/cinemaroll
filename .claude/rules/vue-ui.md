@@ -564,6 +564,11 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   `clearAllFilters` with `setSearchClearer`). Otherwise it opens search, and a plain X puts an
   empty search away. The band's own Clear stays. Home re-measures the notice pane and the
   screen's rows whenever either band row changes height (`measureSpineFilters`'s observer).
+  **The tap-to-top strip is 14 points tall in the shell** (report 2026-12-14: the years "I would
+  expect to be able to slide back-and-forth … but I can't"). At App.vue's 40 it lay over the middle
+  of the band's row of years, so a swipe there hit the strip, not the row. 14 is the band's
+  padding-top; anything new at the screen's top edge in the shell starts below it.
+  `nativeSpine.test.js` holds the two together.
   **Third round, same day:** the first animation clipped the box while the band grew, and on
   the phone "the input itself kind of snaps into place … then the gray around it expands and it
   looks janky". Now the band SLIDES down from above the top edge (`transform`) while its room

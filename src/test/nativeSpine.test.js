@@ -87,6 +87,11 @@ describe('the column\'s bands', () => {
     // comes off with a tap, and one Clear takes everything off.
     expect(rule('html.duo-native .home .active-filters-section .year-scroller {')).toContain('flex: 1 1 100%');
     expect(rule('html.duo-native .home .active-filters-section .year-scroller-pill {')).toContain('min-height: 40px');
+    // The tap-to-top strip stays in the air above the band, never over the
+    // years, or a swipe on them lands on the strip (report 2026-12-14).
+    // Without a shell height it is App.vue's 40.
+    const strip = Number(rule('html.duo-native .scroll-to-top-trigger {').match(/\sheight: (\d+)px/)?.[1] ?? 40);
+    expect(strip).toBeLessThanOrEqual(parseInt(rule('html.duo-native .home .active-filters-section {\n  border-bottom').match(/padding: (\d+)px/)[1], 10));
     const home = fs.readFileSync('src/components/Home.vue', 'utf8');
     expect(home).not.toContain('year-stepper');
     expect(home).toContain('year === activeYearChipValue ? removeYearChips() : selectYear(year)');
