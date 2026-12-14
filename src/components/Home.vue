@@ -1894,6 +1894,7 @@ import { publishDue, SOCIAL_PROFILE_FORMAT } from '../assets/javascript/social.j
 import axios from 'axios';
 import { isStallError } from '../utils/networkHealth.js';
 import { scrollWindowTo } from '../utils/scrollWindowTo.js';
+import { holdAtTop, yearPillScrollLeft } from '../utils/holdAtTop.js';
 import { crowdRating, crowdLovesList, disagreeList, cultList } from '../assets/javascript/letterboxdCompare.js';
 import { letterboxdSyncState, syncLetterboxdNow, importLetterboxdReviews } from '../utils/letterboxdData.js';
 import { importState, importNoticeSignature, hasSavedImport } from '../utils/letterboxdImportState.js';
@@ -2718,6 +2719,12 @@ export default {
 
         if (restoring) {
           scrollWindowTo(scrollPositionToRestore);
+        } else if (navigationIntent === 'search') {
+          // A search sent from a film's page (a year, a name, a tag): the
+          // router leaves the scroll to Home on the way back from a film, and
+          // the results draw after this, so hold the top while they land
+          // (report 2026-12-14). A finger on the screen ends the hold.
+          this.releaseTopHold = holdAtTop();
         } else {
           // Belt and braces with the router's own scroll-to-top: Home renders
           // its grid asynchronously, so the page can grow taller after the
@@ -2860,6 +2867,7 @@ export default {
   },
   beforeUnmount () {
     document.removeEventListener('pointerdown', this.closeSpineSearchFromOutside);
+    this.releaseTopHold?.();
     spine.queryActive = false;
     setSearchClearer(null);
     this.duoPaneMutations?.disconnect();
@@ -6818,11 +6826,15 @@ export default {
     // tapped, so the current selection never drifts out of sight as you
     // "travel between years." scrollIntoView is guarded (jsdom/older
     // browsers may not implement it) rather than assumed present.
+    //
+    // Only the ROW moves (report 2026-12-14: a year tapped on a film's page
+    // landed Home part-way down). scrollIntoView scrolls every box around the
+    // pill, the page included, so it could undo Home's scroll to the top.
     centerYearScrollerPill () {
-      const activePill = this.$refs.yearScroller?.querySelector('.year-scroller-pill.selected');
-      if (activePill && typeof activePill.scrollIntoView === 'function') {
-        activePill.scrollIntoView({ inline: 'center', block: 'nearest' });
-      }
+      const row = this.$refs.yearScroller;
+      const activePill = row?.querySelector('.year-scroller-pill.selected');
+      if (!row || !activePill) return;
+      row.scrollLeft = yearPillScrollLeft(row, activePill);
     },
     addGenreFilter (event) {
       const genre = event.target.value;

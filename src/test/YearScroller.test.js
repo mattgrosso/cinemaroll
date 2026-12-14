@@ -41,7 +41,7 @@ const makeMovies = () => ([
   }
 ])
 
-function mountHome () {
+function mountHome (state = {}) {
   const movies = makeMovies()
   const mockStore = {
     state: reactive({
@@ -51,7 +51,8 @@ function mountHome () {
       bannerUrl: null, bannerRequest: null, filteredResults: [],
       homePageScrollPosition: 0, homePageSearchChips: [], homePageSearchValue: '',
       homePageNumberOfResults: 25, homePageNavigationIntent: null,
-      homePageSortValue: null, homePageSortOrder: null, homePagePromoteGroup: null
+      homePageSortValue: null, homePageSortOrder: null, homePagePromoteGroup: null,
+      ...state
     }),
     getters: { allMediaAsArray: movies, allMoviesAsArray: movies, allMediaSortedByRating: movies },
     commit: vi.fn(), dispatch: vi.fn()
@@ -184,40 +185,62 @@ describe('Year-scroller special case (feature request: "instead of showing all t
     expect(wrapper.find('.year-scroller').exists()).toBe(false)
   })
 
-  it('centers the newly-active pill into view whenever the active year changes (watched via activeYearChipValue)', async () => {
-    // jsdom doesn't implement scrollIntoView at all by default (spyOn
-    // requires the property to already exist) — define a no-op first,
-    // then spy on it, so it's present (and observable) on every pill
-    // however Vue happens to render/reuse the underlying DOM nodes across
-    // updates.
+  // Report 2026-12-14: a year tapped on a film's page landed Home part-way
+  // down. scrollIntoView moves every box around the pill, the PAGE included,
+  // so centring the year could undo Home's scroll to the top. Only the row
+  // may move.
+  it('centres the active year by scrolling the row sideways, never the page', async () => {
     Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || function () {}
     const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    // jsdom lays nothing out: the row is 200 wide at x 0, each pill 60 wide,
+    // 100 apart, in order.
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      if (this.classList.contains('year-scroller-pill')) {
+        const index = [...this.parentElement.children].indexOf(this)
+        const left = index * 100 - (this.parentElement.scrollLeft || 0)
+        return { left, right: left + 60, width: 60, top: 0, bottom: 40, height: 40 }
+      }
+      return { left: 0, right: 200, width: 200, top: 0, bottom: 40, height: 40 }
+    })
+    const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(200)
 
-    // Same documented pattern as FuzzySuggestions.test.js: a state update
-    // made inside a watcher's own nested $nextTick callback needs a THIRD
-    // await beyond the two you'd naively expect — one for the watcher to
-    // fire, one for its nested callback to run, one more for the DOM to
-    // reflect anything that callback touched.
-    wrapper.vm.activeFilters = [{ id: 'year-1', type: 'year', value: '2010', display: '2010' }]
-    await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
-    await wrapper.vm.$nextTick()
-
-    expect(scrollIntoView).toHaveBeenCalledWith({ inline: 'center', block: 'nearest' })
-    // Called on the pill that's actually active (2010), not just any pill.
-    const activeEl = wrapper.findAll('.year-scroller-pill').find((p) => p.text() === '2010').element
-    expect(scrollIntoView.mock.instances[scrollIntoView.mock.instances.length - 1]).toBe(activeEl)
-
-    scrollIntoView.mockClear()
-    await wrapper.findAll('.year-scroller-pill').find((p) => p.text() === '2015').trigger('click')
+    wrapper.vm.activeFilters = [{ id: 'year-1', type: 'year', value: '2015', display: '2015' }]
     await wrapper.vm.$nextTick()
     await wrapper.vm.$nextTick()
     await wrapper.vm.$nextTick()
 
-    expect(scrollIntoView).toHaveBeenCalledWith({ inline: 'center', block: 'nearest' })
-    const newActiveEl = wrapper.findAll('.year-scroller-pill').find((p) => p.text() === '2015').element
-    expect(scrollIntoView.mock.instances[scrollIntoView.mock.instances.length - 1]).toBe(newActiveEl)
+    // 2015 is the third pill (2005, 2010, 2015, 2020): x 200, so its middle
+    // (230) sits mid-row (100) at scrollLeft 130.
+    expect(wrapper.find('.year-scroller').element.scrollLeft).toBe(130)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    await wrapper.findAll('.year-scroller-pill').find((p) => p.text() === '2020').trigger('click')
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.year-scroller').element.scrollLeft).toBe(230)
+    expect(scrollIntoView).not.toHaveBeenCalled()
 
     scrollIntoView.mockRestore()
+    rect.mockRestore()
+    width.mockRestore()
+  })
+})
+
+// Report 2026-12-14: "When I click on a year on a movies detail page and then
+// it brings me back to the home screen filter to that year, I wanted to scroll
+// to the top of the page." The router leaves the scroll to Home on the way
+// back from a film, and Home scrolled up only once, before the results drew.
+describe('a year sent from a film page lands Home at the top', () => {
+  it('keeps scrolling to the top while the results draw', async () => {
+    window.scrollTo = vi.fn()
+    const { wrapper } = mountHome({
+      homePageNavigationIntent: 'search',
+      homePageSearchChips: [{ id: 'year-1', type: 'year', value: '2010', display: '2010' }]
+    })
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    const toTop = window.scrollTo.mock.calls.filter(([arg]) => arg?.top === 0 && arg?.behavior === 'instant')
+    expect(toTop.length).toBeGreaterThanOrEqual(4)
+    wrapper.unmount()
   })
 })

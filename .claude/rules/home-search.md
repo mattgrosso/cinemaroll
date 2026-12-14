@@ -248,6 +248,13 @@ Any active `type === 'year'` chip (not `yearRange`/decades) swaps the chip row f
 `flex: 1 1 100%; min-width: 0`. Other active chips still render as badges below it.
 `selectYear` replaces only year chips, leaving everything else alone.
 
+**Centring the chosen year scrolls the ROW only** (`yearPillScrollLeft` in
+`utils/holdAtTop.js`), never `scrollIntoView`, which moves every box around the pill,
+the page included. And a search handed over from a film's page (intent `search`) holds
+Home at the top while the results draw (`holdAtTop`: a few instant scrolls to 0 over
+~1s, let go at the first touch, wheel or key). Report 2026-12-14: a year tapped on a
+film landed Home part-way down. Guarded in `YearScroller.test.js` / `holdAtTop.test.js`.
+
 Note `availableYears` (newest-first, for the Add Filter `<select>`) and
 `availableYearsAscending` (for the scroller) are two display orders over one source —
 don't conflate them.
