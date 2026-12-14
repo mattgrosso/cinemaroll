@@ -2115,12 +2115,13 @@ export default {
       const id = Number(this.$route.params.tmdbId);
       if (!Number.isInteger(id) || id <= 0) return;
       const topKey = this.$store.getters.databaseTopKey;
-      freshenMyLetterboxd().then((ids) => {
-        if (!ids.includes(id) || Number(this.$route.params.tmdbId) !== id) return;
-        return myLetterboxdReviews(topKey, id).then((reviews) => {
-          if (Number(this.$route.params.tmdbId) === id) this.letterboxdReviews = reviews;
-        });
-      }).catch(() => {});
+      freshenMyLetterboxd()
+        .then((ids) => (ids.includes(id) && Number(this.$route.params.tmdbId) === id ? myLetterboxdReviews(topKey, id) : null))
+        .then((reviews) => {
+          if (reviews && Number(this.$route.params.tmdbId) === id) this.letterboxdReviews = reviews;
+          return reviews;
+        })
+        .catch(() => {});
     },
 
     // A conversation with Claude about this film, opened in Claude itself
