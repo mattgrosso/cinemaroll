@@ -16,7 +16,8 @@ const DAY_MS = 1000 * 60 * 60 * 24;
 // Raise when the feed gains something a reader is waiting for: Home publishes
 // again at once when the phone's last publish was an older shape, instead of
 // waiting out its six hours. 2 = board films carry the day they were last rated.
-export const MIRROR_FEED_SHAPE = 2;
+// 3 = every score also comes normalized (0 to 10), which is what the board shows.
+export const MIRROR_FEED_SHAPE = 3;
 
 function mostRecentRatingDate (entry) {
   const times = (entry?.ratings || [])
@@ -25,8 +26,9 @@ function mostRecentRatingDate (entry) {
   return times.length ? Math.max(...times) : null;
 }
 
-function compact (entry, rating, watchedAt) {
+function compact (entry, rating, watchedAt, normalized) {
   return {
+    ...(Number.isFinite(normalized) ? { normalized: Math.round(normalized * 100) / 100 } : {}),
     movie: {
       id: entry.movie.id,
       title: entry.movie.title || '',
@@ -45,8 +47,9 @@ export function buildMirrorFeed (entries, getRatingFn, { now = Date.now(), recen
     const id = entry?.movie?.id;
     if (id == null) return;
     ratedIds.push(id);
-    const rating = getRatingFn(entry)?.calculatedTotal;
-    rated.push({ entry, rating, watchedAt: mostRecentRatingDate(entry) });
+    const got = getRatingFn(entry);
+    const rating = got?.calculatedTotal;
+    rated.push({ entry, rating, normalized: got?.normalizedRating, watchedAt: mostRecentRatingDate(entry) });
   });
 
   const withDates = rated.filter((row) => row.watchedAt != null);
@@ -54,7 +57,7 @@ export function buildMirrorFeed (entries, getRatingFn, { now = Date.now(), recen
   const recent = [...withDates]
     .sort((a, b) => b.watchedAt - a.watchedAt)
     .slice(0, recentCount)
-    .map((row) => compact(row.entry, row.rating, row.watchedAt));
+    .map((row) => compact(row.entry, row.rating, row.watchedAt, row.normalized));
 
   // "This month" matches the mirror's own rule: rated within the last 30
   // days, best score first.
@@ -63,7 +66,7 @@ export function buildMirrorFeed (entries, getRatingFn, { now = Date.now(), recen
     .filter((row) => Number.isFinite(row.rating))
     .sort((a, b) => b.rating - a.rating)
     .slice(0, monthCount)
-    .map((row) => compact(row.entry, row.rating, row.watchedAt));
+    .map((row) => compact(row.entry, row.rating, row.watchedAt, row.normalized));
 
   // The Vestaboard's numbers (audit 2026-10-29: its server read the whole 12 MB
   // log 37 times a day to show one of these). Every rated film as [title, score,
@@ -75,7 +78,14 @@ export function buildMirrorFeed (entries, getRatingFn, { now = Date.now(), recen
     .filter((row) => Number.isFinite(row.rating) && row.entry.movie.title)
     .map((row) => {
       const film = [row.entry.movie.title, Math.round(row.rating * 100) / 100];
+      const normal = Number.isFinite(row.normalized);
+      // The day, or 0 for "no date" when a fourth value follows it.
       if (row.watchedAt != null) film.push(Math.floor(row.watchedAt / DAY_MS));
+      else if (normal) film.push(0);
+      // The normalized score, 0 to 10: what the Vestaboard shows since
+      // 2026-12-14 (Matt: "get rid of the decimals and we'll just do the
+      // normalized numbers").
+      if (normal) film.push(Math.round(row.normalized * 100) / 100);
       return film;
     });
   const year = new Date(now).getFullYear();

@@ -78,6 +78,15 @@ describe('buildMirrorFeed', () => {
 })
 
 describe('the board summary for the Vestaboard', () => {
+  // Matt, 2026-12-14: the board shows "the normalized numbers", 0 to 10, no
+  // decimals. Each film carries it fourth; an undated film has 0 for its day.
+  it('carries the normalized score, fourth, and on the recent films', () => {
+    const library = [entry(1, 'Dated', 6, 0), { dbKey: 'k2', movie: { id: 2, title: 'Undated', poster_path: null }, ratings: [{ calculatedTotal: 7 }] }]
+    const feed = buildMirrorFeed(library, (e) => ({ calculatedTotal: e.ratings[0]?.calculatedTotal, normalizedRating: e.ratings[0]?.calculatedTotal + 1.234 }), { now: NOW })
+    expect(feed.board.films[0][3]).toBe(7.23)
+    expect(feed.board.films[1]).toEqual(['Undated', 7, 0, 8.23])
+    expect(feed.recent[0].normalized).toBe(7.23)
+  })
   it('carries every rated film as title and score, the counts, and the streak', () => {
     const library = [
       entry(1, 'Watched Today', 6, 0),
