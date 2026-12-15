@@ -344,8 +344,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     // lines from the page and the last change of the screen's shape.
     var recentBusy: [String] = []
     var lastSizeChange = ""
+    var lastPid: Int = -1
+    var lastProcessChange = ""
+    var lastPulseError = ""
+    /// The web view's content process id (private, fine for a direct install;
+    /// -2 if iOS drops it, 0 when there is no process).
+    func webProcessId(_ web: WKWebView) -> Int {
+        let key = NSSelectorFromString("_webProcessIdentifier")
+        guard web.responds(to: key) else { return -2 }
+        return (web.value(forKey: "_webProcessIdentifier") as? NSNumber)?.intValue ?? 0
+    }
     func before() -> String {
         var parts: [String] = []
+        if let web = webView { parts.append("proc=\(webProcessId(web))\(lastPulseError.isEmpty ? "" : " pulse=\(lastPulseError.prefix(80))")") }
+        if !lastProcessChange.isEmpty { parts.append("process: \(lastProcessChange)") }
         if !lastSizeChange.isEmpty { parts.append("last size: \(lastSizeChange)") }
         if !recentBusy.isEmpty { parts.append("busy before: \(recentBusy.suffix(3).joined(separator: " | "))") }
         return parts.isEmpty ? "" : " " + parts.joined(separator: "; ")
@@ -379,8 +391,33 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         // page's own reload for a new version), restarts the grace period.
         let url = web.url.map { "\($0.scheme ?? "")://\($0.host ?? "")\($0.path)?\($0.query ?? "")" } ?? ""
         if web.isLoading || url != lastURL { lastLoadAt = Date(); lastURL = url }
+        // The page's process (Sentry, 2026-12-15: a silence on Insights ended
+        // in "JavaScript execution targeted a frame that is not in an
+        // app-bound domain", which is what a web view says with no page in
+        // it, and the phone kept no crash report). WebKit can end its own
+        // content process (over its memory limit) without telling anyone but
+        // the navigation delegate, which Capacitor owns. So the process id is
+        // read each second; an end or a change goes in the journal and the
+        // heal's note.
+        let pid = webProcessId(web)
+        if pid != lastPid {
+            if lastPid != -1 {
+                let line = "page process \(lastPid) -> \(pid == 0 ? "gone" : String(pid)) at \(web.url?.fragment?.prefix(50) ?? "") load=\(web.isLoading ? 1 : 0)"
+                journal(line)
+                lastProcessChange = "\(AppDelegate.journalStamp.string(from: Date())) \(line)"
+            }
+            lastPid = pid
+        }
         let asked = Date()
-        web.evaluateJavaScript("1") { _, _ in
+        web.evaluateJavaScript("1") { _, error in
+            // A failed answer is not an answer: a page with no process says
+            // "error" at once, every second, and used to count as alive.
+            if let error = error {
+                let said = error.localizedDescription
+                if said != self.lastPulseError { self.lastPulseError = said; self.journal("pulse error: \(said.prefix(120))") }
+                return
+            }
+            self.lastPulseError = ""
             self.lastPulse = Date()
             let took = self.lastPulse.timeIntervalSince(asked)
             if took > 0.7 { self.journal("slow answer \(Int(took * 1000))ms at \(web.url?.fragment?.prefix(50) ?? "")") }

@@ -196,6 +196,26 @@ export function isStormMark (total) {
   return total >= STORM_REDRAWS && (total - STORM_REDRAWS) % STORM_EVERY === 0;
 }
 
+// What a component is called in a busy line (Sentry, 2026-12-15: launch on
+// Home redrew some component 700 times a second, and every line said only
+// "anonymous"). A production build keeps no file names, and most components
+// here have no `name`, so an unnamed one is told by what it draws: its root
+// element's tag and first class, under its nearest named parent.
+export function componentLabel (vm) {
+  const named = (o) => o && (o.name || o.__name || (o.__file || '').split('/').pop().replace(/\.vue$/, ''));
+  const own = named(vm?.$options);
+  if (own) return own;
+  const el = vm?.$el;
+  const element = el && el.nodeType === 1 ? el : el?.nextElementSibling;
+  const cls = element ? String(element.getAttribute?.('class') || '').trim().split(/\s+/)[0] : '';
+  const drawn = element ? `${element.tagName.toLowerCase()}${cls ? '.' + cls : ''}` : 'anonymous';
+  let parent = vm?.$parent;
+  let depth = 0;
+  while (parent && depth < 6 && !named(parent.$options)) { parent = parent.$parent; depth += 1; }
+  const under = parent ? named(parent.$options) : '';
+  return under ? `${under}>${drawn}` : drawn;
+}
+
 export function watchRedraws (app, { every = 1000, shell = isNativeShell(), now = () => Date.now(), post: send = (body) => post('cinemarollCrumb', body), where = () => window.location.hash.slice(0, 60) } = {}) {
   if (!shell) return null;
   let counts = {};
@@ -204,7 +224,7 @@ export function watchRedraws (app, { every = 1000, shell = isNativeShell(), now 
   const size = () => `${window.innerWidth}x${window.innerHeight}`;
   app.mixin({
     beforeUpdate () {
-      const name = this.$options.name || this.$options.__name || (this.$options.__file || '').split('/').pop() || 'anonymous';
+      const name = componentLabel(this);
       counts[name] = (counts[name] || 0) + 1;
       total += 1;
       if (isStormMark(total)) {

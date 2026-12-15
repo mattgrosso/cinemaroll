@@ -278,6 +278,22 @@ describe('the page says what it is busy with', () => {
     }
   });
 
+  // Sentry, 2026-12-15: "busy at #/: 717 redraws; anonymous 717". An unnamed
+  // component is told by what it draws, under its nearest named parent.
+  it('names an unnamed component by its root element and named parent', async () => {
+    const { componentLabel } = await import('../utils/nativeShell.js');
+    const app = { $options: { name: 'Cinema-Roll' } };
+    const home = document.createElement('div');
+    home.className = 'home-page wide';
+    expect(componentLabel({ $options: {}, $el: home, $parent: { $options: {}, $parent: app } })).toBe('Cinema-Roll>div.home-page');
+    expect(componentLabel({ $options: { __file: 'src/components/MovieDetail.vue' } })).toBe('MovieDetail');
+    expect(componentLabel({ $options: {}, $el: document.createTextNode('') })).toBe('anonymous');
+    const fragment = document.createElement('section');
+    const start = document.createTextNode('');
+    fragment.append(start, Object.assign(document.createElement('li'), { className: 'tile' }));
+    expect(componentLabel({ $options: {}, $el: start })).toBe('li.tile');
+  });
+
   it('the heal\'s note carries the last busy lines and the last change of shape', () => {
     const delegate = readFileSync(resolve(process.cwd(), 'ios/App/App/AppDelegate.swift'), 'utf8');
     expect(delegate).toContain('recentBusy.append(line)');

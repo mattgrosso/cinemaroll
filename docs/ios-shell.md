@@ -190,6 +190,21 @@ redraws and every 5,000 after (`STORM_REDRAWS`, journal lines start `STORM`); an
 heal note carries the last three busy lines and the last change of shape (`before()`), so the
 Sentry message has them without reading the phone. What sets the freeze off is still unknown.
 
+**The second (2026-12-15, 00:25 on the phone).** "page silent 9s (frozen) at /insights?year=2014&tab=awards":
+the phone was opened (466x678 → 951x669) 38 seconds BEFORE, and the page answered every second until it
+stopped, with no busy or STORM line from it at all, so not a redraw storm. The heal's last question got not
+silence but "JavaScript execution targeted a frame that is not in an app-bound domain", which is what a web
+view says with no page in it. The phone kept no WebKit, cpu_resource or Jetsam report for that night, and
+WebKit can end its own content process (over its memory limit) without one. Likeliest: the page's process
+died, not spun. (The `?fresh=` in the note is the page's update reload at launch, 00:14, not a new load.)
+Playwright WebKit with the shell's identity, folding and opening Awards 2014 four times, answered within
+21 ms throughout (the tester's library is far smaller than Matt's). Three changes so the next one says which:
+the shell reads the content process id every second (`_webProcessIdentifier`, private) and journals an end or
+change (`page process 123 -> gone`), and the heal note carries `proc=` and `process:`; a ping that comes back
+with an error no longer counts as an answer (`pulse error:` in the journal, `pulse=` in the note); and a busy
+line names unnamed components by what they draw under their nearest named parent (`componentLabel`,
+`Cinema-Roll>div.home`) instead of "anonymous" (launch on Home redrew one ~700 times a second).
+
 To watch it: serve `dist/` from a server whose `/hang` never answers, point the simulator build
 at it, and `simctl launch … --test-stuck`.
 
