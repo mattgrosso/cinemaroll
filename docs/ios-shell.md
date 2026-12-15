@@ -205,6 +205,21 @@ with an error no longer counts as an answer (`pulse error:` in the journal, `pul
 line names unnamed components by what they draw under their nearest named parent (`componentLabel`,
 `Cinema-Roll>div.home`) instead of "anonymous" (launch on Home redrew one ~700 times a second).
 
+**Not frozen: a link that left the site (2026-12-15, the third, on Showtimes).** "page silent 7s (frozen) at
+/showtimes", the same "not in an app-bound domain" answer as Insights, but `proc=` unchanged: the process was
+alive. Reproduced in the simulator against the live site at once: a page that goes to any other site (a
+theater's page from a Showtimes card, the Alamo shortcut, Letterboxd, Wikipedia, Claude) is turned away by the
+web view and opened in Safari, but WebKit is left believing the page is outside the app-bound domains and
+refuses every question from the shell from then on. Coming back, the shell heard nothing for 5 seconds and
+"healed" a healthy page as frozen. Two changes: the page hands every outside link, `window.open` and
+`goTo` address to the shell (`handOffOutsideLinks` in `nativeShell.js`, hook `cinemarollOpen`, a shell
+without the hook gets the link as before), so WebKit never sees it; and if the error comes anyway, the
+shell reloads the page where it was and journals `page not app-bound at …, loaded again`, no freeze and no
+Sentry note. A new outside link needs nothing: the document-wide listener catches it. Only a new
+`window.location.href = <another site>` must use `goTo` instead. The Insights report may have been this too
+(the awards tab links out to Wikipedia). `--test-not-app-bound` (the old way, past the page) and
+`--test-outside-link` (a tapped link, the new way) watch it in the simulator.
+
 To watch it: serve `dist/` from a server whose `/hang` never answers, point the simulator build
 at it, and `simctl launch … --test-stuck`.
 

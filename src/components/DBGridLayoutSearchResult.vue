@@ -311,6 +311,7 @@
 
 <script>
 import { isSongJob } from '../assets/javascript/musicCredits.js';
+import { goTo } from '../utils/nativeShell.js';
 import axios from 'axios';
 
 const DATE_FORMATS = {
@@ -798,13 +799,13 @@ export default {
 
         if (urls && urls.webUrl) {
           // Open the movie's page on Letterboxd - use location.href to avoid white screen on return
-          window.location.href = urls.webUrl;
+          goTo(urls.webUrl);
         } else {
           // Fallback: open user's diary page
           const username = this.$store.state.settings.letterboxdUsername;
           if (username) {
             const diaryUrl = `https://letterboxd.com/${username}/films/diary/`;
-            window.location.href = diaryUrl;
+            goTo(diaryUrl);
           }
         }
       } else {

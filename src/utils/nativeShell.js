@@ -244,3 +244,61 @@ export function watchRedraws (app, { every = 1000, shell = isNativeShell(), now 
     total = 0;
   }, every);
 }
+
+// ---------------------------------------------------------------------------
+// Links that leave the site go to the shell (2026-12-15).
+//
+// The shell keeps its web view to Cinema Roll's own addresses (app-bound
+// domains, which the service worker needs). A tapped link to anywhere else (a
+// theater's page from Showtimes, the Alamo shortcut, Letterboxd, Wikipedia)
+// is turned away by the web view and opened in Safari or its app instead, but
+// WebKit is left believing the page is somewhere not app-bound, and from then
+// on refuses every question the shell asks it ("JavaScript execution targeted
+// a frame that is not in an app-bound domain"). The shell heard no answers
+// and reloaded a healthy page as frozen (Sentry, twice on 2026-12-15:
+// Showtimes, and Insights the night before). So in the shell such a link
+// never reaches WebKit: the page hands it over (`cinemarollOpen`) and the shell
+// opens it itself. An older shell without that hook gets the link as before.
+
+/** Whether `href` leaves this site: another host, or another app's scheme. */
+export function isOutsideUrl (href, here = (typeof window !== 'undefined' ? window.location : null)) {
+  if (typeof href !== 'string' || !href.trim()) return false;
+  let url;
+  try { url = new URL(href, here?.href); } catch { return false; }
+  if (/^(javascript|blob|data|about):$/i.test(url.protocol)) return false;
+  if (!/^https?:$/i.test(url.protocol)) return true;
+  return !here || url.host !== here.host;
+}
+
+/** Hand an outside address to the shell. False when there is no shell (or no hook) to take it. */
+export function openOutside (href, { shell = isNativeShell(), here } = {}) {
+  if (!shell || !isOutsideUrl(href, here)) return false;
+  const url = new URL(href, (here || window.location).href).href;
+  return post('cinemarollOpen', { url });
+}
+
+/** Go to an address: outside ones through the shell when there is one, the rest as ever. */
+export function goTo (href) {
+  if (!openOutside(href)) window.location.href = href;
+}
+
+/**
+ * In the shell, catch every tapped link and window.open that leaves the site.
+ * Listens on the document after the page's own handlers (a click they have
+ * already cancelled, a swipe on a Showtimes card, is left alone).
+ */
+export function handOffOutsideLinks ({ shell = isNativeShell(), doc = document, win = window } = {}) {
+  if (!shell) return false;
+  doc.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target?.closest?.('a[href]');
+    if (!link || link.hasAttribute('download')) return;
+    if (openOutside(link.getAttribute('href'), { shell, here: win.location })) event.preventDefault();
+  });
+  const open = win.open;
+  win.open = function (href, ...rest) {
+    if (openOutside(href, { shell, here: win.location })) return null;
+    return open.call(win, href, ...rest);
+  };
+  return true;
+}

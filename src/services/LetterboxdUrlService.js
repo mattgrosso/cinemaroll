@@ -1,4 +1,5 @@
 import { normalizedRatingToStars } from '../assets/javascript/starRating.js';
+import { goTo } from '../utils/nativeShell.js';
 
 class LetterboxdUrlService {
   /**
@@ -135,7 +136,7 @@ class LetterboxdUrlService {
 
     // Try to open the app first with x-callback-url search
     try {
-      window.location.href = urls.appUrl;
+      goTo(urls.appUrl);
 
       // Fallback to web after delay if app doesn't open
       const fallbackDelay = options.fallbackDelay || 1500;
@@ -163,7 +164,7 @@ class LetterboxdUrlService {
 
     // Try to open the app first with x-callback-url log
     try {
-      window.location.href = urls.appLogUrl;
+      goTo(urls.appLogUrl);
 
       // Fallback to web after delay if app doesn't open
       const fallbackDelay = options.fallbackDelay || 1500;

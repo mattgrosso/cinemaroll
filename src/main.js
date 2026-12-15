@@ -29,7 +29,7 @@ import { BrowserTracing } from "@sentry/tracing";
 import { CaptureConsole } from "@sentry/integrations";
 import { scrubBreadcrumb } from "./utils/scrubUrl.js";
 import { beforeSendError, beforeSendTransaction, isTestBrowser } from "./utils/sentryBeforeSend.js";
-import { watchRedraws } from "./utils/nativeShell.js";
+import { watchRedraws, handOffOutsideLinks } from "./utils/nativeShell.js";
 import { handledErrorFilter } from "./utils/sentryHandled.js";
 import VueLazyLoad from 'vue3-lazyload';
 import './registerServiceWorker'
@@ -132,4 +132,6 @@ if (allowDevSentry || (process.env.NODE_ENV !== "development" && !isTestBrowser(
 startDuo(router, store);
 // In the iOS shell: say what is being redrawn when it is a lot (nativeShell.js).
 watchRedraws(app);
+// In the iOS shell: links that leave the site are opened by the shell (nativeShell.js).
+handOffOutsideLinks();
 app.mount("#app");

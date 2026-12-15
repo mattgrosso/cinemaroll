@@ -301,3 +301,99 @@ describe('the page says what it is busy with', () => {
     expect(delegate).toMatch(/let note = "url=[^\n]*\\\(self\.before\(\)\)"/);
   });
 });
+
+// Sentry, 2026-12-15 (Showtimes; Insights the night before): a tapped link to
+// another site left WebKit believing the page was outside the app-bound
+// domains, every question from the shell failed, and the shell reloaded a
+// healthy page as frozen. Reproduced in the simulator (--test-not-app-bound).
+describe('links that leave the site go to the shell', () => {
+  const here = { href: 'https://cinemaroll.org/#/showtimes', host: 'cinemaroll.org' };
+
+  it('knows an outside address: another host or another app, never our own pages', async () => {
+    const { isOutsideUrl } = await import('../utils/nativeShell.js');
+    expect(isOutsideUrl('https://drafthouse.com/austin/show/x', here)).toBe(true);
+    expect(isOutsideUrl('shortcuts://run-shortcut?name=Alamo', here)).toBe(true);
+    expect(isOutsideUrl('letterboxd://x-callback-url/search?query=Heat', here)).toBe(true);
+    expect(isOutsideUrl('https://cinemaroll.org/#/movie/1', here)).toBe(false);
+    expect(isOutsideUrl('#/insights', here)).toBe(false);
+    expect(isOutsideUrl('/data/academy-awards.json', here)).toBe(false);
+    expect(isOutsideUrl('javascript:void(0)', here)).toBe(false);
+    expect(isOutsideUrl('', here)).toBe(false);
+  });
+
+  function shellPage () {
+    const posted = [];
+    window.webkit = { messageHandlers: { cinemarollOpen: { postMessage: (body) => posted.push(body.url) } } };
+    const doc = document.implementation.createHTMLDocument('page');
+    const opened = [];
+    const win = { location: here, open: (url) => { opened.push(url); return {}; } };
+    return { posted, doc, win, opened };
+  }
+
+  function tap (doc, href, { cancelFirst = false } = {}) {
+    const a = doc.createElement('a');
+    a.setAttribute('href', href);
+    const img = doc.createElement('img');
+    a.appendChild(img);
+    doc.body.appendChild(a);
+    if (cancelFirst) a.addEventListener('click', (e) => e.preventDefault());
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    img.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it('in the shell, a tapped outside link is handed over and never navigates', async () => {
+    const { handOffOutsideLinks } = await import('../utils/nativeShell.js');
+    const { posted, doc, win } = shellPage();
+    handOffOutsideLinks({ shell: true, doc, win });
+    expect(tap(doc, 'https://drafthouse.com/austin/show/x')).toBe(true);
+    expect(tap(doc, 'shortcuts://run-shortcut?name=Alamo')).toBe(true);
+    expect(posted).toEqual(['https://drafthouse.com/austin/show/x', 'shortcuts://run-shortcut?name=Alamo']);
+  });
+
+  it('our own links, and a tap the page already cancelled (a swipe), are left alone', async () => {
+    const { handOffOutsideLinks } = await import('../utils/nativeShell.js');
+    const { posted, doc, win } = shellPage();
+    handOffOutsideLinks({ shell: true, doc, win });
+    expect(tap(doc, '#/movie/1')).toBe(false);
+    tap(doc, 'https://drafthouse.com/x', { cancelFirst: true });
+    expect(posted).toEqual([]);
+  });
+
+  it('window.open to another site is handed over too; our own goes on as ever', async () => {
+    const { handOffOutsideLinks } = await import('../utils/nativeShell.js');
+    const { posted, doc, win, opened } = shellPage();
+    handOffOutsideLinks({ shell: true, doc, win });
+    expect(win.open('https://claude.ai/new?q=x', '_blank')).toBe(null);
+    win.open('/#/insights', '_blank');
+    expect(posted).toEqual(['https://claude.ai/new?q=x']);
+    expect(opened).toEqual(['/#/insights']);
+  });
+
+  it('a browser, or a shell too old to take it, keeps the link', async () => {
+    const { handOffOutsideLinks, openOutside } = await import('../utils/nativeShell.js');
+    const doc = document.implementation.createHTMLDocument('page');
+    expect(handOffOutsideLinks({ shell: false, doc, win: {} })).toBe(false);
+    expect(tap(doc, 'https://drafthouse.com/x')).toBe(false);
+    // In the shell but with no cinemarollOpen hook: nothing is swallowed.
+    expect(openOutside('https://drafthouse.com/x', { shell: true, here })).toBe(false);
+  });
+
+  it('the places that set location.href to another site go through goTo', () => {
+    for (const file of ['src/services/LetterboxdUrlService.js', 'src/components/MovieDetail.vue', 'src/components/DBGridLayoutSearchResult.vue']) {
+      const source = readFileSync(resolve(process.cwd(), file), 'utf8');
+      expect(source, file).not.toMatch(/window\.location\.href = /);
+      expect(source, file).toContain('goTo(');
+    }
+    expect(readFileSync(resolve(process.cwd(), 'src/main.js'), 'utf8')).toContain('handOffOutsideLinks();');
+  });
+
+  it('the shell opens what it is handed, and a page it cannot ask is loaded again, not called frozen', () => {
+    const delegate = readFileSync(resolve(process.cwd(), 'ios/App/App/AppDelegate.swift'), 'utf8');
+    expect(delegate).toContain('"cinemarollOpen"');
+    expect(delegate).toContain('UIApplication.shared.open(url)');
+    expect(delegate).toContain('WKError.javaScriptAppBoundDomain.rawValue');
+    expect(delegate).toMatch(/if let error = error \{\s*if self\.isNotAppBound\(error\) \{ self\.reloadNotAppBound\(web\); return \}/);
+    expect(delegate).toMatch(/func reloadNotAppBound[\s\S]*lastPulse = Date\(\)[\s\S]*web\.reload\(\)/);
+  });
+});

@@ -65,6 +65,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
                 self.watchForBlank()
             }
         }
+        // `--test-outside-link`: after 12 seconds the page goes to a site that
+        // isn't Cinema Roll, as a tapped link to a theater does (docs/ios-shell.md).
+        if args.contains("--test-outside-link") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+                self.journal("test: going to an outside site")
+                // A link tapped on the page, the way it now goes (nativeShell.js handOffOutsideLinks).
+                self.webView?.evaluateJavaScript("var a=document.createElement('a');a.href='https://example.com/';document.body.appendChild(a);a.click();a.remove()", completionHandler: nil)
+            }
+        }
+        // `--test-not-app-bound`: the old way, straight past the page's hand-off.
+        if args.contains("--test-not-app-bound") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+                self.journal("test: going to an outside site past the page")
+                self.webView?.evaluateJavaScript("location.href = 'https://example.com/'", completionHandler: nil)
+            }
+        }
         #endif
         UNUserNotificationCenter.current().delegate = self
         return true
@@ -413,6 +429,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             // A failed answer is not an answer: a page with no process says
             // "error" at once, every second, and used to count as alive.
             if let error = error {
+                if self.isNotAppBound(error) { self.reloadNotAppBound(web); return }
                 let said = error.localizedDescription
                 if said != self.lastPulseError { self.lastPulseError = said; self.journal("pulse error: \(said.prefix(120))") }
                 return
@@ -449,6 +466,39 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             self.note(said)
             self.heal(what: said, frozen: true)
         }
+    }
+
+    // ----- a page WebKit thinks has left the site
+    // Sentry, 2026-12-15 (Showtimes, and Insights the night before): a tapped
+    // link to another site is turned away by the web view (Capacitor opens it
+    // in Safari or its app), but WebKit is left believing the page is outside
+    // the app-bound domains and refuses every question from then on. The page
+    // itself is fine. Reproduced in the simulator with --test-not-app-bound.
+    // The page now hands such links to the shell (cinemarollOpen), so this
+    // should be rare; when it happens anyway, it is not a freeze: the page is
+    // loaded again where it was, written in the journal only.
+    var notAppBoundAt: Date?
+    func isNotAppBound(_ error: Error) -> Bool {
+        let e = error as NSError
+        return e.domain == WKErrorDomain && e.code == WKError.javaScriptAppBoundDomain.rawValue
+    }
+    func reloadNotAppBound(_ web: WKWebView) {
+        lastPulse = Date()
+        guard UIApplication.shared.applicationState == .active, !web.isLoading else { return }
+        if let at = notAppBoundAt, Date().timeIntervalSince(at) < 30 { return }
+        notAppBoundAt = Date()
+        journal("page not app-bound at \(web.url?.fragment?.prefix(50) ?? ""), loaded again")
+        lastStatus = ""
+        lastLoadAt = Date()
+        web.reload()
+    }
+
+    /// A link the page hands over (nativeShell.js openOutside): Safari, or the app it names.
+    func openOutside(_ body: Any) {
+        guard let text = (body as? [String: Any])?["url"] as? String, let url = URL(string: text),
+              let scheme = url.scheme?.lowercased(), !["javascript", "file", "data", "blob", "about"].contains(scheme) else { return }
+        journal("opened outside: \(scheme)://\(url.host ?? "")")
+        DispatchQueue.main.async { UIApplication.shared.open(url) }
     }
 
     // A plain file on the phone, the last few hundred lines, never cleared by
@@ -492,7 +542,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     var hooksAdded = false
     func addHooks() {
         guard !hooksAdded, let web = webView else { return }
-        for name in ["cinemarollAuth", "cinemarollPush", "cinemarollBadge", "cinemarollClear", "cinemarollDelivered", "cinemarollCrumb"] {
+        for name in ["cinemarollAuth", "cinemarollPush", "cinemarollBadge", "cinemarollClear", "cinemarollDelivered", "cinemarollCrumb", "cinemarollOpen"] {
             web.configuration.userContentController.add(self, name: name)
         }
         hooksAdded = true
@@ -510,6 +560,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
                 recentBusy.append(line)
                 if recentBusy.count > 3 { recentBusy.removeFirst(recentBusy.count - 3) }
             }
+            return
+        }
+        if message.name == "cinemarollOpen" {
+            openOutside(message.body)
             return
         }
         if message.name == "cinemarollAuth" {
