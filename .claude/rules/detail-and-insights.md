@@ -933,3 +933,14 @@ A year still under way never autoplays and has no Play button (a "<year> Wrapped
 Dec 31" line instead, and the pill says so); the screen opens on the newest OPEN year.
 Its full page of numbers stays reachable from the pill. Tests pin the clock to Dec 5.
 Offered later: a share image of a card.
+
+## Talk it over, before seeing it (2026-12-15)
+
+`MoviePreview` (the sheet for a film not in my library) has its own "Talk it over with Claude"
+button. It opens the same claude.ai link as the film page's tile, but with
+`buildPreviewPrompt` (claudeChat.js): no spoilers past the setup, then my scores for the
+director's other films, the top three leads' films, and up to three of my best that share
+its genre and decade (`tasteFor`, matched by TMDB person id, else by name). Every list is
+capped by `TASTE_CAPS` because the whole message travels in the link; keep it under ~7,000
+characters (`claudeChatPreview.test.js` checks a worst case). The library walk happens on
+the tap, and `getRating` runs only for the films kept.

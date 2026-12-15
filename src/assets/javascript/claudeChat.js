@@ -91,3 +91,100 @@ export const CLAUDE_NEW_CHAT = 'https://claude.ai/new';
 export function claudeChatUrl (prompt) {
   return `${CLAUDE_NEW_CHAT}?q=${encodeURIComponent(prompt)}`;
 }
+
+// ---------------------------------------------------------------------------
+// "Talk it over" before seeing it (2026-12-15, a Workbench idea Matt took):
+// the same Claude chat, opened from the sheet for a film he HASN'T rated
+// (MoviePreview: Watchlist, Film Club, a friend's page). No spoilers past the
+// setup, and the question is whether it's for him, so the message carries his
+// taste as Cinema Roll knows it: his scores for the director's other films,
+// for the leads' other films, and a few of his best that share its genre and
+// decade. The whole message travels in the link, so every list is capped
+// (TASTE_CAPS) and the total stays near the rated prompt's size.
+
+export const TASTE_CAPS = { perDirector: 4, director: 5, leads: 3, perLead: 2, lead: 6, alike: 3 };
+
+const nameKey = (name) => String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+// A person is the same person by TMDB id when both sides carry one, else by name.
+const samePerson = (a, b) => (a.id != null && b.id != null ? String(a.id) === String(b.id) : nameKey(a.name) === nameKey(b.name));
+
+/**
+ * What the library says about a film not yet seen. `library` is ranked best
+ * first: [{ title, year, score, rank, directors: [{id,name}], cast: [{id,name}],
+ * genres: [name] }]. `film` is { year, directors, leads, genres } with people
+ * as { id, name }. Returns { byDirector, byLead, alike }, each a short list.
+ */
+export function tasteFor ({ film = {}, library = [], caps = TASTE_CAPS } = {}) {
+  const used = new Set();
+  const take = (entry) => { used.add(entry); return entry; };
+
+  const byDirector = [];
+  for (const director of film.directors || []) {
+    const theirs = library.filter((entry) => !used.has(entry) && (entry.directors || []).some((person) => samePerson(person, director)));
+    theirs.slice(0, caps.perDirector).forEach((entry) => {
+      if (byDirector.length < caps.director) byDirector.push({ person: director.name, ...take(entry) });
+    });
+  }
+
+  const byLead = [];
+  for (const lead of (film.leads || []).slice(0, caps.leads)) {
+    const theirs = library.filter((entry) => !used.has(entry) && (entry.cast || []).some((person) => samePerson(person, lead)));
+    theirs.slice(0, caps.perLead).forEach((entry) => {
+      if (byLead.length < caps.lead) byLead.push({ person: lead.name, ...take(entry) });
+    });
+  }
+
+  // Genre AND decade first; then genre alone, then decade alone, so a film
+  // from a decade he rarely watches still gets company.
+  const genres = new Set((film.genres || []).map(nameKey));
+  const decade = (year) => (Number.isFinite(Number(year)) && String(year).length >= 4 ? Math.floor(Number(year) / 10) : null);
+  const filmDecade = decade(film.year);
+  const sharesGenre = (entry) => (entry.genres || []).some((genre) => genres.has(nameKey(genre)));
+  const sharesDecade = (entry) => filmDecade !== null && decade(entry.year) === filmDecade;
+  const alike = [];
+  for (const test of [(e) => sharesGenre(e) && sharesDecade(e), sharesGenre, sharesDecade]) {
+    for (const entry of library) {
+      if (alike.length >= caps.alike) break;
+      if (!used.has(entry) && test(entry)) alike.push(take(entry));
+    }
+  }
+  return { byDirector, byLead, alike };
+}
+
+const filmLine = (entry) => `${entry.title}${entry.year ? ` (${entry.year})` : ''}: ${entry.score}${entry.rank ? `, ${entry.rank}` : ''}`;
+
+/** The taste lines, or '' when the library says nothing about this film. */
+export function tasteLines ({ byDirector = [], byLead = [], alike = [] } = {}, libraryCount = 0) {
+  const lines = [];
+  const grouped = (list) => {
+    const people = [...new Set(list.map((entry) => entry.person))];
+    return people.map((person) => `${person}: ${list.filter((entry) => entry.person === person).map(filmLine).join('; ')}`);
+  };
+  if (byDirector.length) lines.push(`Other films by the director that I have rated:\n${grouped(byDirector).join('\n')}`);
+  if (byLead.length) lines.push(`Films with its leads that I have rated:\n${grouped(byLead).join('\n')}`);
+  if (alike.length) lines.push(`Some of my favourites of the same kind or era:\n${alike.map(filmLine).join('\n')}`);
+  if (!lines.length) return '';
+  const scale = `scores out of 10${libraryCount ? `, ranks out of the ${libraryCount.toLocaleString('en-US')} films I have rated` : ''}`;
+  return `What I thought of nearby films (${scale}):\n\n${lines.join('\n\n')}`;
+}
+
+export function buildPreviewPrompt ({ title, year = '', directors = [], leads = [], genres = [], taste = null, libraryCount = 0 } = {}) {
+  const film = `${title}${year ? ` (${year})` : ''}${directors.length ? `, directed by ${directors.join(' and ')}` : ''}`;
+  const about = [
+    leads.length ? `It stars ${leads.join(', ')}.` : '',
+    genres.length ? `TMDB calls it ${genres.join(', ').toLowerCase()}.` : ''
+  ].filter(Boolean).join(' ');
+  const known = taste ? tasteLines(taste, libraryCount) : '';
+  return [
+    `I am thinking about watching ${film}. I have not seen it yet.${about ? ` ${about}` : ''}`,
+    'No spoilers past the setup: nothing about how it ends, its twists, or anything the trailer keeps back. If something matters to your answer and would spoil it, say there is something there without saying what.',
+    known,
+    'First, search the web and gather what critics and ordinary viewers said about it: what they praised, what they found hard going, the arguments people have about it, and how its reputation has moved since it came out.',
+    known
+      ? 'Then tell me honestly, from my own scores above, whether this is for me. Point to the films in my list it is most like and least like, and do not just tell me it is great. If my scores say I will probably bounce off it, say so.'
+      : 'Then tell me honestly whether it sounds like it is for me, and ask me a question or two about what I like if you need to.',
+    'If I go, what should I watch for? A few things to notice that would make it a better watch, still without spoilers.',
+    'Keep your turns short, a few sentences, because I may be talking to you out loud. Talk with me like a friend who loves movies and has done the reading, and keep it fun.'
+  ].filter(Boolean).join('\n\n');
+}

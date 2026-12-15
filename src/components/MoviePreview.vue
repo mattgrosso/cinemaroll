@@ -97,6 +97,12 @@
           <button type="button" class="mp-rate" @click="$emit('rate', movie.source || movie)">
             I've seen it — rate it
           </button>
+          <!-- Talk it over, before seeing it: the film page's Claude chat,
+               asked the other question — is this one for me? — with my
+               scores for nearby films (claudeChat.js buildPreviewPrompt). -->
+          <button type="button" class="mp-talk" @click="talkItOver">
+            <i class="bi bi-chat-dots"></i> Talk it over with Claude
+          </button>
         </div>
       </div>
     </div>
@@ -125,6 +131,9 @@ import { normalizeWatchProviders, PROVIDER_REGION } from '../assets/javascript/w
 import { directorsFrom, topCastFrom, certificationFrom } from '../assets/javascript/movieSummary.js';
 import { friendRatingsFor } from '../assets/javascript/social.js';
 import { formatScore } from '../assets/javascript/formatScore.js';
+import { getRating } from '../assets/javascript/GetRating.js';
+import { ordinalSuffix } from '../assets/javascript/watchNumbers.js';
+import { tasteFor, buildPreviewPrompt, claudeChatUrl } from '../assets/javascript/claudeChat.js';
 import backgroundScrollLock from '../mixins/backgroundScrollLock.js';
 
 // Details and availability both change on the order of days, and a row of
@@ -218,6 +227,44 @@ export default {
     // published at one decimal, and padding it to two would invent precision
     // it doesn't have.
     formatScore,
+    // Opens Claude with what Cinema Roll knows of my taste near this film.
+    // Built on the tap, not as a computed: it walks the ranked library once
+    // and scores only the dozen films it keeps (getRating is uncached).
+    talkItOver () {
+      const title = this.details?.title || this.movie?.title;
+      if (!title) return;
+      const credits = this.details?.credits;
+      const directors = (credits?.crew || []).filter((p) => p?.job === 'Director' && p?.name);
+      const leadNames = topCastFrom(credits, { cap: 3 });
+      const leads = leadNames.map((name) => (credits?.cast || []).find((p) => p?.name === name) || { name });
+      const released = this.details?.release_date || this.movie?.release_date || '';
+      const year = String(released).slice(0, 4);
+      const genres = (this.details?.genres || []).map((genre) => genre.name).filter(Boolean);
+
+      const ranked = this.$store?.getters?.rankedLibrary || [];
+      const library = ranked.map((media, index) => ({
+        media,
+        title: media.movie?.title,
+        year: String(media.movie?.release_date || '').slice(0, 4),
+        rank: ordinalSuffix(index + 1),
+        directors: (media.movie?.crew || []).filter((p) => p?.job === 'Director'),
+        cast: media.movie?.cast || [],
+        genres: (media.movie?.genres || []).map((genre) => genre?.name)
+      })).filter((entry) => entry.title && String(entry.media.movie?.id) !== String(this.movie?.id));
+      const taste = tasteFor({ film: { year, directors, leads, genres }, library });
+      const scored = (list) => list.map((entry) => ({ ...entry, score: formatScore(getRating(entry.media)?.calculatedTotal) }));
+
+      const prompt = buildPreviewPrompt({
+        title,
+        year,
+        directors: directors.map((p) => p.name).slice(0, 3),
+        leads: leadNames,
+        genres,
+        taste: { byDirector: scored(taste.byDirector), byLead: scored(taste.byLead), alike: scored(taste.alike) },
+        libraryCount: ranked.length
+      });
+      window.open(claudeChatUrl(prompt), '_blank');
+    },
     async load (movie) {
       this.details = null;
       this.providerGroups = [];
@@ -498,5 +545,22 @@ export default {
 
 .mp-rate:active {
   background: #e0a800;
+}
+
+/* Secondary to rating: outlined, light text. #e6e6e6 on #161616 is ~15:1. */
+.mp-talk {
+  background: transparent;
+  border: 1px solid #555;
+  border-radius: 8px;
+  color: #e6e6e6;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-top: 0.5rem;
+  min-height: 44px;
+  width: 100%;
+}
+
+.mp-talk:active {
+  background: #2b2b2b;
 }
 </style>
