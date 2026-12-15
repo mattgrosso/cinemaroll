@@ -177,6 +177,19 @@ to answer) before any heal; a page that answers is left alone and the journal sa
 `busy Ns, recovered`. And a page gets 20 seconds after a load or a new address (not the hash)
 before the 5-second rule applies. Why launch can block for 7 seconds is still open.
 
+**The first frozen page Sentry heard of (2026-12-15).** "page silent 7s (frozen) at /movie/…
+load=0 prog=100": not a stuck load, and it did not answer the last question. The journal: the
+app came forward with the phone open-sized (951x669) at Home, a film's page opened, the shape
+went to folded (466x678) a second later, and the page never answered again. The journal had no
+busy line from the freeze, because the once-a-second report is a timer and a page stuck in one
+long run of redraws never runs timers. Playwright WebKit with the shell's identity (opening the
+film page and folding at once, and every page size from 380 to 960 wide) did not freeze. Two
+changes so the next one names itself: the page counts redraws in `beforeUpdate` (it runs inside
+a run of redraws; `updated` waits for the run to end) and reports from inside one at 1,000
+redraws and every 5,000 after (`STORM_REDRAWS`, journal lines start `STORM`); and the shell's
+heal note carries the last three busy lines and the last change of shape (`before()`), so the
+Sentry message has them without reading the phone. What sets the freeze off is still unknown.
+
 To watch it: serve `dist/` from a server whose `/hang` never answers, point the simulator build
 at it, and `simctl launch … --test-stuck`.
 

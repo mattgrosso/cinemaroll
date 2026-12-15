@@ -264,13 +264,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         let go: (String) -> Void = { said in
             guard !done else { return }
             done = true
-            let note = "url=\(web.url?.absoluteString.prefix(60) ?? "nil") \(what) try=\(second ? "2 worker-removed" : "1") page=\(said)"
+            let note = "url=\(web.url?.absoluteString.prefix(60) ?? "nil") \(what) try=\(second ? "2 worker-removed" : "1") page=\(said)\(self.before())"
             self.note("healed: \(note)")
             // Wherever this build loads from (the simulator can point at a local copy).
             let home = (self.keyWindow?.rootViewController as? CAPBridgeViewController)?.bridge?.config.serverURL ?? URL(string: AppDelegate.site)!
             var parts = URLComponents(url: home.appendingPathComponent(""), resolvingAgainstBaseURL: false)!
             parts.path = "/"
-            parts.queryItems = [URLQueryItem(name: "healed", value: String(note.prefix(600)))]
+            parts.queryItems = [URLQueryItem(name: "healed", value: String(note.prefix(1200)))]
             self.lastStatus = ""
             let load = {
                 web.stopLoading()
@@ -338,6 +338,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     // heal, with the same limits).
     var lastPulse = Date()
     var lastSize = ""
+    // What the heal's note carries beyond what the page says afterwards
+    // (Sentry, 2026-12-15: the freeze on a film's page came a second after a
+    // fold, and only the journal on the phone said so). The last few busy
+    // lines from the page and the last change of the screen's shape.
+    var recentBusy: [String] = []
+    var lastSizeChange = ""
+    func before() -> String {
+        var parts: [String] = []
+        if !lastSizeChange.isEmpty { parts.append("last size: \(lastSizeChange)") }
+        if !recentBusy.isEmpty { parts.append("busy before: \(recentBusy.suffix(3).joined(separator: " | "))") }
+        return parts.isEmpty ? "" : " " + parts.joined(separator: "; ")
+    }
     // Five seconds, not twelve (2026-12-13): Matt met the frozen page twice
     // more and each time had left before twelve were up. A healthy page
     // answers in a few milliseconds.
@@ -357,7 +369,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         // The screen's shape, when it changes (a fold, a turn): the page is
         // expected to lay itself out again, and one freeze came right after.
         let size = "\(Int(web.bounds.width))x\(Int(web.bounds.height))"
-        if size != lastSize { journal("size \(lastSize.isEmpty ? "-" : lastSize) -> \(size) at \(web.url?.fragment?.prefix(50) ?? "")"); lastSize = size }
+        if size != lastSize {
+            let line = "size \(lastSize.isEmpty ? "-" : lastSize) -> \(size) at \(web.url?.fragment?.prefix(50) ?? "")"
+            journal(line)
+            lastSizeChange = "\(AppDelegate.journalStamp.string(from: Date())) \(line)"
+            lastSize = size
+        }
         // A load under way, or a new address without the hash (a reload, the
         // page's own reload for a new version), restarts the grace period.
         let url = web.url.map { "\($0.scheme ?? "")://\($0.host ?? "")\($0.path)?\($0.query ?? "")" } ?? ""
@@ -450,7 +467,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         if message.name == "cinemarollCrumb" {
             // What the page says it is busy with (nativeShell.js watchRedraws).
             if let body = message.body as? [String: Any] {
-                journal("busy at \(body["at"] ?? "?") \(body["size"] ?? ""): \(body["redraws"] ?? 0) redraws, \(body["late"] ?? 0)ms late; \(body["busiest"] ?? "")")
+                let storm = (body["storm"] as? Bool) == true ? "STORM " : ""
+                let line = "\(storm)busy at \(body["at"] ?? "?") \(body["size"] ?? ""): \(body["redraws"] ?? 0) redraws, \(body["late"] ?? 0)ms late; \(body["busiest"] ?? "")"
+                journal(line)
+                recentBusy.append(line)
+                if recentBusy.count > 3 { recentBusy.removeFirst(recentBusy.count - 3) }
             }
             return
         }

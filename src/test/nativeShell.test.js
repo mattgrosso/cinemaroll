@@ -249,4 +249,39 @@ describe('the page says what it is busy with', () => {
     expect(delegate).toContain('"cinemarollCrumb"');
     expect(delegate).toContain('shell-journal.txt');
   });
+
+  // Sentry, 2026-12-15: the page froze on a film's page as the phone was
+  // folded, and the journal had nothing, because the report waited for a timer
+  // a stuck page never runs. A long run of redraws is told from inside it.
+  it('tells a redraw storm from inside it, before any timer can run', async () => {
+    vi.useFakeTimers();
+    try {
+      const { watchRedraws, STORM_REDRAWS, STORM_EVERY, isStormMark } = await import('../utils/nativeShell.js');
+      const mixins = [];
+      const sent = [];
+      let clock = 0;
+      const timer = watchRedraws({ mixin: (m) => mixins.push(m) }, { shell: true, now: () => clock, post: (body) => sent.push(body), where: () => '#/movie/858024' });
+      const redraw = (name) => {
+        for (const m of mixins) for (const hook of ['beforeUpdate', 'updated']) m[hook]?.call({ $options: { name } });
+      };
+      // One unbroken run: no timer gets a turn, the clock only moves.
+      for (let i = 0; i < STORM_REDRAWS + STORM_EVERY; i++) { clock += 1; redraw(i % 4 ? 'MovieDetail' : 'NameRow'); }
+      expect(sent.length).toBe(2);
+      expect(sent[0]).toMatchObject({ at: '#/movie/858024', redraws: STORM_REDRAWS, storm: true });
+      expect(sent[0].busiest).toMatch(/^MovieDetail \d+, NameRow \d+$/);
+      expect(sent[1].redraws).toBe(STORM_REDRAWS + STORM_EVERY);
+      expect(sent[1].late).toBe(STORM_REDRAWS + STORM_EVERY - 1000);
+      expect(isStormMark(STORM_REDRAWS - 1)).toBe(false);
+      clearInterval(timer);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the heal\'s note carries the last busy lines and the last change of shape', () => {
+    const delegate = readFileSync(resolve(process.cwd(), 'ios/App/App/AppDelegate.swift'), 'utf8');
+    expect(delegate).toContain('recentBusy.append(line)');
+    expect(delegate).toContain('lastSizeChange = ');
+    expect(delegate).toMatch(/let note = "url=[^\n]*\\\(self\.before\(\)\)"/);
+  });
 });

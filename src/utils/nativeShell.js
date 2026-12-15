@@ -175,32 +175,52 @@ export function takeHealNote (loc = window.location, history = window.history) {
 // Costs one counter per redraw. Nothing is sent on a quiet second.
 export const BUSY_REDRAWS = 300;
 
+// A redraw storm that never lets go (Sentry, 2026-12-15): the page froze on a
+// film's page the moment the phone was folded, and the journal had nothing
+// from it, because the once-a-second report is a timer and a page stuck in
+// one long run of redraws never gives a timer its turn. So the redraws are
+// counted where they happen (beforeUpdate runs inside every component redraw,
+// even when Vue keeps redrawing in one go; `updated` waits until the run ends)
+// and a run this long is told from INSIDE it, the first time and every
+// STORM_EVERY after. The shell's message handler still runs while the page is
+// stuck, so this reaches the journal and the heal's note.
+export const STORM_REDRAWS = 1000;
+export const STORM_EVERY = 5000;
+
 export function busiest (counts, most = 6) {
   return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, most).map(([name, n]) => `${name} ${n}`).join(', ');
 }
 
-export function watchRedraws (app, { every = 1000, post: send = (body) => post('cinemarollCrumb', body), where = () => window.location.hash.slice(0, 60) } = {}) {
-  if (!isNativeShell()) return null;
+/** Whether a run of `total` redraws since the last tick is told now. */
+export function isStormMark (total) {
+  return total >= STORM_REDRAWS && (total - STORM_REDRAWS) % STORM_EVERY === 0;
+}
+
+export function watchRedraws (app, { every = 1000, shell = isNativeShell(), now = () => Date.now(), post: send = (body) => post('cinemarollCrumb', body), where = () => window.location.hash.slice(0, 60) } = {}) {
+  if (!shell) return null;
   let counts = {};
   let total = 0;
+  let last = now();
+  const size = () => `${window.innerWidth}x${window.innerHeight}`;
   app.mixin({
-    updated () {
+    beforeUpdate () {
       const name = this.$options.name || this.$options.__name || (this.$options.__file || '').split('/').pop() || 'anonymous';
       counts[name] = (counts[name] || 0) + 1;
       total += 1;
+      if (isStormMark(total)) {
+        send({ at: where(), redraws: total, late: Math.max(0, Math.round(now() - last - every)), busiest: busiest(counts), size: size(), storm: true });
+      }
     }
   });
-  let last = Date.now();
   return setInterval(() => {
-    const now = Date.now();
+    const at = now();
     // A second that took far longer than a second is itself the news.
-    const late = now - last - every;
-    last = now;
+    const late = at - last - every;
+    last = at;
     if (total >= BUSY_REDRAWS || late > 1500) {
-      send({ at: where(), redraws: total, late: Math.max(0, Math.round(late)), busiest: busiest(counts), size: `${window.innerWidth}x${window.innerHeight}` });
+      send({ at: where(), redraws: total, late: Math.max(0, Math.round(late)), busiest: busiest(counts), size: size() });
     }
     counts = {};
     total = 0;
   }, every);
 }
-
