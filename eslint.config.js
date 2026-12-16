@@ -23,6 +23,7 @@ module.exports = [
       'coverage/**',
       'public/**',
       'aws-lambda/**', // separate AWS Lambda deployable, own style — not linted (matches prior vue-cli scope)
+      'ios/**', // the iOS shell: Xcode build output and vendored Capacitor, none of it ours to lint
       'src/registerServiceWorker.js',
     ],
   },

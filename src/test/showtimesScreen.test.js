@@ -18,7 +18,7 @@ describe('Showtimes screen wiring', () => {
     const router = read('../router/index.js');
     expect(router).toMatch(/path: '\/showtimes',[\s\S]*?parent: '\/watchlist'/);
     const watchlist = read('../components/WatchlistScreen.vue');
-    expect(watchlist).toContain("$router.push('/showtimes')");
+    expect(watchlist).toContain("$router?.push?.('/showtimes')");
     expect(watchlist).toContain("dispatch('loadTheaterBoard')");
     expect(read('../components/Insights.vue')).not.toContain('/showtimes');
   });

@@ -18,7 +18,7 @@
         class="wl-tab"
         :class="[`wl-tab-${t.key}`, { active: tab === t.key }]"
         @click="setTab(t.key)"
-      >{{ t.label }}<span v-if="t.key === 'tonight' && tab !== 'tonight' && (showtimesBadgeCount || showtimesUnread)" class="wl-tab-dot" aria-label="new showtimes"></span></button>
+      >{{ t.label }}<span v-if="t.key === 'showtimes' && (showtimesBadgeCount || showtimesUnread)" class="wl-tab-dot" aria-label="new showtimes"></span></button>
     </nav>
 
     <SkeletonBlock v-if="!painted" :rows="7"/>
@@ -214,30 +214,6 @@
 
     </div>
 
-    <div v-show="tab === 'revisit'" class="wl-panel wl-panel-revisit">
-    <!-- Local, always available: movies you loved but haven't logged in a
-         long time. -->
-    <section v-if="rewatchList.length" class="watchlist-section">
-      <h2 class="section-title">Worth a rewatch</h2>
-      <WatchlistRow :items="rewatchItems" puntable hat-note="Worth a rewatch" @select="goToMovie" @punt="punt" @hatted="puntAll"/>
-    </section>
-
-    <!-- Local, always available: movies the world loves more than you did
-         (feedback: "if I rated something and didn't really love it, and
-         the community loves it... should I give this another chance?"). -->
-    <section v-if="anotherShotList.length" class="watchlist-section">
-      <h2 class="section-title">Give these another shot</h2>
-      <!-- "You were cool on them; the wider world wasn't" read backwards to
-           Natalie (2026-08-16) — she took it as "I liked these and everyone
-           else didn't". Say which way round it is in plain words. -->
-      <p class="section-caption">You rated these low. Almost everyone else loves them.</p>
-      <WatchlistRow :items="anotherShotItems" puntable hat-note="Worth a second look — rated low here, loved elsewhere" @select="goToMovie" @punt="punt" @hatted="puntAll"/>
-    </section>
-
-    <p v-if="!rewatchList.length && !anotherShotList.length" class="wl-empty">
-      Nothing to revisit right now — films you loved a long time ago, and ones you rated low that everyone else loves, land here.
-    </p>
-    </div>
 
     <div v-show="tab === 'years'" class="wl-panel wl-panel-years">
     <!-- TMDB-fed: well-regarded movies from years you've started but not
@@ -326,24 +302,40 @@
       <WatchlistRow v-else-if="section.movies.length" :items="mediaItems(section.movies)" :hat-note="sectionHatNote(section)" puntable :punt-label="dismissLabel" @punt="dismiss" @select="previewMedia" @hatted="puntAll"/>
       <p v-else class="section-loading">Nothing new found — you've seen the good ones.</p>
     </section>
+
+    <!-- Revisit's two rows, folded in at the foot of For You (Matt,
+         2026-12-16: "combine revisit into for you"); its tab went to
+         Showtimes. -->
+    <!-- Local, always available: movies you loved but haven't logged in a
+         long time. -->
+    <section v-if="rewatchList.length" class="watchlist-section">
+      <h2 class="section-title">Worth a rewatch</h2>
+      <WatchlistRow :items="rewatchItems" puntable hat-note="Worth a rewatch" @select="goToMovie" @punt="punt" @hatted="puntAll"/>
+    </section>
+
+    <!-- Local, always available: movies the world loves more than you did
+         (feedback: "if I rated something and didn't really love it, and
+         the community loves it... should I give this another chance?"). -->
+    <section v-if="anotherShotList.length" class="watchlist-section">
+      <h2 class="section-title">Give these another shot</h2>
+      <!-- "You were cool on them; the wider world wasn't" read backwards to
+           Natalie (2026-08-16) — she took it as "I liked these and everyone
+           else didn't". Say which way round it is in plain words. -->
+      <p class="section-caption">You rated these low. Almost everyone else loves them.</p>
+      <WatchlistRow :items="anotherShotItems" puntable hat-note="Worth a second look — rated low here, loved elsewhere" @select="goToMovie" @punt="punt" @hatted="puntAll"/>
+    </section>
+
     </div>
 
     <!-- Tonight (Matt, 2026-10-09): Showtimes and Your hats used to sit
          outside the tabs — Showtimes as a bar above them with a gap that
          "just looks broken", the hats under every tab where they felt "not
          supposed to be on those". Both answer "what do we watch tonight",
-         so they share one tab. Showtimes is still a door to its own screen. -->
+         so they share one tab. Showtimes is still a door to its own screen.
+         Since 2026-12-16 ("move the showtimes tab out of the tonight section
+         and into its own spot") that door is a tab of its own, in Revisit's
+         old place; tapping it opens the Showtimes screen. -->
     <div v-show="tab === 'tonight'" class="wl-panel wl-panel-tonight">
-    <button type="button" class="showtimes-card" @click="$router.push('/showtimes')">
-      <i class="bi bi-ticket-perforated"></i>
-      <span class="showtimes-card-label">Showtimes</span>
-      <!-- The icon badge's Showtimes number when it's counting them (the
-           same getter: films found since the last visit, 2026-11-04); the
-           "new" tag only lasts until the screen is opened once. -->
-      <span v-if="showtimesBadgeCount" class="showtimes-card-new">{{ showtimesBadgeCount }} new</span>
-      <span v-else-if="showtimesUnread" class="showtimes-card-new">new</span>
-      <i class="bi bi-chevron-right showtimes-card-chevron"></i>
-    </button>
     <!-- The newsletter's everyday way in (Matt, 2026-10-09: "I need a link
          somewhere in the app"). Home's card goes once an issue is read, and
          the Settings row is out of sight; this is the same weekly question. -->
@@ -361,7 +353,7 @@
     <MoviePreview :movie="previewing" @close="previewing = null" @rate="rateFromPreview"/>
 
     <p v-if="!$store.state.isOnline" class="watchlist-offline-note">
-      You're offline — the "what to see next" lists need a connection, so only Revisit has anything to show.
+      You're offline — the "what to see next" lists need a connection, so only For You's rewatch rows have anything to show.
     </p>
     </template>
   </div>
@@ -450,7 +442,10 @@ const SHOWN_PER_ROW = 12;
 // down the list are still directors you love.
 const DIRECTOR_POOL_CAP = 20;
 
-const WATCHLIST_TABS = ['foryou', 'tonight', 'club', 'revisit', 'years', 'search'];
+// The panels. Showtimes is a tab but not a panel: it opens its own screen.
+const WATCHLIST_TABS = ['foryou', 'tonight', 'club', 'years', 'search'];
+// Revisit was folded into For You (2026-12-16); an old link or remembered
+// choice naming it is unknown here, so it falls through to For You.
 const WATCHLIST_TAB_KEY = 'cinemaRoll.watchlist.tab';
 // A link can name the tab (?tab=years); else the last one you were on; else
 // For You. Film Club's rule (FilmClubScreen.vue), same shape.
@@ -480,7 +475,7 @@ export default {
         { key: 'foryou', label: 'For You' },
         { key: 'tonight', label: 'Tonight' },
         { key: 'club', label: 'Club' },
-        { key: 'revisit', label: 'Revisit' },
+        { key: 'showtimes', label: 'Showtimes' },
         { key: 'years', label: 'Years' },
         { key: 'search', label: 'Search' }
       ],
@@ -553,12 +548,12 @@ export default {
   computed: {
     // The tabs, as the bands of the Duo's column (utils/spine.js).
     spineButtons () {
-      const icons = { foryou: 'bi-stars', tonight: 'bi-ticket-perforated', club: 'bi-suit-club', revisit: 'bi-arrow-repeat', years: 'bi-calendar3', search: 'bi-binoculars' };
+      const icons = { foryou: 'bi-stars', tonight: 'bi-moon-stars', club: 'bi-suit-club', showtimes: 'bi-ticket-perforated', years: 'bi-calendar3', search: 'bi-binoculars' };
       return this.tabs.map((t) => ({
         id: t.key,
         label: t.label,
         icon: icons[t.key],
-        badge: t.key === 'tonight' && this.tab !== 'tonight' && (this.showtimesBadgeCount || this.showtimesUnread) ? (this.showtimesBadgeCount || true) : null,
+        badge: t.key === 'showtimes' && (this.showtimesBadgeCount || this.showtimesUnread) ? (this.showtimesBadgeCount || true) : null,
         current: this.tab === t.key,
         action: () => this.setTab(t.key)
       }));
@@ -991,6 +986,11 @@ export default {
      */
     describeSuggestion,
     setTab (key) {
+      // A door, not a panel: the Showtimes screen, with Back to here.
+      if (key === 'showtimes') {
+        this.$router?.push?.('/showtimes');
+        return;
+      }
       if (key === this.tab) return;
       this.tab = key;
       try { localStorage.setItem(WATCHLIST_TAB_KEY, key); } catch { /* private mode */ }
@@ -1688,12 +1688,15 @@ export default {
 
 /* Film Club's tab control (.fc-tabs), same sizes and the same five colours,
    each with black text on the lit tab (all well past 4.5:1). */
-.wl-tabs { display: grid; gap: 0.3rem; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0 0 0.9rem; width: 100%; }
-.wl-tab { align-items: center; background: none; border: 1px solid white; border-radius: 3px; color: white; display: inline-flex; font-size: 0.78rem; font-weight: 600; justify-content: center; min-height: 40px; min-width: 0; padding: 0 0.2rem; white-space: nowrap; }
+/* Each tab as wide as its word plus an even share of what's left, so the
+   long "Showtimes" (2026-12-16) fits a 390-point phone; six equal columns
+   left it ~49 points for ~65 of text. */
+.wl-tabs { display: flex; gap: 0.3rem; margin: 0 0 0.9rem; width: 100%; }
+.wl-tab { align-items: center; background: none; border: 1px solid white; border-radius: 3px; color: white; display: inline-flex; flex: 1 1 auto; font-size: 0.78rem; font-weight: 600; justify-content: center; min-height: 40px; min-width: 0; padding: 0 0.2rem; white-space: nowrap; }
 .wl-tab.active { color: #000; font-weight: 700; }
 .wl-tab-foryou.active { background: #24d776; }
 .wl-tab-club.active { background: #cd7fe8; }
-.wl-tab-revisit.active { background: #FFD700; }
+.wl-tab-showtimes.active { background: #FFD700; }
 .wl-tab-years.active { background: #1D8BF1; }
 .wl-tab-search.active { background: #ff7a6b; }
 .wl-tab-tonight.active { background: #22d3ee; }

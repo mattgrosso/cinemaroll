@@ -142,7 +142,9 @@ describe('WatchlistScreen (request: watchlists from my ratings + movies to consi
     const { wrapper, pushSpy } = factory();
     await flushPromises();
 
-    await wrapper.find('.watchlist-card').trigger('click');
+    // Rewatch is no longer the first row on its tab: it sits under For You's.
+    const rewatch = wrapper.findAll('.watchlist-section').find((section) => section.find('.section-title').text() === 'Worth a rewatch');
+    await rewatch.find('.watchlist-card').trigger('click');
     expect(pushSpy).toHaveBeenCalledWith(expect.stringMatching(/^\/movie\//));
   });
 
@@ -1042,7 +1044,9 @@ describe('WatchlistScreen — the filmography box autocompletes people from your
 
 // Showtimes moved here from the Insights directory (2026-09-29): this
 // screen's question is what to go and see, and the theaters answer it too.
-describe('WatchlistScreen Showtimes card', () => {
+// Since 2026-12-16 the card is a tab of its own ("move the showtimes tab out
+// of the tonight section and into its own spot"), still a door to the screen.
+describe('WatchlistScreen Showtimes tab', () => {
   beforeEach(() => {
     axios.get.mockReset();
     axios.get.mockImplementation(tmdbImpl);
@@ -1050,36 +1054,40 @@ describe('WatchlistScreen Showtimes card', () => {
   });
 
   const board = (firstSeenAt) => ({ theaters: [{ key: 'alamo', listings: [{ slug: 'nosferatu', firstSeenAt }] }] });
+  const dot = (wrapper) => wrapper.find('.wl-tab-showtimes .wl-tab-dot').exists();
 
   it('opens Showtimes, and asks for the board so it can say whether anything is new', async () => {
     const dispatch = vi.fn();
-    const { wrapper, pushSpy } = factory({ dispatch });
+    const { wrapper, pushSpy, replaceSpy } = factory({ dispatch });
     await flushPromises();
     expect(dispatch).toHaveBeenCalledWith('loadTheaterBoard');
-    await wrapper.find('.showtimes-card').trigger('click');
+    await wrapper.find('.wl-tab-showtimes').trigger('click');
     expect(pushSpy).toHaveBeenCalledWith('/showtimes');
+    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('cinemaRoll.watchlist.tab')).toBe(null);
   });
 
   it('flags a film first seen since the last visit, and only then', async () => {
     window.localStorage.setItem('showtimesSeenAt', '1000');
     const fresh = factory({ state: { theaterBoard: board(2000) } });
     await flushPromises();
-    expect(fresh.wrapper.find('.showtimes-card-new').exists()).toBe(true);
+    expect(dot(fresh.wrapper)).toBe(true);
 
     const seen = factory({ state: { theaterBoard: board(500) } });
     await flushPromises();
-    expect(seen.wrapper.find('.showtimes-card').exists()).toBe(true);
-    expect(seen.wrapper.find('.showtimes-card-new').exists()).toBe(false);
+    expect(dot(seen.wrapper)).toBe(false);
   });
 
-  // Bug report 2026-10-06: the "new" tag went away after one visit while the
-  // icon badge kept counting. With the badge counting Showtimes films, the
-  // card shows that same number until they're dismissed or snoozed.
-  it('shows the badge\'s Showtimes number even after the screen has been seen', async () => {
+  // Bug report 2026-10-06: the "new" flag went away after one visit while the
+  // icon badge kept counting. The tab follows the badge's Showtimes number.
+  it('follows the badge\'s Showtimes number even after the screen has been seen', async () => {
     window.localStorage.setItem('showtimesSeenAt', '1000');
     const { wrapper } = factory({ state: { theaterBoard: board(500) }, showtimesBadgeCount: 2 });
     await flushPromises();
-    expect(wrapper.find('.showtimes-card-new').text()).toBe('2 new');
+    expect(dot(wrapper)).toBe(true);
+    const band = wrapper.vm.spineButtons.find((b) => b.id === 'showtimes');
+    expect(band.badge).toBe(2);
+    expect(wrapper.vm.spineButtons.find((b) => b.id === 'tonight').badge).toBe(null);
   });
 });
 
@@ -1321,14 +1329,14 @@ describe('the Watchlist tabs', () => {
   });
 
   const shown = (wrapper, panel) => wrapper.find(`.wl-panel-${panel}`).element.style.display !== 'none';
-  const shownPanels = (wrapper) => ['foryou', 'tonight', 'club', 'revisit', 'years', 'search'].filter((panel) => shown(wrapper, panel));
+  const shownPanels = (wrapper) => ['foryou', 'tonight', 'club', 'years', 'search'].filter((panel) => shown(wrapper, panel));
   const panelTitles = (wrapper, panel) => wrapper.findAll(`.wl-panel-${panel} .section-title`).map((h) => h.text());
 
   it('has six tabs, no title or blurb above them, and opens on For You', async () => {
     const { wrapper } = factory();
     await flushPromises();
 
-    expect(wrapper.findAll('.wl-tab').map((t) => t.text())).toEqual(['For You', 'Tonight', 'Club', 'Revisit', 'Years', 'Search']);
+    expect(wrapper.findAll('.wl-tab').map((t) => t.text())).toEqual(['For You', 'Tonight', 'Club', 'Showtimes', 'Years', 'Search']);
     expect(wrapper.find('h1').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('Built from your own ratings');
     expect(shownPanels(wrapper)).toEqual(['foryou']);
@@ -1339,8 +1347,11 @@ describe('the Watchlist tabs', () => {
     await flushPromises();
 
     expect(panelTitles(wrapper, 'foryou')).toContain('From directors you love');
-    expect(panelTitles(wrapper, 'foryou')).not.toContain('Worth a rewatch');
-    expect(panelTitles(wrapper, 'revisit')).toContain('Worth a rewatch');
+    // Revisit's rows, folded into For You after its own rows (2026-12-16).
+    const forYou = panelTitles(wrapper, 'foryou');
+    expect(forYou).toContain('Worth a rewatch');
+    expect(forYou.indexOf('Worth a rewatch')).toBeGreaterThan(forYou.indexOf('From directors you love'));
+    expect(wrapper.find('.wl-panel-revisit').exists()).toBe(false);
     expect(panelTitles(wrapper, 'search')).toEqual(['Ask for something', "Someone's filmography"]);
   });
 
@@ -1374,31 +1385,39 @@ describe('the Watchlist tabs', () => {
   });
 
   it('opens on the remembered tab, and a ?tab= link beats it', async () => {
-    window.localStorage.setItem('cinemaRoll.watchlist.tab', 'revisit');
+    window.localStorage.setItem('cinemaRoll.watchlist.tab', 'club');
     const remembered = factory();
     const linked = factory({ route: { path: '/watchlist', query: { tab: 'years' } } });
     await flushPromises();
 
-    expect(shownPanels(remembered.wrapper)).toEqual(['revisit']);
+    expect(shownPanels(remembered.wrapper)).toEqual(['club']);
     expect(shownPanels(linked.wrapper)).toEqual(['years']);
   });
 
-  // Matt, 2026-10-09: Showtimes "does not need to remain so prominent", and
-  // the hats under every tab "feels like it's not supposed to be on those".
-  it('puts Showtimes and the hats on the Tonight tab only, with a dot on the tab when showtimes wait', async () => {
+  // Revisit was folded into For You (2026-12-16).
+  it('an old Revisit link or remembered choice lands on For You', async () => {
+    const linked = factory({ route: { path: '/watchlist', query: { tab: 'revisit' } } });
+    window.localStorage.setItem('cinemaRoll.watchlist.tab', 'revisit');
+    const remembered = factory();
+    await flushPromises();
+
+    expect(shownPanels(linked.wrapper)).toEqual(['foryou']);
+    expect(shownPanels(remembered.wrapper)).toEqual(['foryou']);
+  });
+
+  // Matt, 2026-10-09: the hats under every tab "feels like it's not supposed
+  // to be on those". Showtimes left Tonight for its own tab on 2026-12-16.
+  it('puts the hats on the Tonight tab only, and Showtimes no longer there', async () => {
     const { wrapper } = factory({ showtimesBadgeCount: 3 });
     await flushPromises();
 
-    const html = wrapper.html();
-    expect(html.indexOf('showtimes-card')).toBeGreaterThan(html.indexOf('wl-tabs'));
-    expect(wrapper.find('.wl-panel-tonight .showtimes-card').text()).toContain('3 new');
-    expect(wrapper.findAll('.showtimes-card .bi-ticket-perforated')).toHaveLength(1);
     expect(wrapper.find('.wl-panel-tonight').findComponent({ name: 'DrawFromHat' }).exists()).toBe(true);
-    expect(wrapper.find('.wl-tab-tonight .wl-tab-dot').exists()).toBe(true);
+    expect(wrapper.find('.wl-panel-tonight').text()).not.toContain('Showtimes');
+    expect(wrapper.find('.wl-tab-tonight .wl-tab-dot').exists()).toBe(false);
+    expect(wrapper.find('.wl-tab-showtimes .wl-tab-dot').exists()).toBe(true);
 
     await wrapper.find('.wl-tab-tonight').trigger('click');
     expect(shownPanels(wrapper)).toEqual(['tonight']);
-    expect(wrapper.find('.wl-tab-tonight .wl-tab-dot').exists()).toBe(false);
   });
 
   it('links to the newsletter from the Tonight tab', async () => {
