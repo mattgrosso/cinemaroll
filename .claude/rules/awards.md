@@ -204,6 +204,18 @@ rather than needing a parallel path.
 - **Removing one must delete `categories/<key>` too.** Orphaned nominees under a key
   nothing lists any more keep the award alive in the Trophy Case and in every winner's
   award history.
+- **Every-year awards (2026-12-16, Matt: a Best Standup Performance "to all of my years",
+  but "not sure it should be a default for everyone's awards").** The add form's
+  "Every year" switch (off by default) still makes an ordinary per-year custom award,
+  just in many years at once: `addAwardToYears` writes the leaf
+  `personalAwards/<year>/customCategories/<key>` into every year with a record
+  (`yearsToReceiveAward`: a year already holding the key keeps its own), so nothing else
+  in a year moves and finished years stay finished. It also lists the award at
+  `settings/everyYearAwards/<key>`; only a year with NO record opens with that list
+  (`customCategoriesOnOpen`), so removing it from one year keeps it removed there. Inside
+  such an award the bar reads "Remove from this year" plus "Stop adding to new years"
+  (deletes the list entry only). With the switch on, a name this year already has is
+  spread, not refused. `everyYearAwards.test.js`.
 - Resolve names anywhere outside the modal with **`awardCategoryNameMap(personalAwards)`**
   — whole-map, not per-year, because the Trophy Case aggregates across years and a movie's
   award history walks every year at once. `PERSONAL_AWARD_CATEGORY_NAMES` alone renders a

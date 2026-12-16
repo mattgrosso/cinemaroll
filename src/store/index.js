@@ -3898,6 +3898,22 @@ export default createStore({
       if (topKey) saveSnapshot(topKey, 'personalAwards', { data: context.state.personalAwards, updatedAt: now }).catch(() => {});
     },
     /**
+     * Put one custom award into several years at once (the "Every year"
+     * switch). Leaf writes under each year's customCategories, so nothing
+     * else in a year moves (a finished year stays finished), and one stamp.
+     */
+    async addAwardToYears (context, { years, key, value }) {
+      if (!years?.length || !key) return;
+      const topKey = context.state.databaseTopKey;
+      const now = Date.now();
+      await Promise.all(years.map((year) => context.dispatch('writeDurably', {
+        path: `personalAwards/${year}/customCategories/${key}`, value
+      })));
+      await context.dispatch('writeDurably', { path: 'personalAwardsMeta/updatedAt', value: now });
+      context.commit('setPersonalAwardsStamp', now);
+      if (topKey) saveSnapshot(topKey, 'personalAwards', { data: context.state.personalAwards, updatedAt: now }).catch(() => {});
+    },
+    /**
      * One-time move of settings/personalAwards to its own node, run by the
      * first launch that sees awards in the settings node. If another device
      * got there first, only the settings copy is dropped.

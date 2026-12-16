@@ -155,6 +155,22 @@
                   >{{ option.label }}</button>
                 </div>
 
+                <!-- Every year (2026-12-16, Matt: "a way to manually add a new
+                     award category to all of my years"). Off by default: most
+                     invented awards belong to one year. -->
+                <button
+                  type="button"
+                  role="switch"
+                  class="custom-award-every-year"
+                  :class="{ active: customAwardEveryYear }"
+                  :aria-checked="customAwardEveryYear"
+                  @click="customAwardEveryYear = !customAwardEveryYear"
+                >
+                  <i class="bi" :class="customAwardEveryYear ? 'bi-check-square-fill' : 'bi-square'"></i>
+                  <span>Every year</span>
+                  <span class="custom-award-every-year-note">{{ everyYearNote }}</span>
+                </button>
+
                 <div class="custom-award-actions">
                   <button type="button" class="btn btn-sm btn-outline-light" @click="cancelCustomAward">Cancel</button>
                   <button type="button" class="btn btn-sm btn-warning" :disabled="!customAwardName.trim()" @click="addCustomAward">Add</button>
@@ -186,7 +202,17 @@
                 class="panel-remove"
                 @click="removeCustomAward"
               >
-                Remove award
+                {{ selectedAwardIsEveryYear ? 'Remove from this year' : 'Remove award' }}
+              </button>
+              <!-- An every-year award is removed one year at a time; this is
+                   the separate choice to stop it reaching years started later. -->
+              <button
+                v-if="selectedAwardIsEveryYear"
+                type="button"
+                class="panel-remove"
+                @click="stopAwardEveryYear"
+              >
+                Stop adding to new years
               </button>
             </div>
             <!-- Sticky Top Section (the promoted category tile above is the
@@ -590,7 +616,7 @@ import { getRating } from '../assets/javascript/GetRating.js';
 import ErrorLogService from '../services/ErrorLogService.js';
 import { pickEligibleAwardsYear } from '../utils/awards.js';
 import { yearsMeetingAwardsThreshold, awardsPromptCopy, distinctNomineeCount, awardsYearNeedsInput } from '../assets/javascript/personalAwards.js';
-import { PERSONAL_AWARD_CATEGORIES, categoriesForYear, customAwardKey, isCustomAwardKey } from '../assets/javascript/personalAwardsCategories.js';
+import { PERSONAL_AWARD_CATEGORIES, categoriesForYear, customAwardKey, customAwardType as storedAwardType, customCategoriesOnOpen, isCustomAwardKey, yearsToReceiveAward } from '../assets/javascript/personalAwardsCategories.js';
 import { isEligibleForActingCategory } from '../assets/javascript/genderEligibility.js';
 import { rememberedPerson, rememberPerson } from '../utils/personIdCache.js';
 import { entriesEligibleFor, disabledReasonFor, GATED_CATEGORIES, countriesKnown } from '../assets/javascript/awardEligibility.js';
@@ -664,6 +690,8 @@ export default {
       // Most invented awards go to a film, so that is where the toggle starts.
       customAwardType: 'movie',
       customAwardError: null,
+      // The form's "Every year" switch.
+      customAwardEveryYear: false,
       // A person-type custom award's name search and per-film "More cast"
       // depth (customAwardPeople.js). Reset whenever a category opens.
       customPeopleQuery: '',
@@ -752,6 +780,18 @@ export default {
     },
     selectedCategoryIsCustom () {
       return isCustomAwardKey(this.selectedCategory);
+    },
+    // settings/everyYearAwards: awards a year started later opens with.
+    everyYearAwards () {
+      return this.$store.state.settings?.everyYearAwards || {};
+    },
+    selectedAwardIsEveryYear () {
+      return isCustomAwardKey(this.selectedCategory) && Boolean(this.everyYearAwards[this.selectedCategory]);
+    },
+    everyYearNote () {
+      return this.customAwardEveryYear
+        ? 'Added to all your years, and to any you start later'
+        : 'Only this year';
     },
     customAwardTypeOptions () {
       return [
@@ -1354,7 +1394,8 @@ export default {
         // Read before the categories branch below: a year can have an award
         // invented but not yet assigned, which leaves customCategories set
         // and `categories` empty.
-        this.customCategories = existingAwards?.customCategories || {};
+        // A year never started also takes the every-year awards.
+        this.customCategories = customCategoriesOnOpen(existingAwards, this.everyYearAwards);
         if (existingAwards && existingAwards.categories) {
           // Expand minimal nominees back to full objects for display
           this.awardsData = {};
@@ -1418,6 +1459,7 @@ export default {
       this.addingCustomAward = true;
       this.customAwardName = '';
       this.customAwardType = 'movie';
+      this.customAwardEveryYear = false;
       this.customAwardError = null;
       // The input renders on this tick; focusing it saves a second tap on a
       // phone, where the keyboard is the slow part.
@@ -1427,6 +1469,7 @@ export default {
       this.addingCustomAward = false;
       this.customAwardName = '';
       this.customAwardType = 'movie';
+      this.customAwardEveryYear = false;
       this.customAwardError = null;
     },
     async addCustomAward () {
@@ -1442,25 +1485,58 @@ export default {
       // Same name, same key (that is what lets a repeated award aggregate
       // across years) — so within ONE year a duplicate would silently
       // overwrite the first. Refuse instead.
-      if (this.customCategories[key]) {
+      // With "Every year" on, an award this year already has is simply
+      // spread to the others (this year's picks stay as they are).
+      const alreadyThisYear = Boolean(this.customCategories[key]);
+      if (alreadyThisYear && !this.customAwardEveryYear) {
         this.customAwardError = 'You already have an award called that this year.';
         return;
       }
-      if (this.categories.some((category) => category.name.toLowerCase() === name.toLowerCase())) {
+      if (this.categories.some((category) => category.key !== key && category.name.toLowerCase() === name.toLowerCase())) {
         this.customAwardError = 'That is already one of the categories.';
         return;
       }
 
-      this.customCategories = {
-        ...this.customCategories,
-        [key]: { name, type: this.customAwardType, createdAt: Date.now() }
-      };
-      this.awardsDataDirty = true;
+      const award = alreadyThisYear
+        ? this.customCategories[key]
+        : { name, type: this.customAwardType, createdAt: Date.now() };
+      const everyYear = this.customAwardEveryYear;
+      if (!alreadyThisYear) {
+        this.customCategories = { ...this.customCategories, [key]: award };
+        this.awardsDataDirty = true;
+      }
       this.cancelCustomAward();
       // Persist before drilling in: an award you invented and then lost to a
       // reload would be worse than not offering it.
-      await this.saveCurrentState();
+      if (!alreadyThisYear) await this.saveCurrentState();
+      if (everyYear) await this.addAwardToEveryYear(key, award);
       await this.selectCategory(key);
+    },
+    /**
+     * The "Every year" half of adding an award: a leaf write into every
+     * other year with a record (a year that already has one under this key
+     * keeps it), and onto the list a year started later opens with. Nothing
+     * else in those years changes, so a finished year stays finished.
+     */
+    async addAwardToEveryYear (key, award) {
+      const value = { name: award.name, type: storedAwardType(award.type), createdAt: Number(award.createdAt) || Date.now() };
+      const years = yearsToReceiveAward(this.$store.state.settings?.personalAwards, key, { except: this.currentYear });
+      try {
+        await this.$store.dispatch('writeDurably', { path: `settings/everyYearAwards/${key}`, value });
+        await this.$store.dispatch('addAwardToYears', { years, key, value });
+      } catch (error) {
+        ErrorLogService.error('Error adding an award to every year:', error);
+      }
+    },
+    /** Keep the award in the years that have it; just stop adding it to new ones. */
+    async stopAwardEveryYear () {
+      const key = this.selectedCategory;
+      if (!isCustomAwardKey(key)) return;
+      try {
+        await this.$store.dispatch('writeDurably', { path: `settings/everyYearAwards/${key}`, value: null });
+      } catch (error) {
+        ErrorLogService.error('Error stopping an every-year award:', error);
+      }
     },
     /**
      * Remove an invented award, and everything it was holding.
@@ -3726,6 +3802,44 @@ export default {
 /* Mobile-first: press feedback only, never a hover state that sticks. */
 .custom-award-type:active:not(.active) {
   background: #2b2b2b;
+  color: #fff;
+}
+
+/* The "Every year" switch: a checkbox-style row. #e8e8e8 / #b9b9b9 on the
+   dark form are both well above 7:1; the tick is the app's amber. */
+.custom-award-every-year {
+  align-items: center;
+  background: none;
+  border: none;
+  color: #e8e8e8;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.6rem;
+  min-height: 40px;
+  padding: 0;
+  text-align: left;
+  width: 100%;
+}
+
+.custom-award-every-year .bi {
+  color: #b9b9b9;
+  font-size: 1rem;
+}
+
+.custom-award-every-year.active .bi {
+  color: #ffc107;
+}
+
+.custom-award-every-year-note {
+  color: #b9b9b9;
+  flex-basis: 100%;
+  font-size: 0.75rem;
+  padding-left: 1.5rem;
+}
+
+.custom-award-every-year:active {
   color: #fff;
 }
 

@@ -146,3 +146,40 @@ export function awardCategoryNameMap (personalAwards) {
 
   return names;
 }
+
+// Every-year awards (2026-12-16, Matt: "I would like to add a Best Standup
+// performance category to the Groskers but I'm not sure it should be a default
+// for everyone's awards … a way to manually add a new award category to all of
+// my years"). Still a custom award stored per year, so the Trophy Case, award
+// histories and the Film Club stories need nothing new. Adding one writes it
+// into every year that already has a record, and lists it at
+// settings/everyYearAwards/<key> = { name, type, createdAt } so a year started
+// later picks it up too.
+
+/**
+ * The years (as stored keys) an every-year award should be written into: every
+ * year with a record that doesn't already have an award under that key. A year
+ * that already has one keeps its own, so nothing assigned to it is touched.
+ */
+export function yearsToReceiveAward (personalAwards, key, { except } = {}) {
+  return Object.entries(personalAwards || {})
+    .filter(([year, record]) => record && typeof record === 'object' && String(year) !== String(except))
+    .filter(([, record]) => !record.customCategories?.[key])
+    .map(([year]) => String(year));
+}
+
+/**
+ * The custom awards a year opens with. A year with a record is exactly what
+ * it saved (an every-year award removed from one year stays removed there);
+ * a year never started takes the every-year list.
+ */
+export function customCategoriesOnOpen (yearRecord, everyYearAwards) {
+  if (yearRecord) return { ...(yearRecord.customCategories || {}) };
+  const opening = {};
+  Object.entries(everyYearAwards || {}).forEach(([key, award]) => {
+    if (isCustomAwardKey(key) && award?.name) {
+      opening[key] = { name: award.name, type: customAwardType(award.type), createdAt: Number(award.createdAt) || 0 };
+    }
+  });
+  return opening;
+}
