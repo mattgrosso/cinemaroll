@@ -7090,8 +7090,15 @@ export default {
       this.activeFilters = [];
       // Clear quick link filter
       this.activeQuickLinkList = 'title';
-      // Clear search values
+      // Clear search values: the box AND the text the list is searched on.
+      // Emptying only the box left the list searching for the old words
+      // (Matt, 2026-12-15: "I clear the search. It's just stuck here … I
+      // should be seeing the home screen": no chips, an empty box, nothing
+      // found, and the TMDB picks for a search that was gone).
       this.inputValue = '';
+      this.debouncedSetSearchValue.cancel?.();
+      this.searchValue = '';
+      this.noResults = false;
     },
     debouncedFetchUnratedMoviesForFilters (filters) {
       clearTimeout(this.unratedMoviesDebounceTimeout);

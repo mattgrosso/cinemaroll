@@ -1147,6 +1147,120 @@ html.duo .home .home-notices.as-pane .tweak-container .btn {
   min-height: 40px;
 }
 
+/* ---- The strip, in the tile's colours --------------------------------------
+   Where there is no poster wall for a pane to sit in (a search, a grouped
+   list, an empty list) the notice is still the strip across the top. Matt,
+   2026-12-15, with a search on: "it's using the old banner styles … I like
+   the new banners, or the new like color blocks a lot more." So the strip is
+   the same flat colour, ink, plain glyph and solid button as the pane; only
+   its shape differs. An opened chore's form is not a .prompt-card and is
+   left as it was. ---- */
+html.duo .home .home-notices:not(.as-pane) .notice-slot {
+  --pane-bg: #1c1d21;
+  --pane-ink: #f2f2f2;
+  --pane-soft: #c9ccd1;
+  --pane-button: #f2f2f2;
+  --pane-button-ink: #101114;
+}
+
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-awards),
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-showtimes) {
+  --pane-bg: #ffc107;
+}
+
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-tiebreak) {
+  --pane-bg: #1d8bf1;
+}
+
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-stickiness) {
+  --pane-bg: #24d776;
+}
+
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-friends) {
+  --pane-bg: #cd7fe8;
+}
+
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-awards),
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-showtimes),
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-tiebreak),
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-stickiness),
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-badge-friends) {
+  --pane-ink: #101114;
+  --pane-soft: rgba(16, 17, 20, 0.78);
+  --pane-button: #101114;
+  --pane-button-ink: #fff;
+}
+
+html.duo .home .home-notices:not(.as-pane) .prompt-card {
+  background: var(--pane-bg);
+  border: 0;
+  color: var(--pane-ink);
+  padding: 0.6rem 1rem 0.6rem 1.6rem;
+}
+
+html.duo .home .home-notices:not(.as-pane) .prompt-card:active {
+  filter: brightness(0.9);
+}
+
+html.duo .home .home-notices:not(.as-pane) .prompt-badge {
+  background: none;
+  color: var(--pane-ink);
+  font-size: 1.45rem;
+}
+
+html.duo .home .home-notices:not(.as-pane) .prompt-body > .prompt-label {
+  color: var(--pane-soft);
+  letter-spacing: 0.12em;
+}
+
+html.duo .home .home-notices:not(.as-pane) .prompt-body > .prompt-text {
+  color: var(--pane-ink);
+  font-weight: 700;
+}
+
+html.duo .home .home-notices:not(.as-pane) .prompt-body > p:not(.prompt-text) {
+  color: var(--pane-soft);
+}
+
+html.duo .home .home-notices:not(.as-pane) .prompt-action,
+html.duo .home .home-notices:not(.as-pane) .friend-request-accept {
+  background: var(--pane-button);
+  border: 0;
+  border-radius: 10px;
+  color: var(--pane-button-ink) !important;
+  font-weight: 700;
+  min-height: 42px;
+  padding: 0 1rem;
+}
+
+html.duo .home .home-notices:not(.as-pane) .prompt-action:active,
+html.duo .home .home-notices:not(.as-pane) .friend-request-accept:active {
+  opacity: 0.75;
+}
+
+html.duo .home .home-notices:not(.as-pane) .imported-ratings-stop,
+html.duo .home .home-notices:not(.as-pane) .friend-request-later {
+  background: none;
+  border: 1.5px solid var(--pane-soft);
+  border-radius: 10px;
+  color: var(--pane-ink);
+  font-weight: 700;
+  min-height: 40px;
+  text-decoration: none;
+}
+
+html.duo .home .home-notices:not(.as-pane) .friend-request-name {
+  color: var(--pane-ink);
+}
+
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-card) .notice-dismiss {
+  color: var(--pane-soft);
+}
+
+html.duo .home .home-notices:not(.as-pane) .notice-slot:has(.prompt-card) .notice-dismiss:active {
+  color: var(--pane-ink);
+}
+
 /* ---- Film Club and Watchlist: bigger on the Duo --------------------------
    Matt, 2026-12-10: in the Film Club's activity "we have a lot more vertical
    space now to show those posters larger … expand to fill this gap to the

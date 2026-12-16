@@ -206,6 +206,17 @@ describe('Chip Filtering System', () => {
       expect(wrapper.vm.activeFilters).toEqual([])
     })
 
+    it('clearing also drops typed text that was never made a chip', () => {
+      wrapper.vm.inputValue = 'dune part three'
+      wrapper.vm.searchValue = 'dune part three'
+      expect(wrapper.vm.allActiveFilters).toHaveLength(1)
+
+      wrapper.vm.clearAllFilters()
+      expect(wrapper.vm.searchValue).toBe('')
+      expect(wrapper.vm.allActiveFilters).toEqual([])
+      expect(wrapper.vm.searchPending).toBe(false)
+    })
+
     it('should filter out temp filters from activeFiltersMinusTemps', () => {
       const permanentFilter = {
         id: 'director-1',

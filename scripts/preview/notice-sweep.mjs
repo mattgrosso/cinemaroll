@@ -1,5 +1,5 @@
 // Every Home notice, card and opened, in the folded and open shell.
-// node sweep.mjs <dist> <out>   env ONLY=name,name  SHAPES=folded,open
+// node sweep.mjs <dist> <out>   env ONLY=name,name  SHAPES=folded,open  SEARCH=words
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -31,6 +31,10 @@ const CASES = {
   stickiness6: { pv: chore('stickiness', {}, { promptNow: Date.now() + 250 * DAY }), open: '.home-notices .prompt-action-stickiness', then: '.stickiness-trigger' },
   tieBreak: { pv: chore('tieBreak'), open: '.home-notices .prompt-action-tiebreak' },
   awards: { pv: chore('awards') },
+  // The strip: no wall for a pane to sit in (a search that finds nothing).
+  stripShowtimes: { pv: home('showtimes', { showtimesPromptText: '12 new films at your theaters since you last looked.' }, { searchValue: 'zzqqxx' }) },
+  stripFriend: { pv: home('friendRequest', { friendRequestsOnCard: [{ key: 'a', name: 'Brian Henderson' }] }, { searchValue: 'zzqqxx' }) },
+  stripUpdate: { pv: home('update', {}, { searchValue: 'zzqqxx' }), after: async (pg) => { await pg.evaluate(() => { document.querySelector('#app').__vue_app__.config.globalProperties.$store.state.updateAvailable = true; }); } },
 };
 const only = (process.env.ONLY || '').split(',').filter(Boolean);
 const shapes = (process.env.SHAPES || 'folded,open').split(',');
@@ -63,6 +67,9 @@ async function run ({ name, c, shape }) {
   await pg.goto(`http://localhost:8196/#/login?testToken=${token}`, { waitUntil: 'commit' });
   await pg.waitForTimeout(11000);
   if (c.after) { await c.after(pg); await pg.waitForTimeout(2500); }
+  // SEARCH=words: type a search first, so the notice is the strip (no wall
+  // for a pane); the last step clears it, which must bring the wall back.
+  if (process.env.SEARCH) { await pg.locator('#search').fill(process.env.SEARCH); await pg.waitForTimeout(6000); }
   const steps = [['card', null], ...(c.open ? [['open', c.open]] : []), ...(c.then ? [['then', c.then]] : [])];
   for (const [step, sel] of steps) {
     let note = '';
@@ -70,6 +77,14 @@ async function run ({ name, c, shape }) {
     const file = `${name}-${shape}-${step}.png`;
     await pg.screenshot({ path: `${out}/${file}` });
     report.push({ name, shape, step, file, note, errs: errs.splice(0), ...(await measure(pg)) });
+  }
+  if (process.env.SEARCH) {
+    await pg.evaluate(() => { const b = document.querySelector('.native-spine-search.spine-search-live, .band-clear, .filters-clear-all'); if (b) b.click(); });
+    await pg.waitForTimeout(2500);
+    const file = `${name}-${shape}-cleared.png`;
+    await pg.screenshot({ path: `${out}/${file}` });
+    const wall = await pg.evaluate(() => document.querySelectorAll('ul.main-wall li').length);
+    report.push({ name, shape, step: 'cleared', file, note: `${wall} posters on the wall after clearing`, errs: errs.splice(0), ...(await measure(pg)) });
   }
   await ctx.close();
 }
