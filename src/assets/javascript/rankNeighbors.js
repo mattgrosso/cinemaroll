@@ -40,6 +40,16 @@ const OVERLAP = 0.1;
 // without end.
 const MIN_POSTER = 46;
 const MAX_POSTER = 70;
+// A short screen (the folded iPhone Duo, 678 tall) keeps the strip smaller
+// (report 2026-12-17: "it feels like it takes up too much vertical space ...
+// on my iPhone Duo when it's closed"). Screens under SHORT_SCREEN points tall
+// cap the neighbours at SHORT_MAX_POSTER; the row still reaches the edges by
+// tucking the posters under each other less.
+export const SHORT_SCREEN = 720;
+export const SHORT_MAX_POSTER = 56;
+export function coverFlowMaxPoster (screenHeight) {
+  return screenHeight > 0 && screenHeight < SHORT_SCREEN ? SHORT_MAX_POSTER : MAX_POSTER;
+}
 // What the strip is laid out for before it has been measured — a phone's.
 const DEFAULT_STAGE = 346;
 
@@ -86,7 +96,7 @@ function packSteps (poster, overlap) {
 // Now the posters are sized so the packed row reaches the edges of the stage
 // (`stageWidth`, px). Past the size cap the posters stop growing and spread
 // apart to reach the edges instead; below the floor they squeeze together.
-export function coverFlowLayout (stageWidth) {
+export function coverFlowLayout (stageWidth, maxPoster = MAX_POSTER) {
   const half = (stageWidth > 0 ? stageWidth : DEFAULT_STAGE) / 2;
   // Reach grows with poster size and shrinks with overlap, so bisect for the
   // size that just fills; if that's out of bounds, clamp the size and bisect
@@ -98,7 +108,7 @@ export function coverFlowLayout (stageWidth) {
     }
     return (low + high) / 2;
   };
-  const poster = Math.round(bisect(MIN_POSTER, MAX_POSTER, (size) => packSteps(size, OVERLAP).reach));
+  const poster = Math.round(bisect(MIN_POSTER, Math.max(MIN_POSTER, maxPoster), (size) => packSteps(size, OVERLAP).reach));
   // Bisect wants reach rising with the argument, so search on −overlap.
   const overlap = -bisect(-1, 1, (negOverlap) => packSteps(poster, -negOverlap).reach);
   const packed = packSteps(poster, overlap);

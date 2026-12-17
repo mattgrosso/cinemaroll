@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { COVER_FLOW_PERSPECTIVE, coverFlowLayout, coverFlowPose, neighborWindow } from '@/assets/javascript/rankNeighbors';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { COVER_FLOW_PERSPECTIVE, SHORT_MAX_POSTER, coverFlowLayout, coverFlowMaxPoster, coverFlowPose, neighborWindow } from '@/assets/javascript/rankNeighbors';
 
 const ranked = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
 
@@ -97,5 +99,33 @@ describe('coverFlowLayout', () => {
 
   it('lays out for a phone before the stage is measured', () => {
     expect(coverFlowLayout(0)).toEqual(coverFlowLayout(346));
+  });
+});
+
+// Report 2026-12-17, folded iPhone Duo (678 tall): the strip "takes up too
+// much vertical space" and sat "off the bottom of the screen a little bit".
+describe('the strip on a short screen', () => {
+  it('caps the posters on a screen under 720 tall, not on a regular phone', () => {
+    expect(coverFlowMaxPoster(678)).toBe(SHORT_MAX_POSTER);
+    expect(coverFlowMaxPoster(844)).toBeGreaterThan(SHORT_MAX_POSTER);
+    expect(coverFlowMaxPoster(0)).toBeGreaterThan(SHORT_MAX_POSTER);
+  });
+
+  it('is shorter on the folded Duo and still reaches both edges', () => {
+    const folded = coverFlowLayout(370, coverFlowMaxPoster(678));
+    const regular = coverFlowLayout(370, coverFlowMaxPoster(844));
+    expect(folded.poster).toBeLessThanOrEqual(SHORT_MAX_POSTER);
+    expect(regular.height - folded.height).toBeGreaterThanOrEqual(12);
+    const step = folded.steps[3];
+    const rad = (step.angle * Math.PI) / 180;
+    const half = folded.poster / 2;
+    const p = COVER_FLOW_PERSPECTIVE;
+    expect(((step.x + half * Math.cos(rad)) * p) / (p - (step.z + half * Math.sin(rad)))).toBeCloseTo(185, 0);
+  });
+
+  it('does not pad the strip by the home-bar inset', () => {
+    const vue = readFileSync(resolve(__dirname, '../components/RateMovie.vue'), 'utf8');
+    const block = vue.slice(vue.indexOf('    .neighbors {'), vue.indexOf('&.unstuck'));
+    expect(block).not.toMatch(/padding:[^;]*safe-area-inset-bottom/);
   });
 });

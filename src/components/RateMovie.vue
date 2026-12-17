@@ -402,7 +402,7 @@ import DetailSection from "./DetailSection.vue";
 import notFoundImage from "../assets/images/Image_not_available.png";
 import { duoBook } from "../utils/duo.js";
 import { createPosterScroll } from "../assets/javascript/duoPosterScroll.js";
-import { coverFlowLayout, coverFlowPose, neighborWindow } from "../assets/javascript/rankNeighbors.js";
+import { coverFlowLayout, coverFlowMaxPoster, coverFlowPose, neighborWindow } from "../assets/javascript/rankNeighbors.js";
 
 const NEIGHBORS_PER_SIDE = 3;
 
@@ -483,6 +483,10 @@ export default {
       // The Cover Flow stage's measured width (px); 0 until measured, which
       // lays it out for a phone. See `observeStage`.
       stageWidth: 0,
+      // The device's screen height (points), which caps the posters on a
+      // short screen (`coverFlowMaxPoster`). The screen, not the window, so
+      // iOS's phantom keyboard shrinking the view can't resize the strip.
+      screenHeight: typeof window !== 'undefined' && window.screen ? window.screen.height : 0,
       direction: null,
       imagery: null,
       story: null,
@@ -752,7 +756,7 @@ export default {
     // Poster sizes and poses sized to the stage's width, so the strip fills it
     // (2026-10-04: it "doesn't use enough of the space").
     coverFlowLayout () {
-      return coverFlowLayout(this.stageWidth);
+      return coverFlowLayout(this.stageWidth, coverFlowMaxPoster(this.screenHeight));
     },
     // Shorts by the setting, like every overall rank (store's rankedLibrary;
     // report 2026-12-05: "#1,510 of 1,550" counted 40 hidden shorts).
@@ -997,6 +1001,7 @@ export default {
       if (!el || typeof ResizeObserver === 'undefined') return;
       this.stageObserver = new ResizeObserver(([entry]) => {
         this.stageWidth = Math.round(entry.contentRect.width);
+        if (window.screen) this.screenHeight = window.screen.height;
       });
       this.stageObserver.observe(el);
     },
@@ -1961,7 +1966,12 @@ export default {
       display: flex;
       justify-content: space-between;
       margin: 0 -1rem; /* Extend to edges, counteracting the content's 1rem padding */
-      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+      /* A fixed bottom gap, NOT env(safe-area-inset-bottom) (report
+         2026-12-17: the strip "moved up off the bottom of the screen"). The
+         inset added ~34 points of empty band under the posters, and iOS
+         changes it mid-scroll (vue-ui.md). The home bar may lie over the
+         gap's foot; the posters stay clear of it. */
+      padding: 6px 6px 10px;
       /* Pinned to the bottom of the viewport while you scroll the form, so
          where this film sits against its neighbours stays visible the whole
          time you're choosing scores. That is the entire point of the strip, and

@@ -320,6 +320,10 @@ joins `screenTopGap.test.js`. Games keep their own padding (their banner differs
   pinned; bind it as `:data-pin-bottom="pinned ? '' : null"`. Things pinned inside a
   scrolling panel (`position: absolute` sheets) don't need it. Short-lived toasts were
   left without it.
+  The Rate screen's neighbours strip pads its foot a fixed 10px, not the home-bar inset (report
+  2026-12-17: ~34 points of empty band "moved it up off the bottom"), and on a screen under 720
+  points tall (the folded Duo) its posters cap at 56 wide (`coverFlowMaxPoster`, by
+  `screen.height` so the phantom keyboard can't resize it). `rankNeighbors.test.js`.
 
 ## Mid-drag state and animation
 
