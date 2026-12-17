@@ -164,6 +164,16 @@ export function drawnRecord (movie, now = Date.now()) {
 // Network. Thin on purpose: the shapes above are where the thinking lives.
 // ---------------------------------------------------------------------------
 
+// What the database actually said, to Sentry (console.error is the house
+// channel), once per kind per page load: a refusal used to leave no trace.
+const reportedRefusals = new Set();
+function reportRefusal ({ reason, status, detail, hat }) {
+  const key = `${reason}:${status}:${detail}`;
+  if (reportedRefusals.has(key)) return;
+  reportedRefusals.add(key);
+  console.error(`Movie Hat refused a read (${reason}, ${status}${detail ? `: ${detail}` : ''})`, { hat });
+}
+
 async function hatFetch (path, options = {}, { allowNotModified = false } = {}) {
   // Movie Hat is a different Firebase project, so this is ITS token, from
   // the second sign-in — a Cinema Roll token means nothing there.
@@ -190,7 +200,13 @@ async function hatFetch (path, options = {}, { allowNotModified = false } = {}) 
     );
 
     if (response.status === 401 || response.status === 403) {
-      throw new MovieHatAccessError('denied', { email, status: response.status, detail });
+      // Only "Permission denied" is the rules saying no to this account.
+      // Anything else ("Could not parse auth token", an expired token) is the
+      // SESSION, and saying "not a member" for it sent Matt checking hat
+      // membership that was fine (2026-12-16, on the Duo; it cleared itself).
+      const reason = !detail || /permission denied/i.test(detail) ? 'denied' : 'token-failed';
+      reportRefusal({ reason, status: response.status, detail, hat: path.split('?')[0].split('/').slice(0, 3).join('/') });
+      throw new MovieHatAccessError(reason, { email, status: response.status, detail });
     }
 
     const error = new Error(`Movie Hat responded ${response.status}${detail ? `: ${detail}` : ''}`);
