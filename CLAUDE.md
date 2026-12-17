@@ -424,3 +424,10 @@ the archive). The reviews themselves are the movie page's (`criticReviews.js`, t
 `ARCHIVE_LOOKUPS` on the newsletter Lambda (default 0, at most 10) is how many films
 without reviews it looks up each morning, anniversaries this week first: ~20 cents each,
 so it is Matt's call. Newsprinted holds the pool and lets out a few a day (its "Pace").
+
+## Links in from other sites (2026-12-17)
+`public/developers.html` (www.cinemaroll.org/developers.html) is the public promise: `#/log/<tmdbId>`,
+`#/log/imdb/<tt…>`, `#/film/<tmdbId>`, `#/film/imdb/<tt…>` (`LinkIn.vue`, `utils/linkIn.js`), plus the
+screens and `?tab=` values it lists. Renaming any of those routes or tab keys breaks other people's
+links: keep a redirect. A link never saves anything (it opens the Rate screen). A signed-out visitor's
+destination is kept in sessionStorage for 30 minutes and `completeLogin` goes there (`takeReturn`).

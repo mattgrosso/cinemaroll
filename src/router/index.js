@@ -18,6 +18,8 @@ const ShowtimesScreen = lazyScreen(() => import(/* webpackChunkName: "showtimes"
 const ShowtimesSetup = lazyScreen(() => import(/* webpackChunkName: "showtimes" */ "../components/ShowtimesSetup.vue"));
 const WebScreen = lazyScreen(() => import(/* webpackChunkName: "web" */ "../components/WebScreen.vue"));
 const NewsletterScreen = lazyScreen(() => import(/* webpackChunkName: "newsletter" */ "../components/NewsletterScreen.vue"));
+import { rememberReturn } from '../utils/linkIn.js';
+const LinkIn = lazyScreen(() => import(/* webpackChunkName: "link-in" */ "../components/LinkIn.vue"));
 const ShareDBResults = lazyScreen(() => import(/* webpackChunkName: "share-db-results" */ "../components/ShareDBResults.vue"));
 const MovieDetail = lazyScreen(() => import(/* webpackChunkName: "movie-detail" */ "../components/MovieDetail.vue"));
 const YearInReview = lazyScreen(() => import(/* webpackChunkName: "year-in-review" */ "../components/YearInReview.vue"));
@@ -218,6 +220,11 @@ const routes = [
       }
     }
   },
+  // Links in from other sites and apps (utils/linkIn.js, public/developers.html).
+  ...['film', 'log'].flatMap((mode) => [
+    { path: `/${mode}/imdb/:id`, component: LinkIn, meta: { title: 'Cinema Roll', parent: '/', requiresLogin: true, linkMode: mode, linkSource: 'imdb' }, beforeEnter: () => (loggedIn() ? true : '/login') },
+    { path: `/${mode}/:id(\\d+)`, component: LinkIn, meta: { title: 'Cinema Roll', parent: '/', requiresLogin: true, linkMode: mode, linkSource: 'tmdb' }, beforeEnter: () => (loggedIn() ? true : '/login') }
+  ]),
   {
     path: '/share/:userDBKey/:shareKey',
     component: ShareDBResults,
@@ -745,6 +752,10 @@ setAppRouter(router)
 // This guard runs before, and records it.
 router.beforeEach(async (to, from) => {
   rememberNavigationSource(to, from);
+  // Signed out and following a link in: remember it so sign-in finishes the trip.
+  if (to.meta?.requiresLogin && !store.getters.databaseTopKey && !window.localStorage.getItem('databaseTopKey')) {
+    rememberReturn(to.fullPath);
+  }
   // Acknowledge the tap before the work: flag the pending route (the
   // progress bar) and yield one frame so that, the pressed state on
   // whatever was tapped, and any tab highlight get painted BEFORE the

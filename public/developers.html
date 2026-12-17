@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link to Cinema Roll</title>
+<meta name="description" content="How to link into Cinema Roll from your own site or app: log a film, open a film, search a library.">
+<link rel="icon" href="favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lobster&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  :root {
+    --bg: #16181b;
+    --panel: #212529;
+    --line: #343a40;
+    --ink: #f1f3f5;
+    --soft: #c9ced4;
+    --gold: #ffd43b;
+    --code: #2b3035;
+    /* the app's rainbow bar */
+    --r1: #e03131; --r2: #f08c00; --r3: #fcc419; --r4: #2f9e44; --r5: #1c7ed6; --r6: #7048e8;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.6 Inter, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .rainbow { display: flex; height: 6px; }
+  .rainbow span { flex: 1; }
+  main {
+    max-width: 760px;
+    margin: 0 auto;
+    padding-block: 2.5rem 4rem;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  h1 { font: 400 2.8rem/1.1 Lobster, Georgia, serif; margin: 0 0 0.25rem; }
+  .kicker { color: var(--gold); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.8rem; margin: 0; }
+  .lede { color: var(--soft); font-size: 1.1rem; max-width: 62ch; }
+  h2 { font-size: 1.35rem; margin: 3rem 0 0.75rem; text-wrap: balance; }
+  h3 { font-size: 1.05rem; margin: 1.75rem 0 0.5rem; }
+  p, li { max-width: 65ch; }
+  p { color: var(--soft); }
+  a { color: var(--gold); }
+  code, .url {
+    font-family: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    font-size: 0.88em;
+  }
+  code { background: var(--code); padding: 0.1em 0.35em; border-radius: 4px; }
+  .link-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+    margin: 0.75rem 0;
+  }
+  .link-card .url {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+    color: var(--ink);
+    padding: 0.5rem 0;
+  }
+  .link-card .url b { color: var(--gold); font-weight: 600; }
+  .link-card p { margin: 0.25rem 0 0; font-size: 0.95rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  .table-wrap { overflow-x: auto; }
+  th, td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  td code { white-space: nowrap; }
+  pre {
+    background: var(--code);
+    border-radius: 10px;
+    padding: 1rem;
+    overflow-x: auto;
+    font: 0.85rem/1.5 "JetBrains Mono", ui-monospace, Menlo, monospace;
+    color: var(--ink);
+  }
+  .maker { display: grid; gap: 0.75rem; }
+  .maker-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .maker input, .maker select {
+    font: inherit;
+    background: var(--code);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.55rem 0.7rem;
+    min-width: 0;
+  }
+  .maker input { flex: 1 1 14rem; }
+  button {
+    font: inherit;
+    font-weight: 600;
+    border: 0;
+    border-radius: 999px;
+    padding: 0.55rem 1.1rem;
+    background: var(--ink);
+    color: #16181b;
+    cursor: pointer;
+    min-height: 40px;
+  }
+  button:active { opacity: 0.8; }
+  .out { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .out .url { flex: 1 1 18rem; min-width: 0; overflow-x: auto; white-space: nowrap; background: var(--code); padding: 0.55rem 0.7rem; border-radius: 8px; }
+  .note { color: var(--soft); font-size: 0.92rem; }
+  .cr-button {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    background: #212529; color: #fff; text-decoration: none;
+    font: 600 15px/1 -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 10px 16px 10px 12px; border-radius: 999px;
+    border: 1px solid #495057;
+  }
+  .cr-button img { width: 22px; height: 22px; border-radius: 5px; }
+  footer { margin-top: 3.5rem; color: var(--soft); font-size: 0.88rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+</style>
+</head>
+<body>
+<div class="rainbow" aria-hidden="true"><span style="background:var(--r1)"></span><span style="background:var(--r2)"></span><span style="background:var(--r3)"></span><span style="background:var(--r4)"></span><span style="background:var(--r5)"></span><span style="background:var(--r6)"></span></div>
+<main>
+  <p class="kicker">For sites and apps</p>
+  <h1>Link to Cinema Roll</h1>
+  <p class="lede">Cinema Roll is a movie log. Each person rates the films they watch and keeps their library in it. If your site or app talks about films, these links send a reader straight to that film in their own Cinema Roll.</p>
+  <p>There are no keys and nothing to sign up for. A link opens in the reader's own Cinema Roll and works for anyone with an account. A reader who isn't signed in is asked to sign in first and then goes on to where the link was going. Following a link never saves anything. The reader still chooses the scores and taps Save.</p>
+
+  <h2>Log a film</h2>
+  <p>This is the one most sites want: "I just watched this, put it in Cinema Roll." It opens the rating screen for the film. If the reader has seen it before, the new rating is logged as a rewatch.</p>
+  <div class="link-card">
+    <span class="url">https://www.cinemaroll.org/#/log/<b>{tmdbId}</b></span>
+    <span class="url">https://www.cinemaroll.org/#/log/imdb/<b>{imdbId}</b></span>
+    <p>For example, <a href="https://www.cinemaroll.org/#/log/603">#/log/603</a> and <a href="https://www.cinemaroll.org/#/log/imdb/tt0133093">#/log/imdb/tt0133093</a> both open The Matrix.</p>
+  </div>
+
+  <h2>Open a film</h2>
+  <p>If the reader has logged the film, this opens their page for it, with their scores, every viewing and their friends' ratings. If they haven't, it opens the rating screen, just like the log link.</p>
+  <div class="link-card">
+    <span class="url">https://www.cinemaroll.org/#/film/<b>{tmdbId}</b></span>
+    <span class="url">https://www.cinemaroll.org/#/film/imdb/<b>{imdbId}</b></span>
+  </div>
+
+  <h3>Which id?</h3>
+  <p>Cinema Roll's films come from <a href="https://www.themoviedb.org/">The Movie Database</a>, so a TMDB id is the most direct. It is the number in a TMDB film address, such as <code>themoviedb.org/movie/<b>603</b>-the-matrix</code>. If you only have IMDb ids (<code>tt</code> and digits), use the <code>/imdb/</code> form and Cinema Roll finds the film. Only films work for now, not TV.</p>
+
+  <h2>Make a link</h2>
+  <div class="link-card maker">
+    <div class="maker-row">
+      <select id="mode" aria-label="What the link does">
+        <option value="log">Log a film</option>
+        <option value="film">Open a film</option>
+      </select>
+      <input id="id" placeholder="TMDB id (603) or IMDb id (tt0133093)" aria-label="Film id" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="out">
+      <span class="url" id="result">https://www.cinemaroll.org/#/log/603</span>
+      <button type="button" id="copy">Copy</button>
+    </div>
+    <p class="note" id="hint"></p>
+  </div>
+
+  <h2>A button to paste in</h2>
+  <p>Put the id in the link and use this anywhere you can paste HTML. It needs no script.</p>
+  <p><a class="cr-button" href="https://www.cinemaroll.org/#/log/603"><img src="https://www.cinemaroll.org/icon.png" alt="">Log it in Cinema Roll</a></p>
+<pre><code>&lt;a href="https://www.cinemaroll.org/#/log/603"
+   style="display:inline-flex;align-items:center;gap:8px;background:#212529;color:#fff;
+          text-decoration:none;font:600 15px/1 -apple-system,'Segoe UI',Roboto,sans-serif;
+          padding:10px 16px 10px 12px;border-radius:999px;border:1px solid #495057"&gt;
+  &lt;img src="https://www.cinemaroll.org/icon.png" alt="" width="22" height="22"
+       style="border-radius:5px"&gt;
+  Log it in Cinema Roll
+&lt;/a&gt;</code></pre>
+
+  <h2>Other places you can link to</h2>
+  <p>These open a screen in the reader's own Cinema Roll. Anything in <code>{braces}</code> is up to you.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Link (after <code>https://www.cinemaroll.org/</code>)</th><th>Opens</th></tr></thead>
+    <tbody>
+      <tr><td><code>#/?search={words}</code></td><td>Their library, searched for a title, person, genre, year or keyword. Encode the words, for example <code>#/?search=Greta%20Gerwig</code>.</td></tr>
+      <tr><td><code>#/watchlist?tab={tab}</code></td><td>Their watchlist. Tabs: <code>foryou</code>, <code>tonight</code>, <code>club</code>, <code>years</code>, <code>search</code>.</td></tr>
+      <tr><td><code>#/film-club?tab={tab}</code></td><td>What their friends are watching. Tabs: <code>activity</code>, <code>friends</code>, <code>awards</code>, <code>taste</code>, <code>charts</code>.</td></tr>
+      <tr><td><code>#/insights?tab={tab}</code></td><td>Charts of their own taste. Tabs: <code>overview</code>, <code>awards</code>, <code>activity</code>, <code>eras</code>, <code>people</code>, <code>places</code>.</td></tr>
+      <tr><td><code>#/awards?year={year}</code></td><td>Their own awards for a year.</td></tr>
+      <tr><td><code>#/showtimes</code></td><td>What's playing at the theaters they've chosen.</td></tr>
+      <tr><td><code>#/year-in-review</code></td><td>Their year in films.</td></tr>
+      <tr><td><code>#/trophy-case</code></td><td>Their best-loved films and records.</td></tr>
+      <tr><td><code>#/games</code></td><td>Movie games played with their own library.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li>Keep the <code>#/</code> in the link. Cinema Roll is a web app, and the part after <code>#</code> says which screen to open.</li>
+    <li>Links open in the browser. On iPhone the reader may need to add Cinema Roll to their Home Screen and sign in there once.</li>
+    <li>Only links on this page are kept working. The app has other addresses, but they can change without warning.</li>
+    <li>There is no way yet for another app to read a person's ratings. Links are the way in for now.</li>
+  </ul>
+
+  <footer>Cinema Roll · <a href="https://www.cinemaroll.org/">www.cinemaroll.org</a></footer>
+</main>
+<script>
+(function () {
+  var mode = document.getElementById('mode');
+  var id = document.getElementById('id');
+  var result = document.getElementById('result');
+  var hint = document.getElementById('hint');
+  var copy = document.getElementById('copy');
+  function build () {
+    var raw = id.value.trim();
+    var m = raw.match(/themoviedb\.org\/movie\/(\d+)/) || raw.match(/imdb\.com\/title\/(tt\d+)/);
+    if (m) raw = m[1];
+    var url = 'https://www.cinemaroll.org/#/' + mode.value + '/';
+    if (!raw) { result.textContent = url + '603'; hint.textContent = ''; return; }
+    if (/^\d{1,9}$/.test(raw)) { url += raw; hint.textContent = 'TMDB id ' + raw + '.'; }
+    else if (/^tt\d{5,10}$/.test(raw)) { url += 'imdb/' + raw; hint.textContent = 'IMDb id ' + raw + '.'; }
+    else { hint.textContent = 'Use a TMDB id (digits), an IMDb id (tt and digits), or paste a TMDB or IMDb film address.'; return; }
+    result.textContent = url;
+  }
+  mode.addEventListener('change', build);
+  id.addEventListener('input', build);
+  copy.addEventListener('click', function () {
+    var text = result.textContent;
+    var done = function () { copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy'; }, 1500); };
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(done, function () { window.getSelection().selectAllChildren(result); });
+    } else {
+      window.getSelection().selectAllChildren(result);
+    }
+  });
+  build();
+})();
+</script>
+</body>
+</html>

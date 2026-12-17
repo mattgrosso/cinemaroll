@@ -235,7 +235,7 @@ export default defineConfig(({ mode }) => {
           // fetched by iOS itself when the app is added to the home screen;
           // precaching 1.4MB of them on every phone would buy nothing.
           globPatterns: ['**/*'],
-          globIgnores: ['**/*.map', 'img/icons/**', 'img/launch/**', 'favicon.ico', '**/.DS_Store', 'data/**'],
+          globIgnores: ['**/*.map', 'img/icons/**', 'img/launch/**', 'favicon.ico', '**/.DS_Store', 'data/**', 'developers.html'],
           // data/academy-awards.json (~5.5MB) is fetched once and kept in
           // IndexedDB by the store; precaching it would double-store it.
           // Content-hashed bundles are immutable by name (revision: null,

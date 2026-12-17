@@ -19,6 +19,7 @@ import {
 import * as Sentry from "@sentry/vue";
 import { getRating, rawScore } from "../assets/javascript/GetRating";
 import { pushRoute } from '@/router/appRouter.js';
+import { takeReturn } from '@/utils/linkIn.js';
 import { isNativeShell, nativeGoogleSignIn, nativePushAvailable, setNativeBadge } from '@/utils/nativeShell.js';
 import { markSessionExpired } from '@/utils/sessionExpiredNotice.js';
 import ErrorLogService from "../services/ErrorLogService.js";
@@ -1511,7 +1512,8 @@ export default createStore({
       // into an address, so the raw email has to be stored separately.
       window.localStorage.setItem('userEmail', email);
       context.dispatch('initializeDB');
-      pushRoute('/');
+      // A link followed while signed out (utils/linkIn.js) picks up where it was going.
+      pushRoute(takeReturn() || '/');
     },
     async login (context) {
       // Kept under its original name so existing callers keep working.
