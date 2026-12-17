@@ -770,6 +770,10 @@ export default createStore({
     homePageNavigationIntent: null, // 'close' | 'search' | null
     homePageSortValue: null, // preserve sort value for 'close' navigation
     homePageSortOrder: null, // preserve sort order for 'close' navigation
+    // Whether that saved sort was Home's own pick (the default, or rating
+    // while filtered) rather than one the user chose. Clearing a search only
+    // puts the default back while this holds, so it has to survive the trip.
+    homePageSortFromDefault: false,
     homePagePromoteGroup: null, // group key to promote to top when navigating from a clicked value
     // Simple save debouncing
     lastSavePath: null,
@@ -1448,6 +1452,9 @@ export default createStore({
     },
     setHomePageNavigationIntent (state, value) {
       state.homePageNavigationIntent = value;
+    },
+    setHomePageSortFromDefault (state, value) {
+      state.homePageSortFromDefault = !!value;
     },
     setHomePageSortValue (state, value) {
       state.homePageSortValue = value;

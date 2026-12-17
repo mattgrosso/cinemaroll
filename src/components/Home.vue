@@ -2699,6 +2699,12 @@ export default {
         if (this.$store.state.homePageSortValue) {
           this.sortValue = this.$store.state.homePageSortValue;
           restoredSort = true;
+          // Report 2026-12-17 ("Can I clear search results? I wanted to
+          // return to … my default … recent viewings"): a search switches to
+          // rating and clearing it switches back, but only while Home knows
+          // the sort was its own pick. Restoring the sort without that made
+          // rating look chosen, so after opening a film, Clear kept rating.
+          this.sortCameFromDefault = !!this.$store.state.homePageSortFromDefault;
         }
         if (this.$store.state.homePageSortOrder) {
           this.sortOrder = this.$store.state.homePageSortOrder;
@@ -2761,6 +2767,7 @@ export default {
         this.$store.commit('setHomePageNavigationIntent', null); // Clear navigation intent
         this.$store.commit('setHomePageSortOrder', null); // Clear sort order
         this.$store.commit('setHomePageSortValue', null); // Clear sort value
+        this.$store.commit('setHomePageSortFromDefault', false);
         // Don't reset numberOfResults - preserve the expanded results
         // this.$store.commit('setHomePageNumberOfResults', 25);
       } else if (isNewSearch) {
@@ -2950,6 +2957,7 @@ export default {
     this.$store.commit('setHomePageNumberOfResults', this.numberOfResultsToShow);
     this.$store.commit('setHomePageSortValue', this.sortValue);
     this.$store.commit('setHomePageSortOrder', this.sortOrder);
+    this.$store.commit('setHomePageSortFromDefault', this.sortCameFromDefault && !this.DBSortValue);
     next();
   },
   computed: {
