@@ -216,6 +216,16 @@ rather than needing a parallel path.
   such an award the bar reads "Remove from this year" plus "Stop adding to new years"
   (deletes the list entry only). With the switch on, a name this year already has is
   spread, not refused. `everyYearAwards.test.js`.
+- **Editing one (2026-12-17, Matt: "I need a way to edit a category after I add it").**
+  "Edit award" in the custom award's bar opens the add form (`CustomAwardForm.vue`, its
+  state still the modal's `customAward*` fields) filled in, with Save. The KEY never
+  changes (a rename keeps its picks and Trophy Case history; the slug of the new name is
+  only checked for validity), and the same-name check skips the award itself. Switching
+  film/person clears this year's picks; the form says so first and Save reads "Save and
+  clear picks" (no `confirm()`: the iOS shell's web view may not show it). An every-year
+  award is renamed in every year that has it and on the list (`customAwardEditsForYears`;
+  a new type only goes to years with nothing picked); turning Every year on spreads it,
+  off only stops new years. `customAwardEdit.test.js`.
 - Resolve names anywhere outside the modal with **`awardCategoryNameMap(personalAwards)`**
   — whole-map, not per-year, because the Trophy Case aggregates across years and a movie's
   award history walks every year at once. `PERSONAL_AWARD_CATEGORY_NAMES` alone renders a

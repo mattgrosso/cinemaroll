@@ -3946,12 +3946,15 @@ export default createStore({
      * switch). Leaf writes under each year's customCategories, so nothing
      * else in a year moves (a finished year stays finished), and one stamp.
      */
-    async addAwardToYears (context, { years, key, value }) {
-      if (!years?.length || !key) return;
+    // `valuesByYear` ({ year: award }) writes a different award per year,
+    // which is how an edit renames an every-year award everywhere it is.
+    async addAwardToYears (context, { years, key, value, valuesByYear }) {
+      const writes = valuesByYear || Object.fromEntries((years || []).map((year) => [year, value]));
+      if (!Object.keys(writes).length || !key) return;
       const topKey = context.state.databaseTopKey;
       const now = Date.now();
-      await Promise.all(years.map((year) => context.dispatch('writeDurably', {
-        path: `personalAwards/${year}/customCategories/${key}`, value
+      await Promise.all(Object.entries(writes).map(([year, award]) => context.dispatch('writeDurably', {
+        path: `personalAwards/${year}/customCategories/${key}`, value: award
       })));
       await context.dispatch('writeDurably', { path: 'personalAwardsMeta/updatedAt', value: now });
       context.commit('setPersonalAwardsStamp', now);

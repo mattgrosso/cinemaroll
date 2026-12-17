@@ -183,3 +183,28 @@ export function customCategoriesOnOpen (yearRecord, everyYearAwards) {
   });
   return opening;
 }
+
+/**
+ * Editing a custom award (report 2026-12-17, Matt: "I need a way to edit a
+ * category after I add it"). The key never changes, so its nominees, winner
+ * and Trophy Case history stay put; only what's shown does.
+ *
+ * For an every-year award the new name goes to every other year that holds
+ * it: `{ year: award }` leaf writes for years whose record would change. A
+ * new film/person type goes only to years where that award has nothing picked
+ * yet, so another year's picks are never left in the wrong shape.
+ */
+export function customAwardEditsForYears (personalAwards, key, { name, type, except } = {}) {
+  const writes = {};
+  Object.entries(personalAwards || {}).forEach(([year, record]) => {
+    if (String(year) === String(except)) return;
+    const award = record?.customCategories?.[key];
+    if (!award) return;
+    const picks = record.categories?.[key];
+    const hasPicks = Boolean(picks?.winner || picks?.nominees?.length);
+    const nextType = hasPicks ? customAwardType(award.type) : customAwardType(type);
+    if (award.name === name && award.type === nextType) return;
+    writes[String(year)] = { ...award, name, type: nextType };
+  });
+  return writes;
+}

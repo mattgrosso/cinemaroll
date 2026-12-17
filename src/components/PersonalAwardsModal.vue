@@ -126,57 +126,18 @@
                 <i class="bi bi-plus-lg"></i> Add your own award
               </button>
 
-              <div v-else class="custom-award-form">
-                <input
-                  ref="customAwardInput"
-                  v-model="customAwardName"
-                  type="text"
-                  class="form-control custom-award-input"
-                  placeholder="Best Needle Drop"
-                  maxlength="60"
-                  @keyup.enter="addCustomAward"
-                  @keyup.esc="cancelCustomAward"
-                >
-                <!-- Who it goes to. A film is the common case, but an
-                     honorary award is exactly the one that often isn't
-                     ("I definitely need to be able to do honorary awards to
-                     people"), and the pool differs entirely, so it has to be
-                     decided up front. -->
-                <div class="custom-award-types" role="radiogroup" aria-label="What this award goes to">
-                  <button
-                    v-for="option in customAwardTypeOptions"
-                    :key="option.value"
-                    type="button"
-                    role="radio"
-                    class="custom-award-type"
-                    :class="{ active: customAwardType === option.value }"
-                    :aria-checked="customAwardType === option.value"
-                    @click="customAwardType = option.value"
-                  >{{ option.label }}</button>
-                </div>
-
-                <!-- Every year (2026-12-16, Matt: "a way to manually add a new
-                     award category to all of my years"). Off by default: most
-                     invented awards belong to one year. -->
-                <button
-                  type="button"
-                  role="switch"
-                  class="custom-award-every-year"
-                  :class="{ active: customAwardEveryYear }"
-                  :aria-checked="customAwardEveryYear"
-                  @click="customAwardEveryYear = !customAwardEveryYear"
-                >
-                  <i class="bi" :class="customAwardEveryYear ? 'bi-check-square-fill' : 'bi-square'"></i>
-                  <span>Every year</span>
-                  <span class="custom-award-every-year-note">{{ everyYearNote }}</span>
-                </button>
-
-                <div class="custom-award-actions">
-                  <button type="button" class="btn btn-sm btn-outline-light" @click="cancelCustomAward">Cancel</button>
-                  <button type="button" class="btn btn-sm btn-warning" :disabled="!customAwardName.trim()" @click="addCustomAward">Add</button>
-                </div>
-                <p v-if="customAwardError" class="custom-award-error">{{ customAwardError }}</p>
-              </div>
+              <CustomAwardForm
+                v-else
+                ref="customAwardForm"
+                v-model:name="customAwardName"
+                v-model:type="customAwardType"
+                v-model:every-year="customAwardEveryYear"
+                :every-year-note="everyYearNote"
+                :error="customAwardError"
+                submit-label="Add"
+                @submit="addCustomAward"
+                @cancel="cancelCustomAward"
+              />
             </div>
           </div>
 
@@ -196,6 +157,17 @@
                    ones cannot. Offered here rather than as an × on the
                    category row, because those rows are <button>s and a button
                    inside a button is invalid markup. -->
+              <!-- Report 2026-12-17: "I need a way to edit a category after
+                   I add it". Same form as adding, filled in; the key stays,
+                   so nominees, winner and Trophy Case history stay too. -->
+              <button
+                v-if="selectedCategoryIsCustom && !editingCustomAwardKey"
+                type="button"
+                class="panel-edit"
+                @click="openEditCustomAward"
+              >
+                Edit award
+              </button>
               <button
                 v-if="selectedCategoryIsCustom"
                 type="button"
@@ -215,6 +187,20 @@
                 Stop adding to new years
               </button>
             </div>
+            <CustomAwardForm
+              v-if="editingCustomAwardKey && editingCustomAwardKey === selectedCategory"
+              ref="customAwardEditForm"
+              v-model:name="customAwardName"
+              v-model:type="customAwardType"
+              v-model:every-year="customAwardEveryYear"
+              class="custom-award-edit"
+              :every-year-note="everyYearNote"
+              :error="customAwardError"
+              :warning="customAwardTypeWarning"
+              :submit-label="customAwardTypeWarning ? 'Save and clear picks' : 'Save'"
+              @submit="saveCustomAwardEdit"
+              @cancel="cancelCustomAward"
+            />
             <!-- Sticky Top Section (the promoted category tile above is the
                  header — tapping it reveals Matt's trash, the × collapses) -->
             <!-- 1px sentinel: when it scrolls off-screen the bar below is
@@ -612,11 +598,12 @@
 <script>
 import { isShort } from '../assets/javascript/shorts.js';
 import Modal from './Modal.vue';
+import CustomAwardForm from './CustomAwardForm.vue';
 import { getRating } from '../assets/javascript/GetRating.js';
 import ErrorLogService from '../services/ErrorLogService.js';
 import { pickEligibleAwardsYear } from '../utils/awards.js';
 import { yearsMeetingAwardsThreshold, awardsPromptCopy, distinctNomineeCount, awardsYearNeedsInput } from '../assets/javascript/personalAwards.js';
-import { PERSONAL_AWARD_CATEGORIES, categoriesForYear, customAwardKey, customAwardType as storedAwardType, customCategoriesOnOpen, isCustomAwardKey, yearsToReceiveAward } from '../assets/javascript/personalAwardsCategories.js';
+import { PERSONAL_AWARD_CATEGORIES, categoriesForYear, customAwardKey, customAwardType as storedAwardType, customAwardEditsForYears, customCategoriesOnOpen, isCustomAwardKey, yearsToReceiveAward } from '../assets/javascript/personalAwardsCategories.js';
 import { isEligibleForActingCategory } from '../assets/javascript/genderEligibility.js';
 import { rememberedPerson, rememberPerson } from '../utils/personIdCache.js';
 import { entriesEligibleFor, disabledReasonFor, GATED_CATEGORIES, countriesKnown } from '../assets/javascript/awardEligibility.js';
@@ -670,7 +657,8 @@ export default {
     }
   },
   components: {
-    Modal
+    Modal,
+    CustomAwardForm
   },
   data () {
     return {
@@ -692,6 +680,9 @@ export default {
       customAwardError: null,
       // The form's "Every year" switch.
       customAwardEveryYear: false,
+      // The custom award the form is editing (its key), or null when the
+      // form is adding one.
+      editingCustomAwardKey: null,
       // A person-type custom award's name search and per-film "More cast"
       // depth (customAwardPeople.js). Reset whenever a category opens.
       customPeopleQuery: '',
@@ -793,11 +784,18 @@ export default {
         ? 'Added to all your years, and to any you start later'
         : 'Only this year';
     },
-    customAwardTypeOptions () {
-      return [
-        { value: 'movie', label: 'A film' },
-        { value: 'person', label: 'A person' }
-      ];
+    // Editing an award between a film and a person can't keep its picks
+    // (a film nominee isn't a person). Said in the form, before Save.
+    customAwardTypeWarning () {
+      const key = this.editingCustomAwardKey;
+      if (!key) return null;
+      const stored = storedAwardType(this.customCategories[key]?.type);
+      if (stored === this.customAwardType) return null;
+      const picks = this.awardsData[key];
+      const count = picks?.nominees?.length || 0;
+      if (!count && !picks?.winner) return null;
+      const nominees = count === 1 ? '1 nominee' : `${count} nominees`;
+      return `Switching to ${this.customAwardType === 'person' ? 'a person' : 'a film'} clears this year's ${nominees}${picks?.winner ? ' and winner' : ''}.`;
     },
     totalCategories () {
       return this.categories.filter(cat => !cat.disabled).length;
@@ -1176,6 +1174,7 @@ export default {
       if (this.$refs.awardsSlider) this.$refs.awardsSlider.scrollLeft = 0;
       this.selectedCategory = null;
       this.showTrashIcon = false; // Reset trash icon when going back
+      if (this.editingCustomAwardKey) this.cancelCustomAward();
 
       // Queue save in background - store handles deduplication and sequencing
       setTimeout(() => {
@@ -1421,6 +1420,7 @@ export default {
       this.awardsDataDirty = false;
     },
     async selectCategory (categoryKey) {
+      if (this.editingCustomAwardKey && this.editingCustomAwardKey !== categoryKey) this.cancelCustomAward();
       this.selectedCategory = categoryKey;
       this.customPeopleQuery = '';
       this.customCastDepths = {};
@@ -1456,6 +1456,7 @@ export default {
     // 2026-08-20: "I could add custom awards... name an award whatever I want
     // and then assign it. So I can basically hand out honorary awards."
     openCustomAwardForm () {
+      this.editingCustomAwardKey = null;
       this.addingCustomAward = true;
       this.customAwardName = '';
       this.customAwardType = 'movie';
@@ -1463,14 +1464,92 @@ export default {
       this.customAwardError = null;
       // The input renders on this tick; focusing it saves a second tap on a
       // phone, where the keyboard is the slow part.
-      this.$nextTick(() => this.$refs.customAwardInput?.focus?.());
+      this.$nextTick(() => this.$refs.customAwardForm?.focus?.());
     },
     cancelCustomAward () {
       this.addingCustomAward = false;
+      this.editingCustomAwardKey = null;
       this.customAwardName = '';
       this.customAwardType = 'movie';
       this.customAwardEveryYear = false;
       this.customAwardError = null;
+    },
+    // Opens the add form filled in with the award that's open.
+    openEditCustomAward () {
+      const key = this.selectedCategory;
+      const award = this.customCategories[key];
+      if (!isCustomAwardKey(key) || !award) return;
+      this.addingCustomAward = false;
+      this.editingCustomAwardKey = key;
+      this.customAwardName = award.name || '';
+      this.customAwardType = storedAwardType(award.type);
+      this.customAwardEveryYear = Boolean(this.everyYearAwards[key]);
+      this.customAwardError = null;
+      this.$nextTick(() => this.$refs.customAwardEditForm?.focus?.());
+    },
+    /**
+     * Save an edit. The key never changes (it is what holds the picks and the
+     * award's history across years); the name, film/person and Every year do.
+     */
+    async saveCustomAwardEdit () {
+      const key = this.editingCustomAwardKey;
+      const current = this.customCategories[key];
+      if (!key || !current) return this.cancelCustomAward();
+      const name = this.customAwardName.trim();
+      if (!customAwardKey(name)) {
+        this.customAwardError = 'Give the award a name.';
+        return;
+      }
+      const clash = this.categories.find((category) => category.key !== key && category.name.toLowerCase() === name.toLowerCase());
+      if (clash) {
+        this.customAwardError = clash.custom
+          ? 'You already have an award called that this year.'
+          : 'That is already one of the categories.';
+        return;
+      }
+
+      const type = this.customAwardType;
+      const typeChanged = storedAwardType(current.type) !== type;
+      const wasEveryYear = Boolean(this.everyYearAwards[key]);
+      const everyYear = this.customAwardEveryYear;
+      const award = { ...current, name, type };
+
+      this.customCategories = { ...this.customCategories, [key]: award };
+      if (typeChanged && this.awardsData[key]) {
+        const remainingAwards = { ...this.awardsData };
+        delete remainingAwards[key];
+        this.awardsData = remainingAwards;
+      }
+      this.awardsDataDirty = true;
+      this.cancelCustomAward();
+      await this.saveCurrentState();
+
+      try {
+        if (everyYear) {
+          // Renamed in every year that has it, and onto the list a year
+          // started later opens with; years without it get it too when the
+          // switch was only now turned on.
+          const edits = customAwardEditsForYears(this.$store.state.settings?.personalAwards, key, { name, type, except: this.currentYear });
+          if (Object.keys(edits).length) await this.$store.dispatch('addAwardToYears', { key, valuesByYear: edits });
+          if (wasEveryYear) {
+            await this.$store.dispatch('writeDurably', {
+              path: `settings/everyYearAwards/${key}`,
+              value: { name, type, createdAt: Number(current.createdAt) || Date.now() }
+            });
+          } else {
+            await this.addAwardToEveryYear(key, award);
+          }
+        } else if (wasEveryYear) {
+          await this.$store.dispatch('writeDurably', { path: `settings/everyYearAwards/${key}`, value: null });
+        }
+      } catch (error) {
+        ErrorLogService.error('Error saving an award edit to other years:', error);
+      }
+      // The film/person pool differs entirely, so the grid is rebuilt.
+      if (typeChanged) {
+        delete this.optionsCache[`${this.currentYear}-${key}`];
+        await this.selectCategory(key);
+      }
     },
     async addCustomAward () {
       const name = this.customAwardName.trim();
@@ -3702,7 +3781,8 @@ export default {
 /* Understated: removing an award you invented is a real action but not one
    the pane should push you toward. #b9b9b9 on the dark pane is ~8:1, and the
    40px height is the house minimum tap target. */
-.panel-remove {
+.panel-remove,
+.panel-edit {
   background: none;
   border: none;
   color: #b9b9b9;
@@ -3712,7 +3792,8 @@ export default {
 }
 
 /* Mobile-first: press feedback only, never a hover state that sticks. */
-.panel-remove:active {
+.panel-remove:active,
+.panel-edit:active {
   color: #fff;
 }
 
@@ -3848,6 +3929,17 @@ export default {
   gap: 0.5rem;
   justify-content: flex-end;
   margin-top: 0.6rem;
+}
+
+.custom-award-edit {
+  margin-bottom: 0.8rem;
+}
+
+/* Amber on the form's #161616 is ~10:1. */
+.custom-award-warning {
+  color: #ffc107;
+  font-size: 0.75rem;
+  margin: 0.5rem 0 0;
 }
 
 .custom-award-error {
