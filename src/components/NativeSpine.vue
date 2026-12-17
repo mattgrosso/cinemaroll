@@ -42,7 +42,7 @@
       >
         <span v-if="slot.icon" class="native-spine-icon">
           <i class="bi" :class="slot.icon"></i>
-          <span v-if="slot.badge" class="native-spine-badge" :class="{ 'spine-dot': slot.badge === true }">{{ slot.badge === true ? '' : slot.badge }}</span>
+          <CountPill :count="slot.badge || 0"/>
         </span>
         <span v-if="slot.id && slot.label && !slot.quiet" class="native-spine-label">{{ slot.label }}</span>
       </button>
@@ -58,6 +58,7 @@
 // branding" (the name above the bands), and of search: "I want it to be sort
 // of pinned over to the right, or like with a cool animation".
 import { duo } from '../utils/duo.js';
+import CountPill from './CountPill.vue';
 import { versionLabel } from '../assets/javascript/buildStamp.js';
 import { spine, SPINE_SLOTS, clearSearch } from '../utils/spine.js';
 
@@ -78,6 +79,7 @@ export function spineSlots (items, back) {
 
 export default {
   name: 'NativeSpine',
+  components: { CountPill },
   computed: {
     native () { return duo.native; },
     version () { return versionLabel(); },

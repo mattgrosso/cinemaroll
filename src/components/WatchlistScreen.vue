@@ -18,7 +18,7 @@
         class="wl-tab"
         :class="[`wl-tab-${t.key}`, { active: tab === t.key }]"
         @click="setTab(t.key)"
-      >{{ t.label }}<span v-if="t.key === 'showtimes' && (showtimesBadgeCount || showtimesUnread)" class="wl-tab-dot" aria-label="new showtimes"></span></button>
+      >{{ t.label }}<CountPill v-if="t.key === 'showtimes'" :count="showtimesTabCount" class="wl-tab-count"/></button>
     </nav>
 
     <SkeletonBlock v-if="!painted" :rows="7"/>
@@ -370,6 +370,7 @@ import { spineMixin } from '../utils/spine.js';
 import axios from 'axios';
 import BackLink from './games/BackLink.vue';
 import SkeletonBlock from './SkeletonBlock.vue';
+import CountPill from './CountPill.vue';
 import { afterFrame, SKELETON_FIRST } from '../utils/nextFrame.js';
 import { markRaw } from 'vue';
 import WatchlistRow from './WatchlistRow.vue';
@@ -461,6 +462,7 @@ export default {
   mixins: [spineMixin],
   name: 'WatchlistScreen',
   components: {
+    CountPill,
     SkeletonBlock,
     BackLink,
     DrawFromHat,
@@ -553,10 +555,15 @@ export default {
         id: t.key,
         label: t.label,
         icon: icons[t.key],
-        badge: t.key === 'showtimes' && (this.showtimesBadgeCount || this.showtimesUnread) ? (this.showtimesBadgeCount || true) : null,
+        badge: t.key === 'showtimes' ? (this.showtimesTabCount || null) : null,
         current: this.tab === t.key,
         action: () => this.setTab(t.key)
       }));
+    },
+    // The shared count pill: the new films' number, or a dot when the board
+    // has something new the badge isn't counting.
+    showtimesTabCount () {
+      return this.showtimesBadgeCount || (this.showtimesUnread ? true : 0);
     },
     showtimesBadgeCount () {
       return this.$store.getters?.showtimesBadgeCount || 0;
@@ -1701,8 +1708,10 @@ export default {
 .wl-tab-search.active { background: #ff7a6b; }
 .wl-tab-tonight.active { background: #22d3ee; }
 .wl-tab { position: relative; }
-/* Showtimes waiting, while you're on another tab. */
-.wl-tab-dot { background: #ffc107; border-radius: 50%; height: 7px; position: absolute; right: 4px; top: 4px; width: 7px; }
+/* Showtimes waiting: the shared count pill (CountPill.vue) on the tab's
+   top-right corner, as on Home's buttons. */
+.wl-tab .count-pill { right: -5px; top: -7px; }
+.wl-tab .count-pill.count-pill-dot { right: -3px; top: -4px; }
 .wl-tab:active { opacity: 0.7; transform: scale(0.97); }
 
 /* #ccc on the page's dark background, ~10:1. */

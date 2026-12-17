@@ -1811,29 +1811,8 @@ html.duo-native .native-spine-label {
   text-align: center;
 }
 
-html.duo-native .native-spine-badge {
-  background: #fff;
-  border-radius: 999px;
-  color: #000;
-  font-family: -apple-system, system-ui, sans-serif;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 15px;
-  min-width: 15px;
-  padding: 0 4px;
-  position: absolute;
-  right: -12px;
-  top: -6px;
-}
-
-html.duo-native .native-spine-badge.spine-dot {
-  background: #ffc107;
-  height: 9px;
-  min-width: 9px;
-  padding: 0;
-  right: -7px;
-  top: -3px;
-}
+/* The count on a band is the shared CountPill (its look and corner are
+   its own, so Home's bar and the tabs match). */
 
 /* The tab you are on keeps its colour; the others step back. */
 html.duo-native .native-spine-button.spine-dim {

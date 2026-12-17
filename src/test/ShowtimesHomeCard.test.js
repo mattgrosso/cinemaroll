@@ -95,3 +95,36 @@ describe('the Showtimes card on Home', () => {
     expect(card(wrapper).exists()).toBe(false);
   });
 });
+
+// Report 2026-12-17: a push said there were new Showtimes films, Matt opened
+// the app without tapping it, and nothing on Home said where they were (the
+// card above only shows while it is the top notice and hasn't been put away).
+// The Watchlist button carries the same number as a count pill, always.
+describe('the count on Home\'s Watchlist button', () => {
+  const pill = (wrapper) => wrapper.find('.chip-watchlist .count-pill');
+
+  it('shows the new Showtimes films on the Watchlist button', () => {
+    const { wrapper } = mountHome(4);
+    expect(pill(wrapper).exists()).toBe(true);
+    expect(pill(wrapper).text()).toBe('4');
+  });
+
+  it('is there even when the Showtimes card is not', async () => {
+    const { wrapper } = mountHome(4);
+    await wrapper.find('.notice-slot .notice-dismiss').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(card(wrapper).exists()).toBe(false);
+    expect(pill(wrapper).text()).toBe('4');
+  });
+
+  it('is absent when nothing is new', () => {
+    const { wrapper } = mountHome(0);
+    expect(pill(wrapper).exists()).toBe(false);
+  });
+
+  it('uses the same pill as the Film Club button', () => {
+    const { wrapper } = mountHome(2);
+    expect(wrapper.find('.chip-club .count-pill').exists()).toBe(false);
+    expect(wrapper.find('.film-club-badge').exists()).toBe(false);
+  });
+});

@@ -1054,7 +1054,7 @@ describe('WatchlistScreen Showtimes tab', () => {
   });
 
   const board = (firstSeenAt) => ({ theaters: [{ key: 'alamo', listings: [{ slug: 'nosferatu', firstSeenAt }] }] });
-  const dot = (wrapper) => wrapper.find('.wl-tab-showtimes .wl-tab-dot').exists();
+  const dot = (wrapper) => wrapper.find('.wl-tab-showtimes .count-pill').exists();
 
   it('opens Showtimes, and asks for the board so it can say whether anything is new', async () => {
     const dispatch = vi.fn();
@@ -1413,8 +1413,8 @@ describe('the Watchlist tabs', () => {
 
     expect(wrapper.find('.wl-panel-tonight').findComponent({ name: 'DrawFromHat' }).exists()).toBe(true);
     expect(wrapper.find('.wl-panel-tonight').text()).not.toContain('Showtimes');
-    expect(wrapper.find('.wl-tab-tonight .wl-tab-dot').exists()).toBe(false);
-    expect(wrapper.find('.wl-tab-showtimes .wl-tab-dot').exists()).toBe(true);
+    expect(wrapper.find('.wl-tab-tonight .count-pill').exists()).toBe(false);
+    expect(wrapper.find('.wl-tab-showtimes .count-pill').exists()).toBe(true);
 
     await wrapper.find('.wl-tab-tonight').trigger('click');
     expect(shownPanels(wrapper)).toEqual(['tonight']);

@@ -198,6 +198,6 @@ describe('answering a friend request from Home', () => {
   it('counts on the Film Club button in the rainbow bar', () => {
     const wrapper = mountHome({ socialRequests: brian });
 
-    expect(wrapper.find('.film-club-badge-count').text()).toBe('1');
+    expect(wrapper.find('.chip-club .count-pill').text()).toBe('1');
   });
 });

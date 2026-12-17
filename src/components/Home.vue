@@ -403,22 +403,25 @@
                search input's right edge (Matt: "it really
                needs to be a first order page"). -->
           <button class="results-actions-button chip-club btn btn-warning btn-sm" type="button" @click="$router.push('/film-club')" title="Film Club" aria-label="Go to the Film Club">
-            <!-- New friend ratings since the club was last opened. Always
-                 the OUTLINE club: "I basically wanted it to always be the
-                 outline icon not the solid one because that better matches
-                 the other icons on the list" (2026-08-17) — the binoculars
-                 and sort glyphs beside it are outlines. -->
-            <span v-if="filmClubNewUpdateCount" class="film-club-badge">
+            <!-- New friend ratings and friend requests, as the shared count
+                 pill (report 2026-12-17: one place for every number). Always
+                 the OUTLINE club (2026-08-17: it matches the other icons). -->
+            <span class="chip-icon-box">
               <i class="bi bi-suit-club film-club-glyph"/>
-              <span class="film-club-badge-count">{{ filmClubNewUpdateCount > 9 ? '9+' : filmClubNewUpdateCount }}</span>
+              <CountPill :count="filmClubNewUpdateCount" class="chip-count-pill club-count-pill"/>
             </span>
-            <i v-else class="bi bi-suit-club film-club-glyph"/>
           </button>
           <!-- Shuffle lives inside the quick-links panel now (feedback:
                the extra watchlist button broke the rainbow); watchlist
                takes shuffle's old slot and color. -->
           <button class="results-actions-button chip-watchlist btn btn-info btn-sm" @click="$router.push('/watchlist')" title="Watchlist" aria-label="Go to watchlist">
-            <i class="bi bi-binoculars watchlist-glyph"/>
+            <!-- New Showtimes films, the icon badge's own number (report
+                 2026-12-17: a push said there were new films, and nothing on
+                 Home said where). -->
+            <span class="chip-icon-box">
+              <i class="bi bi-binoculars watchlist-glyph"/>
+              <CountPill :count="showtimesBadgeCount" class="chip-count-pill watchlist-count-pill"/>
+            </span>
           </button>
           <button class="results-actions-button chip-sort btn btn-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Sort results" aria-label="Sort results">
             <i v-if="sortValue === 'rating'" class="bi bi-123"/>
@@ -1939,6 +1942,7 @@ import {
   heldNoticeThisLaunch, rememberHeldNotice, isNoticeDismissed, dismissNotice, clearChoreDismissals, readNoticeDismissals, writeNoticeDismissals
 } from '../assets/javascript/homeNotices.js';
 import NewsletterNotice from './NewsletterNotice.vue';
+import CountPill from './CountPill.vue';
 import UpdateAvailableBanner from "./UpdateAvailableBanner.vue";
 import RatingCurveSettings from "./RatingCurveSettings.vue";
 import SettingsSection from "./SettingsSection.vue";
@@ -2112,6 +2116,7 @@ export const LOADING_SPINNER_DELAY_MS = 700;
 
 export default {
   components: {
+    CountPill,
     LetterboxdImport: defineAsyncComponent(() => import('./LetterboxdImport.vue')),
     AppTour: defineAsyncComponent(() => import('./AppTour.vue')),
     DBGridLayoutSearchResult,
@@ -9130,22 +9135,10 @@ export default {
   font-size: 1.32em;
 }
 
-/* The new-updates badge: solid club with a white count knocked out. */
-.film-club-badge {
+/* The icon and its count pill (CountPill.vue) on a rainbow chip. */
+.chip-icon-box {
   display: inline-flex;
   position: relative;
-
-  .film-club-badge-count {
-    /* Knocked out of the now-white club. */
-    color: #212529;
-    font-size: 0.5rem;
-    font-weight: 700;
-    left: 50%;
-    line-height: 1;
-    position: absolute;
-    top: calc(40% + 2px);
-    transform: translate(-50%, -50%);
-  }
 }
 
 /* Friend-request notice — same visual language as the stickiness/tiebreak

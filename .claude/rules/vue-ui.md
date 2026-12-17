@@ -126,6 +126,16 @@ first attempt at the games scroll-to-top do nothing at all.
   doesn't reopen an empty form). Still Home: an offline placeholder (no TMDB id), the Back
   arrow, the queue's "Done for now". Router mocks in Rate tests need `replace`.
 
+- **One count style: `CountPill.vue` (2026-12-17).** "Let's just standardize where the number
+  goes. I like what you did with the Showtime's number." Every "N new in here" is the small
+  white pill with a black number at the top-right corner of its button or tab (`count: true`
+  draws a dot). Home's Watchlist button carries `showtimesBadgeCount` (a push about new films
+  left Home with nothing pointing at them once the card was put away), the Club button new
+  friend ratings + requests, the Watchlist's Showtimes tab and Film Club's Friends tab their
+  counts, and the column's bands use it too. The parent supplies `position: relative`
+  (Home's `.chip-icon-box`). A new count uses the pill, never a dot or a number in an icon.
+  `ShowtimesHomeCard.test.js`, `CountPill.test.js`.
+
 - **Don't build a feature on a permission the OS can revoke behind your back.**
   Banner tilt parallax was built 2026-08-21 and **removed 2026-08-24**. Read this before
   proposing anything that needs `requestPermission()`.

@@ -25,7 +25,7 @@
           class="fc-tab"
           :class="[`fc-tab-${t.key}`, { active: tab === t.key }]"
           @click="setTab(t.key)"
-        >{{ t.label }}<span v-if="t.badge" class="fc-tab-badge">{{ t.badge }}</span></button>
+        >{{ t.label }}<CountPill :count="t.badge || 0" class="fc-tab-count"/></button>
       </nav>
 
 <template v-if="tab === 'friends'">
@@ -470,6 +470,7 @@ import { duo } from '../utils/duo.js';
 import BackLink from './games/BackLink.vue';
 import { trackEvent } from '../utils/usage.js';
 import SkeletonBlock from './SkeletonBlock.vue';
+import CountPill from './CountPill.vue';
 import { afterFrame, SKELETON_FIRST } from '../utils/nextFrame.js';
 import SettingsSection from './SettingsSection.vue';
 import SendToHat from './SendToHat.vue';
@@ -520,7 +521,7 @@ function initialFilmClubTab (route) {
 export default {
   mixins: [spineMixin],
   name: 'FilmClubScreen',
-  components: { SkeletonBlock, BackLink, SettingsSection, SendToHat, MoviePreview, ClubCharts },
+  components: { SkeletonBlock, BackLink, SettingsSection, SendToHat, MoviePreview, ClubCharts, CountPill },
   data () {
     return {
       tab: initialFilmClubTab(this.$route),
@@ -1101,8 +1102,10 @@ export default {
 .fc-tab-awards.active { background: #FFD700; }
 .fc-tab-taste.active { background: #1D8BF1; }
 .fc-tab:active { opacity: 0.7; transform: scale(0.97); }
-.fc-tab-badge { background: #ffc107; border-radius: 999px; color: #000; font-size: 0.65rem; font-weight: 700; line-height: 1; min-width: 1.1rem; padding: 0.2rem 0.35rem; text-align: center; }
-.fc-tab.active .fc-tab-badge { background: rgba(0, 0, 0, 0.75); color: #fff; }
+/* Waiting requests: the shared count pill (CountPill.vue) on the tab's
+   top-right corner, as on Home's buttons and the Watchlist's tabs. */
+.fc-tab { position: relative; }
+.fc-tab .count-pill { right: -5px; top: -7px; }
 .cs-title { margin: 0.25rem 0 0; }
 .cs-subtitle { color: #ccc; font-size: 0.85rem; margin: 0.25rem 0 1rem; }
 
