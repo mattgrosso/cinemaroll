@@ -75,6 +75,7 @@
                 :key="category.key"
                 type="button"
                 class="category-btn"
+                :data-category-key="category.key"
                 :class="{'completed': category.completed, 'disabled': category.disabled, 'has-banner': Boolean(categoryBannerStyle(category.key))}"
                 :style="categoryBannerStyle(category.key)"
                 :disabled="category.disabled"
@@ -601,6 +602,8 @@ import Modal from './Modal.vue';
 import CustomAwardForm from './CustomAwardForm.vue';
 import { getRating } from '../assets/javascript/GetRating.js';
 import ErrorLogService from '../services/ErrorLogService.js';
+import { scrollWindowTo } from '../utils/scrollWindowTo.js';
+import { awardsReturnScrollTop } from '../assets/javascript/awardsReturnScroll.js';
 import { pickEligibleAwardsYear } from '../utils/awards.js';
 import { yearsMeetingAwardsThreshold, awardsPromptCopy, distinctNomineeCount, awardsYearNeedsInput } from '../assets/javascript/personalAwards.js';
 import { PERSONAL_AWARD_CATEGORIES, categoriesForYear, customAwardKey, customAwardType as storedAwardType, customAwardEditsForYears, customCategoriesOnOpen, isCustomAwardKey, yearsToReceiveAward } from '../assets/javascript/personalAwardsCategories.js';
@@ -691,6 +694,10 @@ export default {
       loadingOptions: false,
       showTrashIcon: false, // For Matt's category reset functionality
       nomineesBarStuck: false, // Sentinel scrolled off => bar is pinned
+      // Where to put the list back on Back (report 2026-12-17): the category
+      // you came from, and the list's scroll before you went in.
+      returnCategoryKey: null,
+      listScrollY: 0,
       awardsDataDirty: false, // User has edited this session; late data must not clobber
       awardsLoadFailed: false, // The saved awards could not be read (offline, nothing cached)
       saveTimer: null, // The pending debounced save, if any
@@ -1148,6 +1155,8 @@ export default {
     onCategoryTileClick (category) {
       if (category.disabled) return;
       this.showTrashIcon = false;
+      this.returnCategoryKey = category.key;
+      this.listScrollY = window.scrollY || 0;
       this.selectCategory(category.key);
       // Belt-and-braces: the track must never be natively scrolled — the
       // transform owns all horizontal motion.
@@ -1158,6 +1167,31 @@ export default {
       // with the transform's own slide and overshoots by a full screen
       // (the reported "content is off the left" bug).
       window.scrollTo({ top: 0, behavior: 'instant' });
+    },
+    // Back from a category: the row you came from sits at the top of the
+    // screen, just under anything pinned there. Worked out by hand and
+    // scrolled with scrollWindowTo — never scrollIntoView, which also
+    // scrolls the slider sideways (see onCategoryTileClick). A row that is
+    // gone (a removed custom award) puts the list back where it was.
+    restoreListScroll () {
+      if (this.selectedCategory) return;
+      const key = this.returnCategoryKey;
+      const slider = this.$refs.awardsSlider;
+      const row = key && slider && slider.querySelector
+        ? Array.from(slider.querySelectorAll('[data-category-key]')).find(el => el.dataset.categoryKey === key)
+        : null;
+      const strip = document.querySelector('.top-strip');
+      const stripRect = strip ? strip.getBoundingClientRect() : null;
+      const pinnedBottom = stripRect && stripRect.height > 0 && stripRect.top <= 0 ? stripRect.bottom : 0;
+      const doc = document.documentElement;
+      const maxScroll = (doc.scrollHeight || 0) - (window.innerHeight || 0);
+      scrollWindowTo(awardsReturnScrollTop({
+        rowTop: row ? row.getBoundingClientRect().top : null,
+        scrollY: window.scrollY || 0,
+        pinnedBottom,
+        fallback: this.listScrollY,
+        maxScroll: maxScroll > 0 ? maxScroll : Infinity
+      }));
     },
     // The hidden-ness is the safety: the trash only exists after the
     // unadvertised heading tap, so its own tap clears directly (matching
@@ -1175,6 +1209,7 @@ export default {
       this.selectedCategory = null;
       this.showTrashIcon = false; // Reset trash icon when going back
       if (this.editingCustomAwardKey) this.cancelCustomAward();
+      this.$nextTick(() => this.restoreListScroll());
 
       // Queue save in background - store handles deduplication and sequencing
       setTimeout(() => {

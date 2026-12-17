@@ -109,6 +109,14 @@ carrying a `movieId`. `PERSONAL_AWARD_CATEGORIES` lives in
   nominated" card is a label and a row of small posters. The nominee X is drawn 22 points with
   a 40-point tap.
 
+- **Back from a category puts that category at the top (report 2026-12-17).** Opening one
+  scrolls to the top; Back used to leave the list as deep as the nominees grid had been.
+  `restoreListScroll` (after `backToCategories`' render) scrolls the row you came from
+  (`data-category-key`) to just under the installed app's `.top-strip`, by hand via
+  `scrollWindowTo` (never `scrollIntoView`: it shoves the slider sideways); a row that's
+  gone (removed custom award) returns to the list's old scroll. Math in
+  `awardsReturnScroll.js`; `AwardsReturnScroll.test.js`.
+
 ## Prompt quotas
 
 `promptQuota.js` answers "may this prompt appear yet" for all three home-screen chores.
