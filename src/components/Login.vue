@@ -141,8 +141,8 @@ export default {
     const testToken = this.$route?.query?.testToken;
     if (testToken) {
       this.busy = true;
+      // completeLogin routes (Home, or a link followed while signed out).
       this.$store.dispatch('loginWithTestToken', testToken)
-        .then(() => this.$router.push('/'))
         .catch((error) => {
           this.errorMessage = friendlyAuthError(error);
           this.busy = false;
