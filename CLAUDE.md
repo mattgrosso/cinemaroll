@@ -302,7 +302,7 @@ Best Picture list is filtered from the same file. To add a new year after the ce
 (since 2026-10-07): `node scripts/build-oscars-year.mjs <N> --dry` to check the parse of
 Wikipedia's "<N>th Academy Awards" article, then without `--dry` to resolve films and
 people on TMDB and append the records to this file AND to
-`~/code/film-awards-api/AcademyAwards.json` (so the upstream stays the source of truth);
+`~/code/film-awards-api/AcademyAwards.json` (that repo is ARCHIVED on GitHub since 2026-12-17, so the copy there is local only; unarchive it to push);
 bump `ACADEMY_AWARDS_LATEST_YEAR` in `src/store/index.js` — it is part of the IndexedDB
 snapshot key, which is what makes devices that cached last year's file fetch the new
 one — then deploy. The `year` field is the films' year (the 98th ceremony, March 2026,
