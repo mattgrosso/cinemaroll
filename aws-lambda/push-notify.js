@@ -26,6 +26,7 @@
 //   FIREBASE_SA        - service-account JSON (Project Settings -> Service
 //                        Accounts). Grants admin RTDB access via OAuth below.
 //   VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT
+//   TMDB_API_KEY       - the client's TMDB key, for people you follow
 //
 // Database rules are default-deny; this function authenticates to RTDB with
 // an OAuth token minted from the service account, which the rules treat as
@@ -43,7 +44,8 @@ const {
   alamoListings, veeziListings, veeziSaysEmpty, emptyBoardError, afiListings, boxofficeListings, afiFirstShowtime,
   boardFailuresDue,
   cinemaclockListings, uncovered, dismissedFilms, dismissedAtRank, staleTheaterEntries, boardForApp, remindersDue, showtimesWaiting, showtimesBadgeFilms, badgeSeenAt, badgeBreakdown, appendBadgeLog, pushPayload, composeReminderMessage, listingsDue, composeListingMessages,
-  cinemaclockCitySlug, cinemaclockCityTheaters, followedTheaters
+  cinemaclockCitySlug, cinemaclockCityTheaters, followedTheaters,
+  localDateKey, followList, followCheckDue, followCredits, usReleaseDate, followUsDateWanted, followNews, composeFollowMessages
 } = require('./pushCadence');
 const { publishFeedV2 } = require('./filmClubSyncPublisher.js');
 const { pushId } = require('./filmClubSync.js');
@@ -651,11 +653,21 @@ const runSweep = async (clock = createSweepClock()) => {
 // One account's chores, games reminder and friends-on-other-apps check.
 const sweepAccount = async (topKey, now, results) => {
   const push = await dbGet(`${topKey}/push`);
-  if (!push || !push.subscriptions || !push.digest) return;
+  if (!push || !push.subscriptions) return;
 
   const prefs = push.prefs || {};
   const tz = prefs.tz || 'America/New_York';
   const hourNow = localHour(tz);
+
+  // People you follow: their own once-a-day stream, digest or no digest.
+  try {
+    const followDelivered = await notifyFollows(topKey, push, prefs, tz, hourNow, now);
+    if (followDelivered) results.push({ topKey, delivered: followDelivered, reason: 'follows' });
+  } catch (error) {
+    logFailure(`Follows check for ${topKey} failed:`, error);
+  }
+
+  if (!push.digest) return;
   const digestUpdatedAt = Number(push.digest.updatedAt) || 0;
   const baseline = push.state?.baseline || EMPTY_BASELINE;
   const due = dueFromDigest(push.digest, prefs, now);
@@ -716,6 +728,65 @@ const sweepAccount = async (topKey, now, results) => {
     const extDelivered = await notifyExternalLogs(topKey, push, prefs);
     if (extDelivered > 0) results.push({ topKey, delivered: extDelivered, reason: "external-friend-log" });
   }
+};
+
+// --- People you follow ------------------------------------------------------
+//
+// Matt, 2026-12-17: notify me when a person I choose has new work announced or
+// released. Every decision is pushCadence.js's (followCheckDue, followNews,
+// composeFollowMessages, tested); this only fetches TMDB and records. Send
+// first, then record, so a failed send repeats the news rather than losing it.
+const TMDB_API = 'https://api.themoviedb.org/3';
+const tmdbGet = async (path) => {
+  const res = await timedFetch(`${TMDB_API}${path}${path.includes('?') ? '&' : '?'}api_key=${process.env.TMDB_API_KEY}`);
+  if (!res.ok) throw new Error(`TMDB ${path.split('?')[0]} -> ${res.status}`);
+  return res.json();
+};
+
+const notifyFollows = async (topKey, push, prefs, tz, hourNow, now) => {
+  const lastCheckedAt = Number(push.state?.followsCheckedAt) || 0;
+  if (!followCheckDue({ prefs, follows: push.follows, lastCheckedAt, now, localHour: hourNow })) return 0;
+  if (!process.env.TMDB_API_KEY) {
+    console.error('Follows: TMDB_API_KEY is not set on this Lambda');
+    return 0;
+  }
+  const people = followList(push.follows);
+  const today = localDateKey(tz, now);
+  const checked = [];
+  await mapLimit(people, 3, async (person) => {
+    try {
+      const [credits, known] = await Promise.all([
+        tmdbGet(`/person/${person.id}/movie_credits`).then(followCredits),
+        dbGet(`${topKey}/followState/${person.id}`)
+      ]);
+      const usDates = {};
+      for (const id of followUsDateWanted(credits, known, today)) {
+        usDates[id] = usReleaseDate(await tmdbGet(`/movie/${id}/release_dates`));
+      }
+      checked.push({ person, ...followNews({ credits, known, today, usDates }) });
+    } catch (error) {
+      logFailure(`Follows: ${person.name} (${person.id}) not checked:`, error);
+    }
+  });
+
+  const items = checked.flatMap(({ person, news }) => news.map((film) => ({ person, film })));
+  let delivered = 0;
+  for (const message of composeFollowMessages(items, today)) {
+    delivered += await sendToAccount(topKey, push.subscriptions, buildPayload(message));
+  }
+  for (const { person, next } of checked) {
+    await dbSet(`${topKey}/followState/${person.id}`, Object.keys(next).length ? next : { none: 'r' });
+  }
+  // Forget the state of anyone no longer followed.
+  const stored = await dbGet(`${topKey}/followState`, 'shallow=true');
+  const following = new Set(people.map((p) => String(p.id)));
+  for (const id of Object.keys(stored || {})) {
+    if (!following.has(id)) await dbSet(`${topKey}/followState/${id}`, null);
+  }
+  await dbSet(`${topKey}/push/state/followsCheckedAt`, now);
+  const seeded = checked.filter((c) => c.seeded).length;
+  console.log(`Follows for ${topKey}: ${people.length} followed, ${checked.length} checked (${seeded} first look), ${items.length} news, ${delivered} push(es) delivered`);
+  return delivered;
 };
 
 // --- New sign-ups -----------------------------------------------------------

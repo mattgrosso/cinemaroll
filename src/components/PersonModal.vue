@@ -82,6 +82,10 @@
         <!-- The Web (2026-09-08): their films and everyone in them, drawn. -->
         <button class="search-btn web-btn" @click="openWeb"><i class="bi bi-diagram-3"></i> See their web</button>
       </div>
+      <!-- Follow them for new-film pushes (2026-12-17). -->
+      <div class="person-follow">
+        <FollowBell :name="person.name" :person-id="person.details && person.details.id != null ? Number(person.details.id) : null" block />
+      </div>
     </div>
   </div>
 </template>
@@ -98,6 +102,7 @@
 import { getRating } from '../assets/javascript/GetRating.js';
 import { formatScore } from '../assets/javascript/formatScore.js';
 import ErrorLogService from '../services/ErrorLogService.js';
+import FollowBell from './FollowBell.vue';
 
 // Long enough that the clamp is doing real work; short enough that most
 // people's whole biography fits without a tap.
@@ -110,6 +115,7 @@ const bioCache = new Map();
 
 export default {
   name: 'PersonModal',
+  components: { FollowBell },
   props: {
     // { name, entries, count, finalScore, details } — the shape every
     // Favorite section's rescore() already produces.
@@ -474,6 +480,7 @@ export default {
     .search-btn { flex: 1 1 0; }
     .web-btn { background: #5a4a1a; &:active { background: #7a6524; } }
   }
+  .person-follow { margin-top: 0.75rem; }
   .search-btn {
     background: #1976d2;
     border: none;

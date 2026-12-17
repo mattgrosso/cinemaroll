@@ -720,6 +720,9 @@ export default createStore({
     // `pushSubscribed` is whether ANY device holds a subscription — the gate
     // for bothering to publish the digest at all.
     pushPrefs: null,
+    // People followed for new-film pushes: { [tmdbPersonId]: { name, addedAt } },
+    // at push/follows (see aws-lambda/pushCadence.js followNews).
+    pushFollows: {},
     pushSubscribed: false,
     // The weekly newsletter (see aws-lambda/newsletter.js). The issue is
     // BUILT by the Lambda and only read here, so these three are the whole of
@@ -1148,6 +1151,9 @@ export default createStore({
     },
     setPushPrefs (state, value) {
       state.pushPrefs = value;
+    },
+    setPushFollows (state, value) {
+      state.pushFollows = value && typeof value === 'object' ? value : {};
     },
     setPushSubscribed (state, value) {
       state.pushSubscribed = Boolean(value);
@@ -3434,11 +3440,13 @@ export default createStore({
       // Runs on every launch (App.vue's initializePush), so a refusal must
       // not escape as an unhandled rejection; state stays as it was.
       try {
-        const [prefsSnap, subsSnap] = await Promise.all([
+        const [prefsSnap, subsSnap, followsSnap] = await Promise.all([
           get(ref(db, `${root}/push/prefs`)),
-          get(ref(db, `${root}/push/subscriptions`))
+          get(ref(db, `${root}/push/subscriptions`)),
+          get(ref(db, `${root}/push/follows`))
         ]);
         context.commit('setPushPrefs', prefsSnap.val());
+        context.commit('setPushFollows', followsSnap.val());
         context.commit('setPushSubscribed', subsSnap.exists());
       } catch (error) {
         reportRefusedRead('push settings', error);
@@ -3467,6 +3475,35 @@ export default createStore({
       await set(ref(db, `${root}/push/subscriptions/${id}`), null);
       const remaining = await get(ref(db, `${root}/push/subscriptions`));
       context.commit('setPushSubscribed', remaining.exists());
+    },
+    // Follow a person for new-film pushes (Matt, 2026-12-17). Optimistic; a
+    // refused write puts the list back and rethrows for the button to say so.
+    async followPerson (context, { id, name }) {
+      const root = context.getters.databaseTopKey;
+      if (!root || id == null || !name) return;
+      const before = context.state.pushFollows || {};
+      const row = { name: String(name), addedAt: Date.now() };
+      context.commit('setPushFollows', { ...before, [id]: row });
+      try {
+        await set(ref(db, `${root}/push/follows/${id}`), row);
+      } catch (error) {
+        context.commit('setPushFollows', before);
+        throw error;
+      }
+    },
+    async unfollowPerson (context, id) {
+      const root = context.getters.databaseTopKey;
+      if (!root || id == null) return;
+      const before = context.state.pushFollows || {};
+      const rest = { ...before };
+      delete rest[id];
+      context.commit('setPushFollows', rest);
+      try {
+        await set(ref(db, `${root}/push/follows/${id}`), null);
+      } catch (error) {
+        context.commit('setPushFollows', before);
+        throw error;
+      }
     },
     async savePushPrefs (context, partial) {
       const root = context.getters.databaseTopKey;

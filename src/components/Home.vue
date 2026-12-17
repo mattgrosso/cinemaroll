@@ -1091,6 +1091,24 @@
                       <input class="form-check-input" type="checkbox" id="pushShowtimesToggle" :checked="pushPrefs.showtimes" @change="updatePushPref('showtimes', $event)">
                       <label class="form-check-label" for="pushShowtimesToggle">Showtimes films on the icon badge</label>
                     </div>
+                    <!-- People you follow (2026-12-17): a push when one has a new
+                         film announced, and again the day it comes out in the US.
+                         Followed from a film's page or a person's card. -->
+                    <div class="form-check form-switch mb-1">
+                      <input class="form-check-input" type="checkbox" id="pushFollowsToggle" :checked="pushPrefs.follows" @change="updatePushPref('follows', $event)">
+                      <label class="form-check-label" for="pushFollowsToggle">New films from people you follow</label>
+                    </div>
+                    <div v-if="pushPrefs.follows" class="push-sub-toggle follow-list mb-2">
+                      <small v-if="!followedPeople.length" class="form-text text-white d-block">
+                        Nobody yet. Tap Follow on a film's page or on a person's card.
+                      </small>
+                      <ul v-else class="follow-list-names">
+                        <li v-for="person in followedPeople" :key="person.id">
+                          <span>{{ person.name }}</span>
+                          <button type="button" class="follow-list-remove" :aria-label="`Stop following ${person.name}`" @click="unfollow(person.id)"><i class="bi bi-x-lg"></i></button>
+                        </li>
+                      </ul>
+                    </div>
                     <div class="form-check form-switch" :class="pushPrefs.friendLogs ? 'mb-1' : 'mb-3'">
                       <input class="form-check-input" type="checkbox" id="pushFriendLogsToggle" :checked="pushPrefs.friendLogs" @change="updatePushPref('friendLogs', $event)">
                       <label class="form-check-label" for="pushFriendLogsToggle">A friend logs a movie</label>
@@ -3169,6 +3187,11 @@ export default {
     },
     pushSupportInfo () {
       return pushSupport();
+    },
+    followedPeople () {
+      return Object.entries(this.$store.state.pushFollows || {})
+        .map(([id, row]) => ({ id, name: row?.name || 'Someone' }))
+        .sort((a, b) => a.name.localeCompare(b.name));
     },
     pushPrefs () {
       return pushPrefsWithDefaults(this.$store.state.pushPrefs);
@@ -5292,6 +5315,13 @@ export default {
         this.pushError = 'Could not unsubscribe this device.';
       } finally {
         this.pushBusy = false;
+      }
+    },
+    async unfollow (id) {
+      try {
+        await this.$store.dispatch('unfollowPerson', id);
+      } catch (error) {
+        console.warn('Unfollow failed:', error?.message);
       }
     },
     updatePushPref (key, event) {
@@ -8630,6 +8660,31 @@ export default {
 /* A toggle that only applies while its parent toggle is on: indented under it. */
 .push-sub-toggle {
   margin-left: 1.75rem;
+}
+
+/* People followed for new-film pushes: a name and an X per line. */
+.follow-list-names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    align-items: center;
+    color: #fff;
+    display: flex;
+    justify-content: space-between;
+    min-height: 40px;
+  }
+}
+
+.follow-list-remove {
+  background: transparent;
+  border: 0;
+  color: #ccc;
+  height: 40px;
+  width: 40px;
+
+  &:active { color: #fff; }
 }
 
 .welcome-new-user-text {

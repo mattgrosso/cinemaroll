@@ -133,12 +133,17 @@
           <div v-if="castPeople.length" id="cast" class="credit-line credit-cast">
             <div class="credit-cast-head">
               <span class="credit-label">Cast</span>
-              <button type="button" class="web-button" aria-label="See this film's web" @click.stop="openWeb"><i class="bi bi-diagram-3"></i><span>Web</span></button>
+              <span class="credit-cast-actions">
+                <!-- Follow someone from this film for new-film pushes (2026-12-17). -->
+                <button v-if="followCandidates.length" type="button" class="follow-button" aria-label="Follow someone from this film" @click.stop="followSheetOpen = true"><i class="bi bi-bell"></i><span>Follow</span></button>
+                <button type="button" class="web-button" aria-label="See this film's web" @click.stop="openWeb"><i class="bi bi-diagram-3"></i><span>Web</span></button>
+              </span>
             </div>
             <NameRow :people="castPeople" :expanded="castExpanded" :lines="2" @pick="searchFor($event, 'cast')" @more="castExpanded = true" />
             <button v-if="castExpanded" type="button" class="credit-fewer" @click="castExpanded = false">Fewer</button>
           </div>
         </div>
+        <FollowPeopleSheet v-if="followSheetOpen" :people="followCandidates" @close="followSheetOpen = false" />
 
         <div class="detail-band detail-band--you">
         <!-- One panel, one list: a thin line per viewing — how and when, then
@@ -860,6 +865,7 @@ import { fetchCinemaScore } from '../utils/cinemaScoreRequest.js';
 import { fetchArchiveFilm } from '../utils/boxOfficeHistoryRequest.js';
 import { archiveFacts, archiveSummary, todaysDollarsLabel, todaysBudgetLabel, budgetToday, DOLLARS_EXPLANATION } from '../assets/javascript/boxOfficeHistory.js';
 import NameRow from './NameRow.vue';
+import FollowPeopleSheet from './FollowPeopleSheet.vue';
 import { formatMoneyShort } from '../assets/javascript/formatMoney.js';
 import { getRating, getAllRatings } from "../assets/javascript/GetRating.js";
 import { buildPrompt, claudeChatUrl } from "../assets/javascript/claudeChat.js";
@@ -896,6 +902,7 @@ export default {
   components: {
     CountMark,
     NameRow,
+    FollowPeopleSheet,
     ToggleableRating,
     FriendsWhoSaw,
     DetailSection,
@@ -936,6 +943,7 @@ export default {
       cinemaScoreSite: CINEMASCORE_SITE,
       // The cast line: one line of whole names until "+N more" is tapped.
       castExpanded: false,
+      followSheetOpen: false,
       relogStars: null,
       // Per crew row, how many names its NameRow clips; 0 means the row has
       // nothing more to open and loses its chevron.
@@ -1087,6 +1095,36 @@ export default {
     },
     directorNames () {
       return this.getCrewMember('Director', 'strict');
+    },
+    // Who from this film can be followed for new-film pushes: directors,
+    // writers, the top of the cast, composer, cinematographer, editor. The
+    // library keeps people by name; an id rides along when the record has one
+    // and FollowBell looks the rest up on TMDB.
+    followCandidates () {
+      const movie = this.topStructure(this.result) || {};
+      const crew = Array.isArray(movie.crew) ? movie.crew : [];
+      const cast = Array.isArray(movie.cast) ? movie.cast : [];
+      const rows = [];
+      const byName = new Map();
+      const add = (member, role) => {
+        const name = String(member?.name || '').trim();
+        if (!name) return;
+        const known = byName.get(name);
+        if (known) {
+          if (!known.roles.includes(role)) known.roles.push(role);
+          return;
+        }
+        const id = member.id == null || !Number.isFinite(Number(member.id)) ? null : Number(member.id);
+        const row = { name, id, roles: [role] };
+        byName.set(name, row);
+        rows.push(row);
+      };
+      crew.filter((member) => member?.job === 'Director').forEach((member) => add(member, 'Director'));
+      crew.filter((member) => WRITER_JOBS.includes(member?.job)).forEach((member) => add(member, 'Writer'));
+      cast.slice(0, 15).forEach((member) => add(member, 'Cast'));
+      const jobs = { 'Original Music Composer': 'Composer', Composer: 'Composer', 'Director of Photography': 'Cinematographer', Editor: 'Editor' };
+      crew.forEach((member) => { if (jobs[member?.job]) add(member, jobs[member.job]); });
+      return rows;
     },
     castPeople () {
       const cast = this.topStructure(this.result)?.cast || [];
@@ -3178,9 +3216,13 @@ export default {
       justify-content: space-between;
       margin-bottom: 2px;
     }
+    .credit-cast-actions {
+      display: inline-flex;
+      gap: 6px;
+    }
   }
 
-  .web-button {
+  .web-button, .follow-button {
     align-items: center;
     background: rgba(255, 255, 255, 0.08);
     border: 0;
@@ -3196,6 +3238,7 @@ export default {
 
     i { color: #cd7fe8; font-size: ds(0.85rem); }
     &:active { background: rgba(255, 255, 255, 0.16); }
+    &.follow-button i { color: #e0b100; }
   }
 
   .credit-fewer {

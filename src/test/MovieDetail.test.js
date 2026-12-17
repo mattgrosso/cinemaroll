@@ -173,6 +173,19 @@ describe('MovieDetail', () => {
       expect(pushSpy).toHaveBeenCalledWith({ path: '/web', query: { movie: '42' } })
     })
 
+    // 2026-12-17: follow someone from the film for new-film pushes.
+    it('the Follow button lists who made the film, director first, each with a bell', async () => {
+      await wrapper.find('.credits-band .follow-button').trigger('click')
+      const sheet = wrapper.findComponent({ name: 'FollowPeopleSheet' })
+      expect(sheet.exists()).toBe(true)
+      const people = sheet.props('people')
+      expect(people[0]).toMatchObject({ name: 'Jane Director', roles: ['Director'] })
+      expect(people.map(p => p.name)).toEqual(expect.arrayContaining(['Actor One', 'Actor Two']))
+      sheet.vm.$emit('close')
+      await wrapper.vm.$nextTick()
+      expect(wrapper.findComponent({ name: 'FollowPeopleSheet' }).exists()).toBe(false)
+    })
+
     it('puts the film rows in the tile grid, tags beside keywords', () => {
       const tiles = wrapper.findAll('.detail-tiles').find(grid => grid.find('#genres').exists())
       expect(tiles).toBeDefined()

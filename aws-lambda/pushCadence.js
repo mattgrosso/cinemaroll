@@ -1715,7 +1715,207 @@ function composeListingMessages (fresh) {
   }];
 }
 
+// --- People you follow (Matt, 2026-12-17) ------------------------------------
+//
+// "I want a feature where I can choose a person, so it could be a director or a
+// performer or a cinematographer, anything at all, and I want Cinema Roll to
+// notify me when they have new work that comes out or that is released."
+//
+// The app writes `{topKey}/push/follows/<tmdbPersonId>` = { name, addedAt }.
+// Once a day (or sooner when someone new was followed) the sweep reads each
+// person's TMDB movie credits and compares them with what it has already seen,
+// kept at `{topKey}/followState/<personId>` = { m<movieId>: 'a' | 'r' } - 'a'
+// once the film has been heard about, 'r' once it is out (or was out when first
+// seen). Outside `push/` on purpose: the sweep reads the whole push node every
+// fifteen minutes, and a hundred credits a person would ride along each time.
+//
+// Two kinds of news: a film newly on their list and not out yet ("announced"),
+// and a film the sweep already knew reaching its US release date ("released").
+// The first look at a person is silent: everything already listed is old news.
+
+const FOLLOW_CHECK_GAP_MS = 20 * HOUR_MS;
+// A film first seen already out is news only if it came out this recently;
+// older ones are back-catalogue credits TMDB just added.
+const FOLLOW_RECENT_DAYS = 14;
+const FOLLOW_MAX_PEOPLE = 100;
+// US release-date lookups per person per check (one TMDB call each).
+const FOLLOW_US_LOOKUPS = 12;
+// More than this many at once becomes one summary push.
+const FOLLOW_SEPARATE_PUSHES = 3;
+
+const SELF_ROLE = /^(self|himself|herself|themselves|themself)\b/i;
+const SKIPPED_JOBS = new Set(['Thanks', 'Archival Footage', 'In Memory Of']);
+
+/** The people followed, oldest first, capped. */
+function followList (follows) {
+  return Object.entries(follows || {})
+    .filter(([id, row]) => /^\d+$/.test(id) && row && typeof row === 'object')
+    .map(([id, row]) => ({ id: Number(id), name: String(row.name || '').trim() || 'Someone you follow', addedAt: Number(row.addedAt) || 0 }))
+    .sort((a, b) => a.addedAt - b.addedAt || a.id - b.id)
+    .slice(0, FOLLOW_MAX_PEOPLE);
+}
+
+/**
+ * Whether to look today. Inside the waking window, at most every 20 hours -
+ * unless someone was followed since the last look, so their first (silent)
+ * look happens soon and nothing announced meanwhile is lost.
+ */
+function followCheckDue ({ prefs = {}, follows, lastCheckedAt = 0, now, localHour }) {
+  if (prefs.enabled === false || prefs.follows === false) return false;
+  const people = followList(follows);
+  if (!people.length) return false;
+  const start = Number.isFinite(prefs.windowStart) ? prefs.windowStart : DEFAULT_WINDOW_START;
+  const end = Number.isFinite(prefs.windowEnd) ? prefs.windowEnd : DEFAULT_WINDOW_END;
+  if (localHour < start || localHour >= end) return false;
+  if (now - (Number(lastCheckedAt) || 0) >= FOLLOW_CHECK_GAP_MS) return true;
+  return people.some((p) => p.addedAt > (Number(lastCheckedAt) || 0));
+}
+
+/** TMDB /person/<id>/movie_credits -> one row per film: { id, title, date }. */
+function followCredits (credits) {
+  const byId = new Map();
+  const add = (row) => {
+    if (!row || !Number.isFinite(Number(row.id))) return;
+    const id = Number(row.id);
+    if (byId.has(id)) return;
+    const date = /^\d{4}-\d{2}-\d{2}/.test(row.release_date || '') ? row.release_date.slice(0, 10) : null;
+    byId.set(id, { id, title: String(row.title || row.original_title || '').trim(), date });
+  };
+  (credits?.crew || []).forEach((row) => { if (!SKIPPED_JOBS.has(row?.job)) add(row); });
+  (credits?.cast || []).forEach((row) => { if (!SELF_ROLE.test(String(row?.character || '').trim())) add(row); });
+  return [...byId.values()].filter((row) => row.title);
+}
+
+/**
+ * TMDB /movie/<id>/release_dates -> the earliest US theatrical, digital or TV
+ * date ("YYYY-MM-DD"), or null when the US has none. Festival premieres (type
+ * 1) and discs (5) are not the day it comes out.
+ */
+function usReleaseDate (releaseDates) {
+  const us = (releaseDates?.results || []).find((r) => r && r.iso_3166_1 === 'US');
+  const dates = (us?.release_dates || [])
+    .filter((d) => [2, 3, 4, 6].includes(Number(d?.type)) && /^\d{4}-\d{2}-\d{2}/.test(d?.release_date || ''))
+    .map((d) => d.release_date.slice(0, 10))
+    .sort();
+  return dates[0] || null;
+}
+
+/**
+ * Films whose US date is worth asking for: known (not a first look), not yet
+ * out as far as we know, and out somewhere already by TMDB's primary date (the
+ * US date is never earlier than the primary one). Soonest first, capped.
+ */
+function followUsDateWanted (credits, known, today) {
+  if (!known) return [];
+  return credits
+    .filter((film) => known[`m${film.id}`] !== 'r' && film.date && film.date <= today)
+    .sort((a, b) => (b.date < a.date ? -1 : b.date > a.date ? 1 : 0))
+    .slice(0, FOLLOW_US_LOOKUPS)
+    .map((film) => film.id);
+}
+
+function daysBetween (from, to) {
+  return Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / ONE_DAY_MS);
+}
+
+/**
+ * One person's news since the last look, and what to remember now.
+ * `usDates[id]`: a US date, null (looked up, no US date: use the primary date)
+ * or absent (not looked up: use the primary date). Entries for films no longer
+ * listed are kept, so a credit TMDB drops and restores isn't news twice.
+ * Keys carry an `m` so Firebase never mistakes the map for an array.
+ */
+function followNews ({ credits, known, today, usDates = {} }) {
+  const next = { ...(known || {}) };
+  const news = [];
+  const releaseOf = (film) => (usDates[film.id] ? usDates[film.id] : film.date);
+  for (const film of credits || []) {
+    const date = releaseOf(film);
+    const out = Boolean(date && date <= today);
+    const key = `m${film.id}`;
+    if (!known) {
+      next[key] = film.date && film.date <= today ? 'r' : 'a';
+      continue;
+    }
+    const prev = known[key];
+    if (prev === 'r') continue;
+    if (out) {
+      next[key] = 'r';
+      if (daysBetween(date, today) <= FOLLOW_RECENT_DAYS) news.push({ ...film, date, kind: 'released' });
+    } else if (prev !== 'a') {
+      next[key] = 'a';
+      news.push({ ...film, date, kind: 'announced' });
+    }
+  }
+  return { news, next, seeded: !known };
+}
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function shortDate (date) {
+  const [y, m, d] = String(date).split('-').map(Number);
+  return `${MONTHS_SHORT[m - 1]} ${d}, ${y}`;
+}
+
+function joinNames (names) {
+  if (names.length <= 1) return names[0] || '';
+  if (names.length === 2) return `${names[0]} & ${names[1]}`;
+  return `${names[0]} & ${names.length - 1} more`;
+}
+
+/**
+ * Pushes for the day's news, Watch-sized (title 24, body 60), most important
+ * word first. `items` = [{ person: { name }, film: { id, title, date, kind } }].
+ * A film two followed people share is one push naming both.
+ */
+function composeFollowMessages (items, today) {
+  const byFilm = new Map();
+  for (const { person, film } of items || []) {
+    const row = byFilm.get(film.id) || { film, names: [] };
+    if (!row.names.includes(person.name)) row.names.push(person.name);
+    if (film.kind === 'released') row.film = film;
+    byFilm.set(film.id, row);
+  }
+  const rows = [...byFilm.values()];
+  if (!rows.length) return [];
+  if (rows.length > FOLLOW_SEPARATE_PUSHES) {
+    const shown = rows.slice(0, 3).map((r) => r.film.title);
+    const more = rows.length - shown.length;
+    return [{
+      title: 'People you follow',
+      body: `${shown.join(', ')}${more ? ` and ${more} more` : ''}`,
+      navigate: `/movie/${rows[0].film.id}`,
+      tag: 'follows'
+    }];
+  }
+  return rows.map(({ film, names }) => {
+    const who = joinNames(names);
+    if (film.kind === 'released') {
+      return {
+        title: film.title,
+        body: `${film.date === today ? 'Out today' : 'Out now'}, new from ${who}`,
+        navigate: `/movie/${film.id}`,
+        tag: `follow-${film.id}`
+      };
+    }
+    return {
+      title: who,
+      body: `New film: ${film.title}${film.date ? `, ${shortDate(film.date)}` : ''}`,
+      navigate: `/movie/${film.id}`,
+      tag: `follow-${film.id}`
+    };
+  });
+}
+
 module.exports = {
+  FOLLOW_CHECK_GAP_MS,
+  FOLLOW_RECENT_DAYS,
+  followList,
+  followCheckDue,
+  followCredits,
+  usReleaseDate,
+  followUsDateWanted,
+  followNews,
+  composeFollowMessages,
   MAX_FOLLOWED_THEATERS,
   NEARBY_THEATERS_SHOWN,
   cinemaclockCitySlug,

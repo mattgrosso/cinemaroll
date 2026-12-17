@@ -42,6 +42,9 @@ export const PUSH_PREF_DEFAULTS = {
   // by default - Matt, 2026-10-05: "it should be possible to turn that off
   // under notifications ... and it should be off by default."
   showtimes: false,
+  // New films from people you follow (Matt, 2026-12-17): announced, and again
+  // the day they come out in the US. The follow list is push/follows.
+  follows: true,
   // Evening, like the daily cadence: games are a wind-down thing.
   gamesHour: 20,
   cadence: 'asTheyCome',

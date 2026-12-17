@@ -710,6 +710,24 @@ images (`loading="lazy"`) also never load in a hidden document — flip them to 
 javascript tool before judging posters. Alamo's feed posters are 1080px wide; `alamoListings`
 rewrites the imgix params to 342px (19KB vs 100KB each).
 
+**People you follow** (2026-12-17, Matt: "choose a person … director or a performer or a
+cinematographer, anything at all … notify me when they have new work"). The app writes
+`push/follows/<tmdbPersonId>` = { name, addedAt } (`FollowBell.vue`: on `PersonModal` and in the
+movie page's Follow sheet, `FollowPeopleSheet.vue`; names without an id go through `lookupPerson`);
+Settings → Notifications has the switch (`prefs.follows`, default on) and the list with X to
+unfollow. The sweep's `notifyFollows` (push-notify.js) runs once every 20 hours inside the waking
+window, or sooner when someone was followed since (`followCheckDue`), reads each person's TMDB
+`movie_credits` (env **`TMDB_API_KEY`** on `cinemaroll-push`), and keeps what it has seen at
+`<account>/followState/<personId>` = { m<movieId>: 'a' | 'r' }: OUTSIDE `push/` on purpose, because
+the sweep reads the whole push node every 15 minutes. News, all pure and tested in pushCadence.js
+(`followNews`, `composeFollowMessages`; `followPeople.test.js`): a film newly listed and not out is
+"announced" (title = the person, body "New film: <title>, <date>"); a known film reaching its US
+date (earliest US theatrical/digital/TV from `/release_dates`, asked only once the primary date has
+passed, `usReleaseDate`) is "released" (title = the film, "Out today, new from <person>"). A person's
+first look is silent; a film first seen already out is news only within 14 days (else TMDB just added
+an old credit). One film two followed people share is one push; more than three is one summary. Tap
+opens `/movie/<id>`. State of unfollowed people is deleted at the next check.
+
 **Tapping a chore notification opens that prompt** (2026-09-13: "took me to the home
 screen with the applicable notification already opened and ready to go").
 `composeMessage` returns `open` — the chore its headline names, `stickiness` /
@@ -724,7 +742,7 @@ prompt is on screen. `homeNotices.test.js` pins the wiring at source level.
 
 Infra (all `--profile personal`, us-east-1): Lambda `cinemaroll-push` (nodejs22.x,
 role `cinemaroll-push-role`), HTTP API `8rptihkn0l` ($default → Lambda, throttle 5/10),
-env vars `FIREBASE_SA`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. The
+env vars `FIREBASE_SA`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `TMDB_API_KEY`. The
 VAPID private key's only copies are the Lambda env and `.env.local`; the public half is
 committed in `.env` (`VUE_APP_VAPID_PUBLIC_KEY`, with `VUE_APP_PUSH_API_URL`).
 
