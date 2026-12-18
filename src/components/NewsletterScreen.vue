@@ -161,7 +161,7 @@
         :hook="spotlight.hook"
         :article="spotlight.article"
         :hero="spotlight.hero"
-        :hero-caption="spotlight.heroTitle ? `${spotlight.name} in ${spotlight.heroTitle}` : ''"
+        :hero-caption="spotlightHeroCaption"
         :stills="spotlight.stills || []"
         :still-caption="spotlight.heroTitle ? `${spotlight.heroTitle}` : ''"
         :pull-quote="spotlight.pullQuote"
@@ -300,6 +300,13 @@ export default {
     // on any week whose facts weren't there; each section shows only if written.
     spotlight () {
       return this.issue?.spotlight?.article ? this.issue.spotlight : null;
+    },
+    // "<name> in <film>" only when the picture is one tagged with them: a
+    // film's own backdrop can show anyone in the cast (report 2026-12-18).
+    spotlightHeroCaption () {
+      const s = this.spotlight;
+      if (!s?.heroTitle) return '';
+      return s.heroShowsPerson ? `${s.name} in ${s.heroTitle}` : s.heroTitle;
     },
     boxOffice () {
       return this.issue?.boxOffice?.article ? this.issue.boxOffice : null;

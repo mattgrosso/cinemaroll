@@ -69,11 +69,11 @@ const { fitNotification } = require('./pushFit.js');
 const {
   discoverReleases, enrichCandidate, anniversaryPool, trendingThisWeek, filmCard,
   personWithSignatureFilm, olderNamesake,
-  filmImages, personByName, personCredits, tmdbByTitle, boxOffice
+  filmImages, personByName, personCredits, personTaggedImages, tmdbByTitle, boxOffice
 } = require('./newsletterSources.js');
 const {
   storyPictures, verifiedPullQuote, previouslySpotlighted, chooseSpotlight, spotlightBrief,
-  spotlightFilm, latestWeekend, boxOfficeBrief, logColumnBrief, logColumnFilm
+  spotlightPicture, latestWeekend, boxOfficeBrief, logColumnBrief, logColumnFilm
 } = require('./newsletterMagazine.js');
 
 const FIREBASE_PROJECT_ID = 'movie-log-8c4d5';
@@ -498,9 +498,15 @@ const spotlightFor = async ({ topKey, tmdbKey, shortlist, enriched, pastIssues, 
   if (!choice) return null;
   const details = (await personByName(tmdbKey, choice.name)) || {};
   if (details.id && details.id !== choice.personId) return null;   // a namesake; skip rather than profile the wrong person
-  const credits = await personCredits(tmdbKey, choice.personId);
-  const film = spotlightFilm(credits, seenIds);
-  const pictures = film ? storyPictures(film.backdrop_path, await filmImages(tmdbKey, film.id), { stills: 1 }) : { hero: null, stills: [] };
+  const [credits, tagged] = await Promise.all([
+    personCredits(tmdbKey, choice.personId),
+    personTaggedImages(tmdbKey, choice.personId)
+  ]);
+  // A film's own backdrop may not show them, so only a picture tagged with
+  // them gets their name in the caption (heroShowsPerson).
+  const picked = spotlightPicture(credits, seenIds, tagged);
+  const film = picked.film;
+  const pictures = film ? storyPictures(picked.hero, await filmImages(tmdbKey, film.id), { stills: 1 }) : { hero: null, stills: [] };
   return {
     brief: spotlightBrief(choice, { details, credits, seenIds }),
     story: {
@@ -515,6 +521,7 @@ const spotlightFor = async ({ topKey, tmdbKey, shortlist, enriched, pastIssues, 
       hero: pictures.hero,
       heroTitle: film ? film.title : null,
       heroId: film ? film.id : null,
+      heroShowsPerson: Boolean(film && picked.showsPerson && pictures.hero === picked.hero),
       stills: pictures.stills
     }
   };

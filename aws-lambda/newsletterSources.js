@@ -258,6 +258,24 @@ const filmImages = async (key, id) => {
   }
 };
 
+/**
+ * Pictures tagged with this person on TMDB (mostly posters; now and then a
+ * still that really shows them). spotlightPicture decides what is usable.
+ */
+const personTaggedImages = async (key, id) => {
+  try {
+    const first = await json(`${TMDB}/person/${id}/tagged_images?api_key=${key}`);
+    const results = first?.results || [];
+    if ((first?.total_pages || 1) > 1) {
+      const second = await json(`${TMDB}/person/${id}/tagged_images?api_key=${key}&page=2`).catch(() => null);
+      results.push(...(second?.results || []));
+    }
+    return results;
+  } catch {
+    return [];
+  }
+};
+
 /** A person's TMDB record by name: what the spotlight needs to pick and to write. */
 const personByName = async (key, name) => {
   try {
@@ -325,6 +343,7 @@ module.exports = {
   filmImages,
   personByName,
   personCredits,
+  personTaggedImages,
   tmdbByTitle,
   boxOffice,
   discoverReleases,

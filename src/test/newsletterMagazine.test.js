@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   pickStills, storyPictures, verifiedPullQuote, previouslySpotlighted, chooseSpotlight,
-  spotlightBrief, spotlightFilm, latestWeekend, boxOfficeBrief, logColumnBrief, logColumnFilm
+  spotlightBrief, spotlightFilm, spotlightPicture, latestWeekend, boxOfficeBrief, logColumnBrief, logColumnFilm
 } from '../../aws-lambda/newsletterMagazine.js';
 import { ISSUE_TOOL } from '../../aws-lambda/newsletterCompose.js';
 
@@ -118,6 +118,39 @@ describe('spotlightBrief', () => {
     // The picture: a film the reader has seen beats a better-known one.
     expect(spotlightFilm(credits, new Set([3])).id).toBe(3);
     expect(spotlightFilm(credits, new Set()).id).toBe(1);
+  });
+});
+
+// Report 2026-12-18: the Fight Club backdrop under "Brad Pitt in Fight Club"
+// showed Edward Norton and Marla. Only a still tagged with the person says so.
+describe('spotlightPicture', () => {
+  const credits = { cast: [
+    { id: 550, title: 'Fight Club', vote_count: 30000, backdrop_path: '/fc.jpg' },
+    { id: 807, title: 'Se7en', vote_count: 20000, backdrop_path: '/se.jpg' },
+    { id: 16869, title: 'Inglourious Basterds', vote_count: 22000, backdrop_path: '/ib.jpg' }
+  ] };
+  const tag = (filmId, path, extra = {}) => ({ image_type: 'backdrop', media_type: 'movie', file_path: path, width: 1920, iso_639_1: null, media: { id: filmId }, ...extra });
+
+  it('falls back to the film’s own backdrop without claiming it shows them', () => {
+    const posters = [tag(550, '/poster.jpg', { image_type: 'poster' }), tag(550, '/text.jpg', { iso_639_1: 'en' }), tag(550, '/small.jpg', { width: 780 })];
+    expect(spotlightPicture(credits, new Set(), posters)).toEqual({ film: credits.cast[0], hero: '/fc.jpg', showsPerson: false });
+    expect(spotlightPicture(credits, new Set(), []).showsPerson).toBe(false);
+  });
+
+  it('uses a tagged still of the chosen film, the best-voted one', () => {
+    const tagged = [tag(550, '/pitt1.jpg', { vote_average: 5 }), tag(550, '/pitt2.jpg', { vote_average: 6 })];
+    expect(spotlightPicture(credits, new Set(), tagged)).toEqual({ film: credits.cast[0], hero: '/pitt2.jpg', showsPerson: true });
+  });
+
+  it('moves to another of their films that has a tagged still, the reader’s own first', () => {
+    const tagged = [tag(16869, '/ib-pitt.jpg'), tag(807, '/se-pitt.jpg')];
+    expect(spotlightPicture(credits, new Set(), tagged).film.title).toBe('Inglourious Basterds');
+    const seen = spotlightPicture(credits, new Set([807]), tagged);
+    expect(seen).toEqual({ film: credits.cast[1], hero: '/se-pitt.jpg', showsPerson: true });
+  });
+
+  it('ignores a tagged still of a film they are not credited in', () => {
+    expect(spotlightPicture(credits, new Set(), [tag(999, '/other.jpg')]).showsPerson).toBe(false);
   });
 });
 

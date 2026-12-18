@@ -436,6 +436,17 @@ describe('NewsletterScreen — the magazine', () => {
     expect(contents[3]).toContain('A Dickens of a weekend');
   });
 
+  // Report 2026-12-18: "Brad Pitt in Fight Club" over a still of Edward Norton
+  // and Marla. A film's own backdrop names only the film; a picture tagged with
+  // the person names them too.
+  it('names the person in the spotlight caption only when the picture is tagged with them', () => {
+    const caption = (spotlight) => mountScreen({ state: { newsletterIssue: { ...magazine(), spotlight: { ...magazine().spotlight, ...spotlight } } } })
+      .find('.newsletter-spotlight .newsletter-hero figcaption').text();
+    expect(caption({})).toBe('Volver');
+    expect(caption({ heroShowsPerson: false })).toBe('Volver');
+    expect(caption({ heroShowsPerson: true })).toBe('Penélope Cruz in Volver');
+  });
+
   // Older issues have none of it, and must read exactly as they did.
   it('leaves out every new section, and the contents box, on an older issue', () => {
     const wrapper = mountScreen({ state: { newsletterIssue: issue({ picks: [] }) } });

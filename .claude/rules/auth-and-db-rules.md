@@ -1046,7 +1046,7 @@ years ago matched by DATE, since older calendars key weekends "2016-1"), and `fr
 refreshed after library syncs, every 3h at most, `refreshNewsletterProfile`). All the
 choosing is pure in `aws-lambda/newsletterMagazine.js` (`newsletterMagazine.test.js`).
 **Pictures are chosen in code, never by the model:** the film's backdrop as the hero and
-its best textless stills (`include_image_language=null`, width ≥ 1280) between paragraphs.
+its best textless stills (`include_image_language=null`, width ≥ 1280) between paragraphs. The spotlight's caption says "<name> in <film>" only when its picture was TAGGED with that person on TMDB (`spotlightPicture`, `heroShowsPerson`); a film's own backdrop can show anyone in the cast (report 2026-12-18: "Brad Pitt in Fight Club" over Norton and Marla), so it is captioned with the title alone. Tagged images are nearly all posters, so the title-only caption is the usual case.
 A `pullQuote` is kept only if it is verbatim in its own article (`verifiedPullQuote`); a
 line that isn't is an invented quotation in big type. The screen sets each story with
 `NewsletterStory.vue` (serif stack borrowed from Newsprinted, drop cap, full-bleed

@@ -212,6 +212,38 @@ function spotlightFilm (credits = {}, seenIds = new Set()) {
   return cast.find((c) => seen.has(c.id)) || cast[0] || null;
 }
 
+/**
+ * The spotlight's hero picture, and whether it really shows the person
+ * (report 2026-12-18: "Brad Pitt in Fight Club" over a still of Edward Norton
+ * and Marla; a film's main backdrop can show anyone in its cast).
+ *
+ * `tagged` is TMDB's /person/{id}/tagged_images results: pictures people have
+ * tagged with this person. Only a wide, textless BACKDROP of one of their films
+ * counts (tagged posters are title art). A tagged still of the chosen film wins;
+ * else one of their other best-known films that has one, the reader's own
+ * first. With none, the chosen film's own backdrop is used and `showsPerson`
+ * is false, so the caption names only the film.
+ */
+function spotlightPicture (credits = {}, seenIds = new Set(), tagged = [], { minWidth = 1280 } = {}) {
+  const seen = seenIds instanceof Set ? seenIds : new Set(seenIds);
+  const stillsOf = new Map();
+  for (const t of tagged || []) {
+    const filmId = t?.media?.id;
+    if (!filmId || t.image_type !== 'backdrop' || t.media_type !== 'movie' || !t.file_path) continue;
+    if (t.iso_639_1 || (t.width || 0) < minWidth) continue;
+    if (!stillsOf.has(filmId)) stillsOf.set(filmId, []);
+    stillsOf.get(filmId).push(t);
+  }
+  const best = (filmId) => (stillsOf.get(filmId) || [])
+    .slice().sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0))[0] || null;
+  const chosen = spotlightFilm(credits, seen);
+  if (chosen && best(chosen.id)) return { film: chosen, hero: best(chosen.id).file_path, showsPerson: true };
+  const films = (credits.cast || []).filter((c) => c?.id && stillsOf.has(c.id))
+    .sort((a, b) => (seen.has(b.id) - seen.has(a.id)) || (b.vote_count || 0) - (a.vote_count || 0));
+  if (films[0]) return { film: films[0], hero: best(films[0].id).file_path, showsPerson: true };
+  return { film: chosen, hero: chosen?.backdrop_path || null, showsPerson: false };
+}
+
 // --- The box office -------------------------------------------------------------
 
 /**
@@ -323,6 +355,7 @@ module.exports = {
   chooseSpotlight,
   spotlightBrief,
   spotlightFilm,
+  spotlightPicture,
   latestWeekend,
   boxOfficeBrief,
   logColumnBrief,
