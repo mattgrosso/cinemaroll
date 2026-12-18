@@ -50,12 +50,16 @@ import { appBadgeCount, badgeExtrasShown, withoutPendingAwards } from "../assets
 import { pendingFriendRequests, readFriendRequestSnoozes } from "../assets/javascript/friendRequests.js";
 import { readNoticeDismissals } from "../assets/javascript/homeNotices.js";
 import { showtimesWaiting, readShowtimesSeenAt, resolveShowtimesSeenAt, SHOWTIMES_SEEN_KEY, SHOWTIMES_SEEN_PATH } from "../assets/javascript/showtimesUnread.js";
+import { showtimesPushCount, isListingsTagFor } from "../assets/javascript/showtimesPushHint.js";
 import { deviceLabel, mergeLogs, worthLogging, readSwPushLog } from "../assets/javascript/badgeLog.js";
 import { ticketsMark } from "../assets/javascript/showtimesTickets.js";
 import { buildNewsletterProfile, buildPeopleList } from "../assets/javascript/newsletterProfile.js";
 import { includeShortsSetting, withoutShorts } from "../assets/javascript/shorts.js";
 const PEOPLE_PUBLISH_EVERY_MS = 6 * 60 * 60 * 1000;
 let peoplePublishedAt = 0;
+// The board read in flight, if any: the iOS shell's foreground signal and the
+// page's visibilitychange both arrive on one return, and one read serves both.
+let theaterBoardInFlight = null;
 // The newsletter profile now carries the reader's last fortnight (its "From
 // your log" column, 2026-11-20), so it is refreshed after library syncs too,
 // not only on opt-in and rebuild; at most every three hours.
@@ -743,6 +747,11 @@ export default createStore({
     // When loadTheaterBoard last committed (0 = never). The icon badge's
     // Showtimes count re-reads the board when this is older than a sweep.
     theaterBoardLoadedAt: 0,
+    // Films named by "New showtimes" pushes still on the phone when the app
+    // came forward (showtimesPushHint.js), and when that was read. Counted
+    // on Home's Watchlist button until a board read after it says the real
+    // number (report 2026-12-18: the read took ~6.5s, and Home showed none).
+    showtimesPushHint: { count: 0, at: 0 },
     theaterDismissedLoadedAt: 0, // 0 = this device hasn't read its dismissals yet: no film counts on the icon until it has (2026-11-06)
     lastBadge: null, // the last number this device put on the icon, with its parts (badgeLog.js)
     lastBadgeLogged: null,
@@ -936,10 +945,13 @@ export default createStore({
     },
     showtimesBadgeCount (state) {
       if (state.pushPrefs?.showtimes !== true) return 0;
+      // A push's count stands only until a board read after it.
+      const hint = state.showtimesPushHint;
+      const pushed = hint?.count && (state.theaterBoardLoadedAt || 0) < hint.at ? hint.count : 0;
       // A board with no dismissals beside it counts the whole board (~50):
       // never that from a device that simply hasn't read them yet.
-      if (!state.theaterDismissedLoadedAt) return 0;
-      return showtimesWaiting({
+      if (!state.theaterDismissedLoadedAt) return pushed;
+      return pushed + showtimesWaiting({
         board: state.theaterBoard,
         dismissed: state.theaterDismissed || {},
         reminders: state.theaterReminders || {},
@@ -1171,6 +1183,9 @@ export default createStore({
     },
     setNewsletterIssue (state, value) {
       state.newsletterIssue = value || null;
+    },
+    setShowtimesPushHint (state, { count = 0, at = Date.now() } = {}) {
+      state.showtimesPushHint = { count: Math.max(0, Number(count) || 0), at };
     },
     setTheaterBoard (state, value) {
       state.theaterBoard = value || null;
@@ -3537,7 +3552,26 @@ export default createStore({
     // issue ever written.
     // The Showtimes screen and its Insights card. One read; the sweep
     // rewrites the board every 15 minutes and nothing here edits it.
-    async loadTheaterBoard (context) {
+    loadTheaterBoard (context) {
+      if (!context.getters.databaseTopKey) return Promise.resolve(null);
+      if (!theaterBoardInFlight) {
+        theaterBoardInFlight = context.dispatch('readTheaterBoard')
+          .finally(() => { theaterBoardInFlight = null; });
+      }
+      return theaterBoardInFlight;
+    },
+    // Coming forward: what the "New showtimes" pushes still on the phone said
+    // (tags from takeDeliveredNotifications). Their count is on Home's
+    // Watchlist button at once; a board read follows and says the real number.
+    // `since` is when the app came forward: a board read after it already
+    // knows these films.
+    async noteShowtimesPushes (context, { tags = [], since = Date.now() } = {}) {
+      const count = showtimesPushCount(tags);
+      if (!count || (context.state.theaterBoardLoadedAt || 0) >= since) return;
+      context.commit('setShowtimesPushHint', { count, at: since });
+      context.dispatch('refreshAppBadge', { boardRead: true }).catch(() => {});
+    },
+    async readTheaterBoard (context) {
       const root = context.getters.databaseTopKey;
       if (!root) return null;
       const [boardSnap, dismissedSnap, remindersSnap, seenSnap] = await Promise.all([
@@ -3617,7 +3651,7 @@ export default createStore({
       const root = context.getters.databaseTopKey;
       if (!root || !theaterKey || !slug) return;
       // Dealt with here, so its notifications go too (the new-listing one and any reminder).
-      if (!restore) closeNotificationsWhere((tag) => tag === `listings-${slug}` || tag.startsWith(`remind-${theaterKey}-${slug}-`));
+      if (!restore) closeNotificationsWhere((tag) => isListingsTagFor(tag, slug) || tag.startsWith(`remind-${theaterKey}-${slug}-`));
       const value = restore ? null : (tickets ? ticketsMark(Date.now()) : Date.now());
       await context.dispatch('writeDurably', { path: `theaters/dismissed/${theaterKey}/${slug}`, value });
     },
@@ -3778,7 +3812,8 @@ export default createStore({
     // `{ cameForward: true }` (App.vue, the app coming to the front): re-read
     // the Showtimes board even inside its 15 minutes, since a push about new
     // films is what usually brings the app forward.
-    async refreshAppBadge (context, { cameForward = false } = {}) {
+    async refreshAppBadge (context, { cameForward = false, boardRead = false } = {}) {
+      const startedAt = Date.now();
       // The iOS shell has no Badging API; it sets the icon's number itself (utils/nativeShell.js).
       const shellBadge = isNativeShell() && nativePushAvailable();
       if (typeof navigator === 'undefined' || (!navigator.setAppBadge && !shellBadge)) return;
@@ -3796,11 +3831,13 @@ export default createStore({
       // minutes, so it's re-read at most that often, and only when online.
       const prefs = context.state.pushPrefs || {};
       let films = 0;
+      let boardMs = null; // how long the board read kept the count waiting (report 2026-12-18)
       if (prefs.showtimes === true) {
         const age = Date.now() - (context.state.theaterBoardLoadedAt || 0);
-        const stale = age > (cameForward ? THEATER_BOARD_JUST_READ_MS : THEATER_BOARD_FRESH_MS);
+        const stale = boardRead || age > (cameForward ? THEATER_BOARD_JUST_READ_MS : THEATER_BOARD_FRESH_MS);
         if (stale && context.state.isOnline !== false) {
           try { await context.dispatch('loadTheaterBoard'); } catch { /* keep what we have */ }
+          boardMs = Date.now() - startedAt;
         }
         films = context.getters.showtimesBadgeCount;
       }
@@ -3832,7 +3869,10 @@ export default createStore({
         dismissed: Object.values(context.state.theaterDismissed || {}).reduce((n, t) => n + Object.keys(t || {}).length, 0),
         dismissedLoaded: Boolean(context.state.theaterDismissedLoadedAt),
         boardListings: (context.state.theaterBoard?.theaters || []).reduce((n, t) => n + (t.listings || []).length, 0),
-        boardAt: Number(context.state.theaterBoard?.updatedAt) || 0
+        boardAt: Number(context.state.theaterBoard?.updatedAt) || 0,
+        cameForward,
+        boardMs,
+        pushHint: context.state.showtimesPushHint?.count || 0
       };
       context.commit('setLastBadge', record);
       try {

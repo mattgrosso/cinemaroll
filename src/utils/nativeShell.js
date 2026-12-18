@@ -144,6 +144,22 @@ export function clearNativeNotifications (match = null) {
 }
 
 /**
+ * The tags of the notifications still showing (report 2026-12-18: a waiting
+ * "New showtimes" push says how many films, so Home can show the number
+ * before the board is read again). Resolves [] if the shell doesn't answer.
+ */
+export function listNativeNotificationTags (timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve([]), timeoutMs);
+    window.__cinemarollDelivered = (shown) => {
+      clearTimeout(timer);
+      resolve((Array.isArray(shown) ? shown : []).map((n) => n?.tag || ''));
+    };
+    if (!post('cinemarollDelivered', {})) { clearTimeout(timer); resolve([]); }
+  });
+}
+
+/**
  * The shell found its screen blank and loaded the site again (AppDelegate
  * `heal`, 2026-12-11), leaving what it saw in `?healed=`. Returns that note
  * and takes it out of the address; null on every ordinary load.

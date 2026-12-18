@@ -1710,7 +1710,10 @@ function composeListingMessages (fresh) {
   return [{
     title: 'New showtimes',
     body,
-    tag: `listings-${list[0].slug}`,
+    // The count rides in the tag, the one thing the iOS shell shows the page
+    // of a delivered notification: Home's Watchlist button reads it the moment
+    // the app comes forward (src/assets/javascript/showtimesPushHint.js).
+    tag: `listings${titles.length}-${list[0].slug}`,
     navigate: '/showtimes'
   }];
 }

@@ -88,7 +88,15 @@ first attempt at the games scroll-to-top do nothing at all.
   after a new-showtimes push):** the iOS shell's `cinemaroll-foreground` and the page's
   visibilitychange both run App.vue's `cameToFront`, which calls
   `refreshAppBadge({ cameForward: true })`: the board is re-read unless read in the last 10s,
-  not only after 15 minutes. Anything else a return should do goes in `cameToFront`. The Lambda never counts
+  not only after 15 minutes. Anything else a return should do goes in `cameToFront`.
+  **…and the push itself carries the number (2026-12-18, same evening: the re-read took ~6.5s
+  after 42 minutes away, and the Watchlist button sat empty till then).** The "New showtimes"
+  tag is `listings<n>-<first slug>`, n = films named (the iOS shell shows the page only each
+  delivered notification's tag). `takeDeliveredNotifications` (push.js) reads the tags BEFORE
+  clearing them; `noteShowtimesPushes` puts the count in `showtimesPushHint`, which the
+  `showtimesBadgeCount` getter adds until a board read after the return (`at`) replaces it.
+  The two return signals share one board read (`theaterBoardInFlight`), and the badge record
+  carries `cameForward`, `boardMs` and `pushHint`. `showtimesPushHint.test.js`. The Lambda never counts
   friend requests, so they need nothing there. A new notice needs a place in `NOTICE_ORDER`, a
   `.notice-slot` wrapper with the X, and (if it owns its state) an `@notice` emit.
   `homeNoticeQueue.test.js` guards it.

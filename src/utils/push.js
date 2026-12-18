@@ -16,7 +16,7 @@
 
 import axios from 'axios';
 import { getAuth } from 'firebase/auth';
-import { isNativeShell, nativePushAvailable, nativeDevice, requestNativePush, clearNativeNotifications } from './nativeShell.js';
+import { isNativeShell, nativePushAvailable, nativeDevice, requestNativePush, clearNativeNotifications, listNativeNotificationTags } from './nativeShell.js';
 
 export function pushApiConfigured () {
   return Boolean(process.env.VUE_APP_PUSH_API_URL && process.env.VUE_APP_VAPID_PUBLIC_KEY);
@@ -325,4 +325,27 @@ export async function closeDeliveredNotifications () {
   } catch {
     // No worker yet, or the platform refused: they stay until swiped.
   }
+}
+
+/**
+ * Coming forward: note what the notifications still on the phone said, then
+ * take them all down. Returns their tags ([] when nothing can be read).
+ * Report 2026-12-18: they were cleared unread, and the "New showtimes" one
+ * was the only thing that already knew how many films were waiting.
+ */
+export async function takeDeliveredNotifications () {
+  let tags = [];
+  try {
+    if (isNativeShell()) {
+      tags = await listNativeNotificationTags();
+    } else {
+      const registration = await navigator.serviceWorker?.getRegistration();
+      const notifications = await registration?.getNotifications?.();
+      tags = (notifications || []).map((n) => n.tag || '');
+    }
+  } catch {
+    // Nothing to read: the board read will say.
+  }
+  await closeDeliveredNotifications();
+  return tags;
 }

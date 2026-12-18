@@ -51,7 +51,7 @@ import { flushStashedBugReports } from "./utils/bugReports.js";
 import { isNativeShell, takeHealNote } from "./utils/nativeShell.js";
 import { reloadForUpdate, watchForStalledReload, isSafeMomentForReload, shouldAutoAttempt, markUpdateLanded, recordWorkerState, checkWorkerOnce, isFreshMoment, runUpdateCheck, QUIET_MS } from "./utils/appUpdate.js";
 import { fetchWithTimeout } from "./utils/networkHealth.js";
-import { refreshSubscriptionIfGranted, closeDeliveredNotifications } from "./utils/push.js";
+import { refreshSubscriptionIfGranted, takeDeliveredNotifications } from "./utils/push.js";
 
 export default {
   name: "Cinema-Roll",
@@ -163,7 +163,7 @@ export default {
       // Opening the app sets the icon badge to the chores actually waiting
       // (it used to clear it, which left the icon blank with work to do).
       this.$store.dispatch('refreshAppBadge');
-      closeDeliveredNotifications();
+      this.readDeliveredNotifications();
       this.$store.dispatch('uploadSwPushLog');
       await this.$store.dispatch('loadPushState');
       await refreshSubscriptionIfGranted(this.$store);
@@ -180,9 +180,18 @@ export default {
       // the chores still waiting stay on the icon. A push about new
       // showtimes is often what brought it forward, so the board is re-read.
       this.$store.dispatch('refreshAppBadge', { cameForward: true });
-      closeDeliveredNotifications();
+      this.readDeliveredNotifications();
       // Awards changed on another device: a few bytes to find out.
       this.$store.dispatch('ensurePersonalAwards');
+    },
+    // A "New showtimes" push still on the phone already knows how many films
+    // are waiting: Home's Watchlist button shows that at once, before the
+    // board read (report 2026-12-18: ~6.5s of nothing). Then they come down.
+    readDeliveredNotifications () {
+      const since = Date.now();
+      takeDeliveredNotifications()
+        .then((tags) => this.$store.dispatch('noteShowtimesPushes', { tags, since }))
+        .catch(() => {});
     },
     schedulePushDigest () {
       // Trailing-edge debounce: a backfill or delta sync can replace the

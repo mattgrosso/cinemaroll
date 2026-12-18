@@ -966,14 +966,14 @@ describe('theater listings', () => {
     expect(messages[0]).toEqual({
       title: 'New showtimes',
       body: `${fresh[0].title}, ${fresh[1].title}, Glory, Digger`,
-      tag: 'listings-advance-screening-dune-part-three',
+      tag: 'listings4-advance-screening-dune-part-three',
       navigate: '/showtimes'
     });
   });
 
   it('a lone listing still says just its title - no theater, no date', () => {
     const [m] = composeListingMessages([{ slug: 'a', title: 'Faust', firstShowTime: '2026-10-02T19:00:00', url: 'u' }]);
-    expect(m).toEqual({ title: 'New showtimes', body: 'Faust', tag: 'listings-a', navigate: '/showtimes' });
+    expect(m).toEqual({ title: 'New showtimes', body: 'Faust', tag: 'listings1-a', navigate: '/showtimes' });
   });
 
   it('a long list is cut short with a count of the rest, and a film at two theaters is named once', () => {
