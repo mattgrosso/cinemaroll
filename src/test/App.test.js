@@ -160,6 +160,29 @@ describe('App - offline detection + pending-write flush wiring', () => {
     expect(store.dispatch.mock.calls.filter((call) => call[0] === 'flushPendingWrites')).toHaveLength(3)
   })
 
+  // Report 2026-12-18: a push about new showtimes brought the iOS shell
+  // forward and Home showed nothing. The shell's own signal checked for an
+  // update but never recounted, and the page's visibilitychange (which did)
+  // doesn't reliably fire there.
+  it('recounts the badge, re-reading Showtimes, when the iOS shell comes to the front', () => {
+    const { listeners, store } = factory()
+
+    listeners['window:cinemaroll-foreground']()
+
+    expect(store.dispatch).toHaveBeenCalledWith('refreshAppBadge', { cameForward: true })
+    expect(store.dispatch).toHaveBeenCalledWith('ensurePersonalAwards')
+    expect(store.dispatch).toHaveBeenCalledWith('flushPendingWrites')
+  })
+
+  it('does the same when the page itself becomes visible', () => {
+    const { listeners, store } = factory()
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+
+    listeners['document:visibilitychange']()
+
+    expect(store.dispatch).toHaveBeenCalledWith('refreshAppBadge', { cameForward: true })
+  })
+
   it('attempts a flush on the periodic interval backstop too', async () => {
     const { store } = factory()
 

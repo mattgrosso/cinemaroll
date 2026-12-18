@@ -83,7 +83,12 @@ first attempt at the games scroll-to-top do nothing at all.
   everything. `theaters/seenAt` holds the latest visit on any device: `markShowtimesSeen`
   writes it (durably) on opening the screen, `loadTheaterBoard` takes the later of it and
   the local value (`resolveShowtimesSeenAt`), and never-opened-anywhere counts as NOW,
-  never as 0. The Lambda uses `badgeSeenAt(digest, account)`, the later of the two. The Lambda never counts
+  never as 0. The Lambda uses `badgeSeenAt(digest, account)`, the later of the two.
+  **Coming to the front re-reads the board (2026-12-18, "no indication on the home screen"
+  after a new-showtimes push):** the iOS shell's `cinemaroll-foreground` and the page's
+  visibilitychange both run App.vue's `cameToFront`, which calls
+  `refreshAppBadge({ cameForward: true })`: the board is re-read unless read in the last 10s,
+  not only after 15 minutes. Anything else a return should do goes in `cameToFront`. The Lambda never counts
   friend requests, so they need nothing there. A new notice needs a place in `NOTICE_ORDER`, a
   `.notice-slot` wrapper with the X, and (if it owns its state) an `@notice` emit.
   `homeNoticeQueue.test.js` guards it.

@@ -169,6 +169,21 @@ export default {
       await refreshSubscriptionIfGranted(this.$store);
       this.$store.dispatch('publishPushDigest');
     },
+    // The app came to the front: the page became visible, or the iOS shell
+    // said so (its web view's visibility events aren't reliable).
+    cameToFront () {
+      this.lastBecameVisibleAt = Date.now();
+      this.checkForServiceWorkerUpdate();
+      this.attemptPendingWritesFlush();
+      // Foregrounding an installed PWA doesn't re-run initializePush.
+      // Recount rather than clear: a friend-log push's extra one drops,
+      // the chores still waiting stay on the icon. A push about new
+      // showtimes is often what brought it forward, so the board is re-read.
+      this.$store.dispatch('refreshAppBadge', { cameForward: true });
+      closeDeliveredNotifications();
+      // Awards changed on another device: a few bytes to find out.
+      this.$store.dispatch('ensurePersonalAwards');
+    },
     schedulePushDigest () {
       // Trailing-edge debounce: a backfill or delta sync can replace the
       // library many times in a burst, and one digest at the end is worth
@@ -405,24 +420,13 @@ export default {
     // The shell reloaded a blank screen: say what it saw (reaches Sentry).
     const healed = isNativeShell() ? takeHealNote() : null;
     if (healed) console.error(`The iOS shell found a blank screen and loaded again: ${healed}`);
-    window.addEventListener('cinemaroll-foreground', () => {
-      this.lastBecameVisibleAt = Date.now();
-      this.checkForServiceWorkerUpdate();
-      this.attemptPendingWritesFlush();
-      this.$store.dispatch('ensurePersonalAwards');
-    });
+    // Both mean the same return, so both do the same thing (report
+    // 2026-12-18: the shell's signal skipped the recount, and Home showed no
+    // new showtimes after a push about them until the Watchlist was opened).
+    window.addEventListener('cinemaroll-foreground', () => this.cameToFront());
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        this.lastBecameVisibleAt = Date.now();
-        this.checkForServiceWorkerUpdate();
-        this.attemptPendingWritesFlush();
-        // Foregrounding an installed PWA doesn't re-run initializePush.
-        // Recount rather than clear: a friend-log push's extra one drops,
-        // the chores still waiting stay on the icon.
-        this.$store.dispatch('refreshAppBadge');
-        closeDeliveredNotifications();
-        // Awards changed on another device: a few bytes to find out.
-        this.$store.dispatch('ensurePersonalAwards');
+        this.cameToFront();
       } else {
         // Leaving: the icon should show what's left, as of now.
         this.$store.dispatch('refreshAppBadge');

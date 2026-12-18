@@ -88,6 +88,12 @@ const NEWSLETTER_REBUILD_POLL_MS = 5000;
 const NEWSLETTER_REBUILD_TRIES = 30;
 // The push sweep rewrites the theater board every 15 minutes.
 const THEATER_BOARD_FRESH_MS = 15 * 60 * 1000;
+// Coming to the front re-reads the board however recent the last read (report
+// 2026-12-18: a "new showtimes" push, then Home showed nothing, because the
+// board read a few minutes before the push still counted as fresh). The iOS
+// shell's foreground signal and the page's own visibilitychange can both fire
+// for one return; a read this recent covers both.
+const THEATER_BOARD_JUST_READ_MS = 10 * 1000;
 import { pushPrefsWithDefaults } from "../assets/javascript/pushPrefs.js";
 import { pendingUpdates, reconcilePending } from "../assets/javascript/recommendationStats.js";
 import { toInterchange, profileFromFeed, buildInvite, parseInvite, buildConnectRequest, normalizeInboxRequests, buildDirectoryEntry, normalizeDirectory, findSubscription, dedupeExternalFriends, FEDERATED_APPS } from "../assets/javascript/interchange.js";
@@ -3769,7 +3775,10 @@ export default createStore({
     // Set by the app itself, not only by a push, so it's right on any device
     // the moment you leave the app. Zero clears it. The Badging API needs
     // notification permission on iOS; without it this quietly does nothing.
-    async refreshAppBadge (context) {
+    // `{ cameForward: true }` (App.vue, the app coming to the front): re-read
+    // the Showtimes board even inside its 15 minutes, since a push about new
+    // films is what usually brings the app forward.
+    async refreshAppBadge (context, { cameForward = false } = {}) {
       // The iOS shell has no Badging API; it sets the icon's number itself (utils/nativeShell.js).
       const shellBadge = isNativeShell() && nativePushAvailable();
       if (typeof navigator === 'undefined' || (!navigator.setAppBadge && !shellBadge)) return;
@@ -3788,7 +3797,8 @@ export default createStore({
       const prefs = context.state.pushPrefs || {};
       let films = 0;
       if (prefs.showtimes === true) {
-        const stale = Date.now() - (context.state.theaterBoardLoadedAt || 0) > THEATER_BOARD_FRESH_MS;
+        const age = Date.now() - (context.state.theaterBoardLoadedAt || 0);
+        const stale = age > (cameForward ? THEATER_BOARD_JUST_READ_MS : THEATER_BOARD_FRESH_MS);
         if (stale && context.state.isOnline !== false) {
           try { await context.dispatch('loadTheaterBoard'); } catch { /* keep what we have */ }
         }

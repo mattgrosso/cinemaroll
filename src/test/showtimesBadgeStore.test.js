@@ -127,6 +127,38 @@ describe('refreshAppBadge and Showtimes', () => {
     expect(getMock).not.toHaveBeenCalled();
   });
 
+  // Report 2026-12-18: the board was read a few minutes before a push about
+  // new films; coming to the front kept that copy (inside its 15 minutes),
+  // so Home showed nothing new until the Watchlist re-read it.
+  it('re-reads a board read minutes ago when the app comes to the front, and finds the new film', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const start = Date.now();
+      vi.setSystemTime(start);
+      store.commit('setPushPrefs', { showtimes: true });
+      await store.dispatch('refreshAppBadge');
+      expect(setAppBadge).toHaveBeenLastCalledWith(2);
+
+      // The sweep finds a third film; five minutes later the push brings the app forward.
+      BOARD.theaters[0].listings.push({ slug: 'd', firstSeenAt: 3 });
+      vi.setSystemTime(start + 5 * 60 * 1000);
+      await store.dispatch('refreshAppBadge'); // an ordinary recount keeps the copy
+      expect(setAppBadge).toHaveBeenLastCalledWith(2);
+      await store.dispatch('refreshAppBadge', { cameForward: true });
+      expect(setAppBadge).toHaveBeenLastCalledWith(3);
+      expect(store.getters.showtimesBadgeCount).toBe(3);
+
+      // The shell's signal and visibilitychange together read it once, not twice.
+      getMock.mockClear();
+      vi.setSystemTime(start + 5 * 60 * 1000 + 2000);
+      await store.dispatch('refreshAppBadge', { cameForward: true });
+      expect(getMock).not.toHaveBeenCalled();
+    } finally {
+      BOARD.theaters[0].listings.pop();
+      vi.useRealTimers();
+    }
+  });
+
   // Bug report 2026-10-30: the X on Home's Showtimes card hid the card, but
   // the icon kept its red number with nothing on screen to explain it.
   it('leaves out films whose Home card was put away today, until the count grows', async () => {
