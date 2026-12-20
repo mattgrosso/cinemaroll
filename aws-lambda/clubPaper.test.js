@@ -324,12 +324,12 @@ describe('the awards column', () => {
   const board = (picture, director) => ({ completed: true, lastUpdated: Date.parse('2026-12-01T00:00:00Z'), categories: { bestPicture: { winner: { movieId: picture, type: 'movie' }, nominees: [{ movieId: 2, type: 'movie' }] }, bestDirector: { winner: { movieId: picture, type: 'person', name: director } } } });
 
   it('puts the boards, their other years, the Academy and when they logged the winners on one sheet', () => {
-    const knox = { who: 'Knox', awardsName: "Ollie's", fresh: true, completed: true, touched: Date.parse('2026-12-01T00:00:00Z'), cats: boardFacts({ cr: board(1, 'Martin Scorsese') }, titleOf), others: [{ year: 2007, cats: boardFacts({ cr: board(3, 'Martin Scorsese') }, titleOf) }], watches: watchesFromLog({ a: { movie: { id: 1 }, ratings: [{ date: Date.parse('2016-05-01T00:00:00Z'), rating: 8 }, { date: Date.parse('2026-11-28T00:00:00Z'), rating: 9.25 }] } }) };
+    const knox = { who: 'Knox', awardsName: "Ollie's", fresh: true, completed: true, touched: Date.parse('2026-12-01T00:00:00Z'), cats: boardFacts({ cr: board(1, 'Martin Scorsese') }, titleOf), others: [{ year: 2007, cats: boardFacts({ cr: board(3, 'Martin Scorsese') }, titleOf) }], watches: watchesFromLog({ a: { movie: { id: 1 }, ratings: [{ date: Date.parse('2016-05-01T16:00:00Z'), rating: 8 }, { date: Date.parse('2026-11-28T16:00:00Z'), rating: 9.25 }] } }) };
     const nat = { who: 'Natalie', awardsName: 'The Roses', completed: true, cats: boardFacts({ cr: board(1, 'Alfonso Cuarón') }, titleOf), others: [], watches: {} };
     const { facts, posterChoices } = awardsSheet({ year: 2006, friends: [knox, nat], academy: academyYear(academy, 2006), academyPictures: academyBestPictures(academy), posters: { 'The Departed (2006)': 'https://image.tmdb.org/t/p/w342/1.jpg', 'Zodiac (2007)': 'https://x/z.jpg' } });
     const k = facts.friends[0];
     expect(k.theirAwardsAreCalled).toBe("Ollie's");
-    expect(k.picks[0]).toMatchObject({ category: 'Best Picture', winner: 'The Departed (2006)', alsoNominated: ['Children of Men (2006)'], academy: 'won the Oscar', winnerWatched: { firstLogged: '2016-05-01', yearsAfterRelease: 10, timesLogged: 2, lastLogged: '2026-11-28', latestRating: 9.25 } });
+    expect(k.picks[0]).toMatchObject({ category: 'Best Picture', winner: 'The Departed (2006)', alsoNominated: ['Children of Men (2006)'], academy: 'won the Oscar', winnerWatched: { firstLogged: 'May 1, 2016', yearsAfterRelease: 10, timesLogged: 2, lastLogged: 'November 28, 2026', latestRating: 9.25 } });
     expect(k.picks[1]).toMatchObject({ winner: 'Martin Scorsese (The Departed (2006))', academy: 'won the Oscar' });
     expect(facts.friends[1].picks[1].academy).toBe('not nominated by the Academy');
     expect(k.otherYears.bestPictures).toEqual([{ year: 2007, film: 'No Country for Old Men (2007)' }]);
@@ -371,7 +371,7 @@ describe('the awards column', () => {
       'knox/personalAwards': { 2006: true },
       'knox/personalAwards/2006/lastUpdated': 5,
       'knox/personalAwards/2006': board(1, 'Martin Scorsese'),
-      'knox/movieLog': { a: { movie: { id: 1 }, ratings: [{ date: Date.parse('2016-05-01T00:00:00Z'), rating: 8 }] } }
+      'knox/movieLog': { a: { movie: { id: 1 }, ratings: [{ date: Date.parse('2016-05-01T16:00:00Z'), rating: 8 }] } }
     };
     const writes = {};
     const db = { get: async (p) => (p in writes ? writes[p] : data[p] ?? null), set: async (p, v) => { writes[p] = v; } };
@@ -393,7 +393,7 @@ describe('the awards column', () => {
     const first = awardsOf(await build(Date.parse('2026-12-20T08:15:00-05:00')));
     expect(first.map((i) => i.title)).toEqual(['Boston, 2006']);
     expect(first[0].content_html).toContain('<h4>Knox\'s 2006 awards</h4>');
-    expect(sheets[0].facts.friends[0].picks[0]).toMatchObject({ academy: 'won the Oscar', winnerWatched: { firstLogged: '2016-05-01', yearsAfterRelease: 10 } });
+    expect(sheets[0].facts.friends[0].picks[0]).toMatchObject({ academy: 'won the Oscar', winnerWatched: { firstLogged: 'May 1, 2016', yearsAfterRelease: 10 } });
     expect(writes['me/paper/club/awards'].recent).toEqual([{ headline: 'Boston, 2006', angle: 'the Academy agrees' }]);
     // By hand: the year again, under an id of its own, the pool untouched.
     const again = awardsOf(await build(Date.parse('2026-12-20T09:00:00-05:00'), { rewriteYear: 2006 }));

@@ -622,7 +622,8 @@ function clubAwardsStory ({ year, pieces, at, week }) {
 // and the full boards follow at the foot (`writtenAwardsItem`). Any failure on the
 // way tells the year the old way (clubAwardsStory). One call a week, ~10 cents.
 
-const ISO_DAY = (ms) => new Date(ms).toISOString().slice(0, 10);
+// Dates as a paper prints them (the first trial, 2026-12-20, wrote "logged it on 2014-11-13").
+const ISO_DAY = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
 const yearOfTitle = (title) => { const m = String(title || '').match(/\((\d{4})\)\s*$/); return m ? Number(m[1]) : null; };
 const ACADEMY_KEYS = ['best picture', 'best director', 'best actor', 'best actress', 'best supporting actor', 'best supporting actress'];
 
@@ -871,7 +872,7 @@ const AWARDS_TOOL = {
 
 const AWARDS_SYSTEM = `You write the Film Club's awards column in one person's own morning paper. His friends keep their own personal film awards in Cinema Roll, a year at a time, each friend under a name they chose for their awards (Natalie's are the Roses, say). This week's column announces every friend's winners for one film year, as a good arts page would announce a ceremony's winners: warm, specific, a little fun, written with care. It is not a list. The full boards are printed below your piece, so you do not have to name every category: lead with the top prizes and the winners worth talking about, and tell the story of the year through them.
 
-Find the angle. The sheet gives you what to work with: where friends agree and split; how this year's picks compare with each friend's other years (their Best Picture picks over time, people they keep honoring); how they line up with the Academy; and when each friend logged their winners in their film diary (firstLogged, how many years after the film came out, how many times, their latest rating out of 10). Watching habits make good material: a winner first logged decades after release, a winner logged many times, a winner logged days before the board was last edited. Note that firstLogged is when it entered their diary, which may be later than a first viewing long ago; say "logged", never "first saw". Pick the two or three most telling threads; do not march through the sheet.
+Find the angle. The sheet gives you what to work with: where friends agree and split; how this year's picks compare with each friend's other years (their Best Picture picks over time, people they keep honoring); how they line up with the Academy; and when each friend logged their winners in their film diary (firstLogged, how many years after the film came out, how many times, their latest rating out of 10). Watching habits make good material: a winner first logged decades after release, a winner logged many times, a winner logged days before the board was last edited. Note that firstLogged is when it entered their diary, which may be later than a first viewing long ago; say "logged", never "first saw". Pick the two or three most telling threads; do not march through the sheet. Use numbers sparingly: a rating or a date only where it tells something, and usually the month and year or "twenty years later" rather than the exact day.
 
 The hard rule: the sheet is the whole world. Use only names, titles, years, dates, numbers and ratings that appear in it. Add no trivia, plots, reputations, quotes or Oscar facts that are not on the sheet, even if you are sure of them. Do not invent what anyone thought or felt; their picks and ratings are what they thought. Refer to friends by first name. The reader is not one of the friends on the sheet; do not call him "you" for their picks.
 
