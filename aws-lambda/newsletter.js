@@ -64,7 +64,7 @@ const {
   showtimePosts
 } = require('./newsletterCompose.js');
 const letterboxd = require('./letterboxd.js');
-const { buildClubFeed, storedClubBody } = require('./clubPaper.js');
+const { buildClubFeed, storedClubBody, writeAwardsStory } = require('./clubPaper.js');
 const { fitNotification } = require('./pushFit.js');
 const {
   discoverReleases, enrichCandidate, anniversaryPool, trendingThisWeek, filmCard,
@@ -879,6 +879,19 @@ const clubTitleOf = async (tmdbId) => {
   // The title for the story's text and the poster for its grid (clubPaper.js posterGrid).
   return movie && movie.title ? { title: `${movie.title}${movie.release_date ? ` (${movie.release_date.slice(0, 4)})` : ''}`, poster: movie.poster_path ? `https://image.tmdb.org/t/p/w342${movie.poster_path}` : null } : null;
 };
+// The week's awards column (clubPaper.js writeAwardsStory): a Movie Log friend's whole feed for when
+// they logged their winners, and the app's own Academy Awards file. Both read only on the Sunday turn.
+const clubReadExternalMovies = async (feedUrl) => {
+  const res = await fetch(feedUrl, { cache: 'no-store', signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`feed responded ${res.status}`);
+  const doc = await res.json();
+  return (doc && Array.isArray(doc.movies) ? doc.movies : []).map((m) => ({ tmdbId: Number(m && m.tmdbId) || null, rating: m && m.rating, viewings: (m && Array.isArray(m.viewings) ? m.viewings : []).map((v) => ({ watchedAt: v && v.watchedAt })) }));
+};
+const clubAcademyRecords = async () => {
+  const res = await fetch('https://www.cinemaroll.org/data/academy-awards.json', { signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`academy awards responded ${res.status}`);
+  return res.json();
+};
 // --- Stories from the log (logPaper.js): /log/<FEED_TOKEN>, built each morning --------
 
 const { dueSheets, writeStory, storyItem, milestoneSheets, flatten, enrichMusic, soundtrackWiki, musicSheets, logAsSet, forgetUnreached } = require('./logPaper.js');
@@ -1001,9 +1014,20 @@ const logFeed = async (topKey) => {
 
 // Built on a schedule and kept as a string (RTDB would drop empty arrays and refuse some keys).
 const CLUB_STORE = (topKey) => `${topKey}/paper/club/feed`;
-const buildAndStoreClubFeed = async (topKey) => {
+// `scheduled`: the 15-minute build, the only one that turns the week and writes the awards column
+// (a live build for a reader waiting 12 s must not wait on the writer). `awardsYear`: that year written again.
+const buildAndStoreClubFeed = async (topKey, { scheduled = false, awardsYear = null } = {}) => {
   const started = Date.now();
-  const feed = await buildClubFeed({ topKey, db: { get: dbGet, set: dbSet }, readExternal: clubReadExternal, titleOf: clubTitleOf, log: console.log });
+  const feed = await buildClubFeed({
+    topKey,
+    db: { get: dbGet, set: dbSet },
+    readExternal: clubReadExternal,
+    titleOf: clubTitleOf,
+    log: console.log,
+    turnWeek: scheduled,
+    ...(scheduled ? { writeAwards: (facts, recent) => writeAwardsStory(client, facts, recent), readExternalMovies: clubReadExternalMovies, academyRecords: clubAcademyRecords } : {}),
+    ...(scheduled && awardsYear != null ? { rewriteYear: Number(awardsYear) } : {})
+  });
   const body = JSON.stringify(feed);
   await dbSet(CLUB_STORE(topKey), { builtAt: Date.now(), body }).catch((error) => console.log(`club paper: store failed: ${error.message}`));
   console.log(`club paper: built ${feed.items.length} items in ${Date.now() - started} ms`);
@@ -1146,7 +1170,7 @@ exports.handler = async (event, context) => {
   }
   // The Film Club feed, built ahead (EventBridge `cinemaroll-club-paper`, { clubPaper: true }).
   if (event?.clubPaper) {
-    const body = await buildAndStoreClubFeed(process.env.FEED_ACCOUNT || 'mattgrosso-gmail-com');
+    const body = await buildAndStoreClubFeed(process.env.FEED_ACCOUNT || 'mattgrosso-gmail-com', { scheduled: true, awardsYear: Number.isInteger(event.awardsYear) ? event.awardsYear : null });
     return { ok: true, bytes: body.length };
   }
   // EventBridge sends no requestContext; API Gateway always does.

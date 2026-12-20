@@ -361,6 +361,15 @@ Best Picture (posters side by side), then each board under its own heading (the 
 year with one board reads as before ("Knox's 1988 Ollie's: …"). Told stories are kept in the state's `stories`
 (21 days). The pool's first look counted everything out there as told. A told year returns only when a board in it
 changes. The March hold still applies before a board can join.
+**Written by Opus** (Matt, 2026-12-20, on "2006: the club's awards": "write them as real articles … look back at their
+previous awards … like when they watch stuff"): on the Sunday turn `gatherAwardsFacts` puts the year on one fact sheet
+(`awardsSheet`: each board's picks, each friend's other years with their Best Pictures, people they honor again and how often
+their Best Picture matches the Academy's, the Academy's year from `www.cinemaroll.org/data/academy-awards.json`, and when each
+friend logged each winner, from their whole `movieLog` or Movie Log feed, read only then), `writeAwardsStory` (Opus, strict tool,
+facts only, posters named from `posterChoices`) writes it, and `writtenAwardsItem` sets it with the full boards under "The full
+boards". Only the scheduled build writes (`turnWeek`; a reader's live build never turns the week). Any failure tells the year the old
+way (`clubAwardsStory`). `state.recent` keeps the last headlines and angles. By hand: `{"clubPaper":true,"awardsYear":2006}` writes a
+year again under a new id, the pool untouched. About 10 cents a week.
 
 ## Stories from the log for Newsprinted (2026-10-28)
 `aws-lambda/logPaper.js` (tests beside it) turns Matt's own log into short

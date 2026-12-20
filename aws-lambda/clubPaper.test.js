@@ -310,3 +310,100 @@ describe('the stored club feed', () => {
     expect(storedClubBody({ builtAt: now + 10 * 60 * 1000, body: '{}' }, now)).toBeNull();
   });
 });
+
+describe('the awards column', () => {
+  const { awardsSheet, boardFacts, watchesFromLog, academyYear, academyBestPictures, writtenAwardsItem } = require('./clubPaper.js');
+  const titles = { 1: 'The Departed (2006)', 2: 'Children of Men (2006)', 3: 'No Country for Old Men (2007)', 4: 'There Will Be Blood (2007)' };
+  const titleOf = (id) => titles[id] || null;
+  const academy = [
+    { year: 2006, category: 'Best Picture', isWinner: '1', tmdb: '1', title: 'The Departed', names: [] },
+    { year: 2006, category: 'Best Picture', isWinner: '0', tmdb: '9', title: 'Babel', names: [] },
+    { year: 2006, category: 'Best Director', isWinner: '1', tmdb: '1', title: 'The Departed', names: [{ name: 'Martin Scorsese' }] },
+    { year: 2007, category: 'Best Picture', isWinner: '1', tmdb: '3', title: 'No Country for Old Men', names: [] }
+  ];
+  const board = (picture, director) => ({ completed: true, lastUpdated: Date.parse('2026-12-01T00:00:00Z'), categories: { bestPicture: { winner: { movieId: picture, type: 'movie' }, nominees: [{ movieId: 2, type: 'movie' }] }, bestDirector: { winner: { movieId: picture, type: 'person', name: director } } } });
+
+  it('puts the boards, their other years, the Academy and when they logged the winners on one sheet', () => {
+    const knox = { who: 'Knox', awardsName: "Ollie's", fresh: true, completed: true, touched: Date.parse('2026-12-01T00:00:00Z'), cats: boardFacts({ cr: board(1, 'Martin Scorsese') }, titleOf), others: [{ year: 2007, cats: boardFacts({ cr: board(3, 'Martin Scorsese') }, titleOf) }], watches: watchesFromLog({ a: { movie: { id: 1 }, ratings: [{ date: Date.parse('2016-05-01T00:00:00Z'), rating: 8 }, { date: Date.parse('2026-11-28T00:00:00Z'), rating: 9.25 }] } }) };
+    const nat = { who: 'Natalie', awardsName: 'The Roses', completed: true, cats: boardFacts({ cr: board(1, 'Alfonso Cuarón') }, titleOf), others: [], watches: {} };
+    const { facts, posterChoices } = awardsSheet({ year: 2006, friends: [knox, nat], academy: academyYear(academy, 2006), academyPictures: academyBestPictures(academy), posters: { 'The Departed (2006)': 'https://image.tmdb.org/t/p/w342/1.jpg', 'Zodiac (2007)': 'https://x/z.jpg' } });
+    const k = facts.friends[0];
+    expect(k.theirAwardsAreCalled).toBe("Ollie's");
+    expect(k.picks[0]).toMatchObject({ category: 'Best Picture', winner: 'The Departed (2006)', alsoNominated: ['Children of Men (2006)'], academy: 'won the Oscar', winnerWatched: { firstLogged: '2016-05-01', yearsAfterRelease: 10, timesLogged: 2, lastLogged: '2026-11-28', latestRating: 9.25 } });
+    expect(k.picks[1]).toMatchObject({ winner: 'Martin Scorsese (The Departed (2006))', academy: 'won the Oscar' });
+    expect(facts.friends[1].picks[1].academy).toBe('not nominated by the Academy');
+    expect(k.otherYears.bestPictures).toEqual([{ year: 2007, film: 'No Country for Old Men (2007)' }]);
+    expect(k.otherYears.winnersWhoWonInOtherYearsToo[0].name).toBe('Martin Scorsese');
+    expect(k.bestPictureSameAsAcademy).toBe('2 of 2 years they and the Academy both have');
+    expect(facts.agreements).toEqual([{ category: 'Best Picture', winner: 'The Departed (2006)', friends: ['Knox', 'Natalie'] }]);
+    expect(facts.theAcademyThatYear['Best Picture']).toEqual({ won: ['The Departed'], nominated: ['Babel'] });
+    expect(posterChoices).toEqual(['The Departed (2006)']);
+  });
+
+  it('a Movie Log board reads the same way', () => {
+    const cats = boardFacts({ ml: { categories: [{ label: 'Best Director', winners: ['Martin Scorsese <i>(The Departed)</i>'], nominees: [] }], picks: [{ label: 'Best Director', film: 'The Departed', person: 'Martin Scorsese', tmdbId: 1 }] } }, titleOf);
+    expect(cats[0].winner).toEqual({ film: 'The Departed (2006)', filmId: 1, person: 'Martin Scorsese' });
+  });
+
+  it('the written piece keeps its posters and puts the full boards at the foot', () => {
+    const item = writtenAwardsItem({
+      year: 2006,
+      week: '2026-12-27',
+      at: 0,
+      story: { headline: 'Everyone goes to Boston', dek: 'The club agrees.', paragraphs: [{ heading: '', text: 'All for *The Departed* & more.', poster: 'The Departed (2006)' }, { heading: 'Then', text: 'Again.', poster: 'The Departed (2006)' }] },
+      pieces: [{ who: 'Knox', heading: "Knox's 2006 Ollie's", completed: true, html: '<h3>And the rest</h3><p>x</p>' }],
+      posters: { 'The Departed (2006)': 'https://image.tmdb.org/t/p/w342/1.jpg' },
+      image: 'https://image.tmdb.org/t/p/w342/1.jpg'
+    });
+    expect(item.id).toBe('club-awards-2006-2026-12-27');
+    expect(item.title).toBe('Everyone goes to Boston');
+    expect(item.summary).toBe('The club agrees.');
+    expect(item.content_html).toContain('<p>All for <i>The Departed</i> &amp; more.</p><figure><img src="https://image.tmdb.org/t/p/w500/1.jpg"');
+    expect(item.content_html.match(/<figure>/g)).toHaveLength(1);
+    expect(item.content_html).toContain("<hr><h3>The full board</h3><h4>Knox's 2006 Ollie's</h4><h5>And the rest</h5>");
+  });
+
+  it("on the Sunday turn the writer gets the sheet; a failure tells the year plainly; a reader's live build never turns the week", async () => {
+    const sun = Date.parse('2026-12-13T20:00:00Z');
+    const data = {
+      'social/friends/me': { knox: true },
+      'social/directory/knox/name': 'Knox Smith',
+      'knox/personalAwards': { 2006: true },
+      'knox/personalAwards/2006/lastUpdated': 5,
+      'knox/personalAwards/2006': board(1, 'Martin Scorsese'),
+      'knox/movieLog': { a: { movie: { id: 1 }, ratings: [{ date: Date.parse('2016-05-01T00:00:00Z'), rating: 8 }] } }
+    };
+    const writes = {};
+    const db = { get: async (p) => (p in writes ? writes[p] : data[p] ?? null), set: async (p, v) => { writes[p] = v; } };
+    const filmTitle = async (id) => ({ title: titles[id], poster: `https://image.tmdb.org/t/p/w342/${id}.jpg` });
+    const sheets = [];
+    let fail = false;
+    const writeAwards = async (facts, recent) => {
+      sheets.push({ facts, recent });
+      if (fail) throw new Error('model down');
+      return { headline: `Boston, ${facts.filmYear}`, angle: 'the Academy agrees', dek: 'Knox and the Academy.', paragraphs: [{ heading: '', text: 'One.', poster: 'The Departed (2006)' }, { heading: '', text: 'Two.', poster: '' }] };
+    };
+    const build = (now, extra = {}) => buildClubFeed({ topKey: 'me', db, now, readExternal: async () => null, titleOf: filmTitle, writeAwards, academyRecords: async () => academy, ...extra });
+    const awardsOf = (feed) => feed.items.filter((i) => i.id.startsWith('club-awards-'));
+    await build(sun);
+    data['knox/personalAwards/2006/lastUpdated'] = sun + 1000;
+    // A live build (turnWeek false) on the Sunday: nothing, and the week is still open.
+    expect(awardsOf(await build(Date.parse('2026-12-20T08:00:00-05:00'), { turnWeek: false }))).toEqual([]);
+    expect(sheets).toHaveLength(0);
+    const first = awardsOf(await build(Date.parse('2026-12-20T08:15:00-05:00')));
+    expect(first.map((i) => i.title)).toEqual(['Boston, 2006']);
+    expect(first[0].content_html).toContain('<h4>Knox\'s 2006 awards</h4>');
+    expect(sheets[0].facts.friends[0].picks[0]).toMatchObject({ academy: 'won the Oscar', winnerWatched: { firstLogged: '2016-05-01', yearsAfterRelease: 10 } });
+    expect(writes['me/paper/club/awards'].recent).toEqual([{ headline: 'Boston, 2006', angle: 'the Academy agrees' }]);
+    // By hand: the year again, under an id of its own, the pool untouched.
+    const again = awardsOf(await build(Date.parse('2026-12-20T09:00:00-05:00'), { rewriteYear: 2006 }));
+    expect(again).toHaveLength(2);
+    expect(again[0].id).toMatch(/^club-awards-2006-2026-12-20-r/);
+    expect(sheets[1].recent).toEqual([{ headline: 'Boston, 2006', angle: 'the Academy agrees' }]);
+    // The writer failing: the old story, so the year is never lost.
+    fail = true;
+    data['knox/personalAwards/2006/lastUpdated'] = sun + 5000;
+    const plainWeek = awardsOf(await build(Date.parse('2026-12-27T08:00:00-05:00')));
+    expect(plainWeek[0].title).toBe("Knox's 2006 awards: The Departed (2006) for Best Picture");
+  });
+});

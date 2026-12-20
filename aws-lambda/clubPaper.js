@@ -613,6 +613,380 @@ function clubAwardsStory ({ year, pieces, at, week }) {
   };
 }
 
+// --- the week's year as a written article (Matt, 2026-12-20, on "2006: the club's
+// awards": "write them as real articles, not just these like lists with pictures …
+// look back at their previous awards for interesting comparisons and trends … like
+// when they watch stuff"). On the Sunday turn the year's boards, each friend's other
+// years, the Academy's picks and when each friend logged their winners go on one
+// fact sheet (`awardsSheet`), Opus writes the piece from it (`writeAwardsStory`),
+// and the full boards follow at the foot (`writtenAwardsItem`). Any failure on the
+// way tells the year the old way (clubAwardsStory). One call a week, ~10 cents.
+
+const ISO_DAY = (ms) => new Date(ms).toISOString().slice(0, 10);
+const yearOfTitle = (title) => { const m = String(title || '').match(/\((\d{4})\)\s*$/); return m ? Number(m[1]) : null; };
+const ACADEMY_KEYS = ['best picture', 'best director', 'best actor', 'best actress', 'best supporting actor', 'best supporting actress'];
+
+/**
+ * A board as plain facts: [{ label, key, winner: { film, filmId, person } | null, nominees: [text] }].
+ * `cr` is a Cinema Roll board (titleOf names a TMDB id); `ml` a remembered Movie Log board. Pure.
+ */
+function boardFacts ({ cr, ml }, titleOf = () => null) {
+  const out = [];
+  if (cr) {
+    const textOf = (p) => {
+      if (!p) return null;
+      const film = titleOf(p.movieId) || null;
+      if (p.type === 'person' || p.name) return p.name || p.id ? `${p.name || p.id}${film ? ` (${film})` : ''}` : null;
+      return film;
+    };
+    for (const { label, data } of boardCategories(cr)) {
+      if (data.noNominees) continue;
+      const w = data.winner;
+      const winner = w && textOf(w) ? { film: titleOf(w.movieId) || null, filmId: Number(w.movieId) || null, person: (w.type === 'person' || w.name) ? String(w.name || w.id || '') || null : null } : null;
+      const nominees = [...new Set(listOf(data.nominees).map(textOf).filter(Boolean))].filter((n) => !winner || n !== textOf(w));
+      if (!winner && !nominees.length) continue;
+      out.push({ label, key: categoryMatchKey(label), winner, nominees });
+    }
+  } else if (ml && Array.isArray(ml.categories)) {
+    for (const c of ml.categories) {
+      const pick = (ml.picks || []).find((p) => p.label === c.label) || null;
+      const first = (c.winners || [])[0];
+      const isPerson = labelKind(c.label) === 'person';
+      const filmId = Number(pick?.tmdbId) || null;
+      const film = (filmId && titleOf(filmId)) || pick?.film || (isPerson ? plain(first).replace(/^.*\((.*)\)$/, '$1') : plain(first));
+      const winner = first ? { film, filmId, person: pick?.person ? plain(pick.person) : (isPerson ? plain(first).replace(/\s*\(.*\)$/, '') : null) } : null;
+      out.push({ label: c.label, key: categoryMatchKey(c.label), winner, nominees: (c.nominees || []).map(plain) });
+    }
+  }
+  return out;
+}
+
+/** When a friend logged each film: { tmdbId: { first, last, times, rating } }, from a Cinema Roll movieLog. Pure. */
+function watchesFromLog (movieLog) {
+  const out = {};
+  for (const entry of Object.values(movieLog || {})) {
+    const movieId = Number(entry?.movie?.id);
+    for (const r of listOf(entry?.ratings)) {
+      const id = Number(r.id) || movieId;
+      const at = Number(r.date);
+      if (!id || !Number.isFinite(at) || at <= 0) continue;
+      const w = out[id] || (out[id] = { first: at, last: at, times: 0, rating: null });
+      w.times += 1;
+      if (at <= w.first) w.first = at;
+      if (at >= w.last) { w.last = at; if (Number.isFinite(Number(r.rating))) w.rating = Number(r.rating); }
+    }
+  }
+  return out;
+}
+
+/** The same from a Movie Log feed's movies ([{ tmdbId, rating, viewings: [{ watchedAt }] }]). Pure. */
+function watchesFromMovies (movies) {
+  const out = {};
+  for (const m of movies || []) {
+    const id = Number(m?.tmdbId);
+    const times = (m?.viewings || []).map((v) => Number(v?.watchedAt)).filter((t) => Number.isFinite(t) && t > 0);
+    if (!id || !times.length) continue;
+    out[id] = { first: Math.min(...times), last: Math.max(...times), times: times.length, rating: Number.isFinite(Number(m.rating)) ? Number(m.rating) : null };
+  }
+  return out;
+}
+
+/** The Academy's year from the app's academy-awards.json records: { '<match key>': { won: [..], nominated: [..] } }, each { filmId, title, names }. Pure. */
+function academyYear (records, year) {
+  const out = {};
+  for (const r of records || []) {
+    if (Number(r?.year) !== Number(year)) continue;
+    const key = categoryMatchKey(r.category);
+    if (!ACADEMY_KEYS.includes(key)) continue;
+    const slot = out[key] || (out[key] = { won: [], nominated: [] });
+    const row = { filmId: Number(r.tmdb) || null, title: String(r.title || ''), names: (r.names || []).map((n) => String(n?.name || '')).filter(Boolean) };
+    (String(r.isWinner) === '1' ? slot.won : slot.nominated).push(row);
+  }
+  return out;
+}
+
+/** Best Picture by film year, the Academy's: { year: filmId }. Pure. */
+function academyBestPictures (records) {
+  const out = {};
+  for (const r of records || []) if (String(r?.isWinner) === '1' && categoryMatchKey(r.category) === 'best picture' && Number(r.tmdb)) out[Number(r.year)] = Number(r.tmdb);
+  return out;
+}
+
+const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+/** What the Academy did with a friend's winner in one of the six big categories, or null. Pure. */
+function academyVerdict (cat, academy) {
+  const slot = academy?.[cat.key];
+  if (!slot || !cat.winner) return null;
+  const hit = (row) => (cat.winner.person ? row.names.some((n) => fold(n) === fold(cat.winner.person)) : false) || (!cat.winner.person && cat.winner.filmId && row.filmId === cat.winner.filmId);
+  if (slot.won.some(hit)) return 'won the Oscar';
+  if (slot.nominated.some(hit)) return 'Oscar-nominated, did not win';
+  return 'not nominated by the Academy';
+}
+
+/**
+ * The writer's fact sheet for one year. `friends` is [{ who, awardsName, fresh,
+ * completed, touched, cats (boardFacts), others: [{ year, cats }], watches }];
+ * `academy` academyYear's answer, `academyPictures` academyBestPictures',
+ * `posters` { film title: url }. Hands back { facts, posterChoices }. Pure.
+ */
+function awardsSheet ({ year, friends, academy = {}, academyPictures = {}, posters = {} }) {
+  const describeWatch = (w, film) => {
+    if (!w) return null;
+    const released = yearOfTitle(film);
+    const firstYear = new Date(w.first).getUTCFullYear();
+    return {
+      firstLogged: ISO_DAY(w.first),
+      ...(released ? { yearsAfterRelease: firstYear - released } : {}),
+      timesLogged: w.times,
+      ...(w.times > 1 ? { lastLogged: ISO_DAY(w.last) } : {}),
+      ...(w.rating != null ? { latestRating: Math.round(w.rating * 100) / 100 } : {})
+    };
+  };
+  const winnerText = (c) => (c.winner ? (c.winner.person ? `${c.winner.person}${c.winner.film ? ` (${c.winner.film})` : ''}` : c.winner.film) : null);
+  const out = friends.map((f) => {
+    const picks = f.cats.map((c) => {
+      const verdict = academyVerdict(c, academy);
+      const watch = c.winner?.filmId ? describeWatch(f.watches?.[c.winner.filmId], c.winner.film) : null;
+      return {
+        category: c.label,
+        winner: winnerText(c) || 'no winner picked',
+        ...(c.nominees.length ? { alsoNominated: c.nominees } : {}),
+        ...(verdict ? { academy: verdict } : {}),
+        ...(watch ? { winnerWatched: watch } : {})
+      };
+    });
+    // Their other years: Best Pictures, repeat winners, how often they sided with the Academy.
+    const others = [...(f.others || [])].filter((o) => Number(o.year) !== Number(year)).sort((a, b) => a.year - b.year);
+    const bestPictures = others.map((o) => ({ year: o.year, film: o.cats.find((c) => c.key === 'best picture')?.winner?.film || null })).filter((b) => b.film).slice(-40);
+    const personWins = new Map();
+    for (const o of [...others, { year: Number(year), cats: f.cats }]) {
+      for (const c of o.cats) {
+        const name = c.winner?.person;
+        if (!name) continue;
+        const list = personWins.get(fold(name)) || [];
+        list.push({ year: o.year, category: c.label, ...(c.winner.film ? { film: c.winner.film } : {}), name });
+        personWins.set(fold(name), list);
+      }
+    }
+    const repeatWinners = [...personWins.values()].filter((l) => l.length > 1 && l.some((x) => x.year === Number(year)))
+      .map((l) => ({ name: l[0].name, wins: l.map(({ name, ...rest }) => rest).sort((a, b) => a.year - b.year) })); // eslint-disable-line no-unused-vars
+    const mostHonored = [...personWins.values()].filter((l) => l.length >= 3).sort((a, b) => b.length - a.length).slice(0, 5).map((l) => ({ name: l[0].name, wins: l.length }));
+    let sided = 0;
+    let comparable = 0;
+    for (const o of [...others, { year: Number(year), cats: f.cats }]) {
+      const id = o.cats.find((c) => c.key === 'best picture')?.winner?.filmId;
+      if (!id || !academyPictures[o.year]) continue;
+      comparable += 1;
+      if (academyPictures[o.year] === id) sided += 1;
+    }
+    return {
+      friend: f.who,
+      theirAwardsAreCalled: ceremonyWord(f.awardsName),
+      ...(f.fresh ? { newOrChangedSinceLastTold: true } : {}),
+      ...(f.completed === false ? { boardNotFinished: true } : {}),
+      ...(f.touched ? { boardLastEdited: ISO_DAY(f.touched) } : {}),
+      picks,
+      otherYears: {
+        count: others.length,
+        ...(others.length ? { span: `${others[0].year}–${others[others.length - 1].year}` } : {}),
+        ...(bestPictures.length ? { bestPictures } : {}),
+        ...(repeatWinners.length ? { winnersWhoWonInOtherYearsToo: repeatWinners } : {}),
+        ...(mostHonored.length ? { mostHonoredPeopleAcrossAllTheirYears: mostHonored } : {})
+      },
+      ...(comparable ? { bestPictureSameAsAcademy: `${sided} of ${comparable} years they and the Academy both have` } : {})
+    };
+  });
+
+  // Where the friends agree: a category two or more picked the same winner in.
+  const byCat = new Map();
+  for (const f of friends) for (const c of f.cats) {
+    const text = winnerText(c);
+    if (!text) continue;
+    const m = byCat.get(c.key) || { label: c.label, picks: new Map() };
+    m.picks.set(text, [...(m.picks.get(text) || []), f.who]);
+    byCat.set(c.key, m);
+  }
+  const agreements = [];
+  const splits = [];
+  for (const { label, picks } of byCat.values()) {
+    const total = [...picks.values()].reduce((n, l) => n + l.length, 0);
+    if (total < 2) continue;
+    for (const [winner, who] of picks) if (who.length >= 2) agreements.push({ category: label, winner, friends: who });
+    if (picks.size === total && ACADEMY_KEYS.includes(categoryMatchKey(label))) splits.push(label);
+  }
+  const theAcademy = {};
+  for (const key of ACADEMY_KEYS) {
+    const slot = academy[key];
+    if (!slot?.won?.length) continue;
+    const name = CATEGORIES.find((c) => categoryMatchKey(c.name) === key)?.name || key;
+    const show = (r) => (key === 'best picture' ? r.title : `${r.names.join(', ')} (${r.title})`);
+    theAcademy[name] = { won: slot.won.map(show), ...(slot.nominated.length && key === 'best picture' ? { nominated: slot.nominated.map(show) } : {}) };
+  }
+  const filmsOnBoards = new Set(friends.flatMap((f) => f.cats.map((c) => c.winner?.film).filter(Boolean)));
+  const posterChoices = Object.keys(posters).filter((t) => filmsOnBoards.has(t));
+  return {
+    facts: {
+      filmYear: Number(year),
+      friendsWithABoard: friends.length,
+      friends: out,
+      ...(agreements.length ? { agreements } : {}),
+      ...(splits.length > 0 && friends.length > 1 ? { bigCategoriesWhereEveryoneDisagrees: splits } : {}),
+      ...(Object.keys(theAcademy).length ? { theAcademyThatYear: theAcademy } : {}),
+      ...(posterChoices.length ? { posterChoices } : {})
+    },
+    posterChoices
+  };
+}
+
+const AWARDS_TOOL = {
+  name: 'write_awards_story',
+  description: 'The finished awards column for the paper. Call it once, with the whole piece.',
+  strict: true,
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      angle: { type: 'string', description: 'A few words naming the angle you took, for the record.' },
+      headline: { type: 'string', description: 'Under 80 characters. A newspaper headline that names something specific from this year; no colon gimmicks, no exclamation marks.' },
+      dek: { type: 'string', description: 'One sentence under 200 characters for the front page card: the news of the piece.' },
+      paragraphs: {
+        type: 'array',
+        description: 'Four to eight paragraphs, 350 to 650 words in all.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            heading: { type: 'string', description: 'A short subheading to set above this paragraph, or "" for none. Use one or two in the whole piece at most.' },
+            text: { type: 'string', description: 'The paragraph, plain prose. Film titles in *asterisks*.' },
+            poster: { type: 'string', description: 'A film from posterChoices, copied exactly, to show after this paragraph because the paragraph is about it; "" for none. At most four in the piece, each once.' }
+          },
+          required: ['heading', 'text', 'poster']
+        }
+      }
+    },
+    required: ['angle', 'headline', 'dek', 'paragraphs']
+  }
+};
+
+const AWARDS_SYSTEM = `You write the Film Club's awards column in one person's own morning paper. His friends keep their own personal film awards in Cinema Roll, a year at a time, each friend under a name they chose for their awards (Natalie's are the Roses, say). This week's column announces every friend's winners for one film year, as a good arts page would announce a ceremony's winners: warm, specific, a little fun, written with care. It is not a list. The full boards are printed below your piece, so you do not have to name every category: lead with the top prizes and the winners worth talking about, and tell the story of the year through them.
+
+Find the angle. The sheet gives you what to work with: where friends agree and split; how this year's picks compare with each friend's other years (their Best Picture picks over time, people they keep honoring); how they line up with the Academy; and when each friend logged their winners in their film diary (firstLogged, how many years after the film came out, how many times, their latest rating out of 10). Watching habits make good material: a winner first logged decades after release, a winner logged many times, a winner logged days before the board was last edited. Note that firstLogged is when it entered their diary, which may be later than a first viewing long ago; say "logged", never "first saw". Pick the two or three most telling threads; do not march through the sheet.
+
+The hard rule: the sheet is the whole world. Use only names, titles, years, dates, numbers and ratings that appear in it. Add no trivia, plots, reputations, quotes or Oscar facts that are not on the sheet, even if you are sure of them. Do not invent what anyone thought or felt; their picks and ratings are what they thought. Refer to friends by first name. The reader is not one of the friends on the sheet; do not call him "you" for their picks.
+
+No exclamation marks, no rhetorical questions, no "delve", "journey", "testament", "tapestry", no listicle shapes. A list of recent headlines and angles is given so this week reads differently. Hand the piece over with one write_awards_story call and no other reply.`;
+
+/** Writes the week's sheet into a piece with the model; `recent` is the last few { headline, angle }. */
+async function writeAwardsStory (client, facts, recent = [], { model = 'claude-opus-5-5' } = {}) {
+  // Forced tool choice is refused by this model family; the prompt names the tool and `strict` keeps the shape.
+  const ask = () => client.messages.create({
+    model,
+    max_tokens: 6000,
+    system: AWARDS_SYSTEM,
+    tools: [AWARDS_TOOL],
+    tool_choice: { type: 'auto' },
+    messages: [{ role: 'user', content: `Recent columns (take a different angle):\n${recent.map((r) => `- ${r.headline} [${r.angle}]`).join('\n') || '- none yet'}\n\nFact sheet:\n${JSON.stringify(facts, null, 1)}\n\nWrite the column and hand it over with one write_awards_story call.` }]
+  }, { timeout: 180000 });
+  let message = await ask();
+  let call = (message?.content || []).find((b) => b?.type === 'tool_use' && b.name === AWARDS_TOOL.name);
+  if (!call) {
+    message = await ask();
+    call = (message?.content || []).find((b) => b?.type === 'tool_use' && b.name === AWARDS_TOOL.name);
+  }
+  const input = call?.input;
+  const paragraphs = (Array.isArray(input?.paragraphs) ? input.paragraphs : []).map((p) => ({ heading: String(p?.heading || '').trim(), text: String(p?.text || '').trim(), poster: String(p?.poster || '').trim() })).filter((p) => p.text);
+  if (!input?.headline || paragraphs.length < 2) throw new Error(`No awards story came back (${message?.stop_reason || 'no reply'})`);
+  return { headline: String(input.headline).slice(0, 120), angle: String(input.angle || '').slice(0, 120), dek: String(input.dek || '').slice(0, 300), paragraphs: paragraphs.slice(0, 10) };
+}
+
+// *Title* → <i>Title</i>, the rest escaped.
+const proseHtml = (text) => esc(text).replace(/\*([^*\n]{1,200})\*/g, '<i>$1</i>');
+
+/**
+ * The feed item for a written year: the piece with its posters, then "The full
+ * boards", each friend's board under its own heading. `posters` maps a film
+ * title to its poster; `pieces` are the boards as crBoardPiece/mlBoardPiece. Pure.
+ */
+function writtenAwardsItem ({ year, week, at, story, pieces, posters = {}, image, idSuffix = '' }) {
+  const used = new Set();
+  let html = '';
+  for (const p of story.paragraphs) {
+    if (p.heading) html += `<h3>${esc(p.heading)}</h3>`;
+    html += `<p>${proseHtml(p.text)}</p>`;
+    const src = posters[p.poster];
+    if (src && /^https:\/\//.test(src) && !used.has(src) && used.size < 4) {
+      used.add(src);
+      html += `<figure><img src="${esc(bigPoster(src))}" alt="${esc(p.poster)}" loading="lazy"><figcaption>${esc(p.poster)}</figcaption></figure>`;
+    }
+  }
+  const list = [...pieces].filter(Boolean).sort((x, y) => x.who.localeCompare(y.who));
+  if (list.length) {
+    html += `<hr><h3>The full ${list.length === 1 ? 'board' : 'boards'}</h3>`;
+    for (const p of list) html += `<h4>${esc(p.heading)}${p.completed ? '' : ' (so far)'}</h4>${p.html.replace(/<(\/?)h3>/g, '<$1h5>')}`;
+  }
+  return {
+    id: `club-awards-${year}-${week}${idSuffix}`,
+    url: `https://www.cinemaroll.org/awards?year=${encodeURIComponent(year)}`,
+    title: story.headline,
+    content_html: html,
+    ...(story.dek ? { summary: story.dek } : {}),
+    ...(image ? { image } : {}),
+    date_published: iso(at)
+  };
+}
+
+/**
+ * The week's fact sheet, with the I/O: each friend's other years (Cinema Roll's
+ * whole personalAwards; a Movie Log friend's remembered boards), their whole log
+ * for when they logged the winners (read only here, once a week), and the
+ * Academy's year. Any one of those failing leaves it off the sheet.
+ */
+async function gatherAwardsFacts ({ year, friends, current, db, filmOf, films, readExternalMovies, academyRecords, log }) {
+  let academy = {};
+  let academyPictures = {};
+  if (academyRecords) {
+    try {
+      const records = await academyRecords();
+      academy = academyYear(records, year);
+      academyPictures = academyBestPictures(records);
+    } catch (error) { log(`club paper: academy awards read failed: ${error.message}`); }
+  }
+  const titleOf = (id) => films[id]?.title || null;
+  for (const f of friends) {
+    const { b } = f;
+    f.others = [];
+    try {
+      if (b.y) {
+        for (const o of current.filter((c) => c.mlId === b.mlId && c.year !== year)) {
+          const best = (o.y.picks || []).find((p) => houseCategoryRank(p.label) === -1);
+          if (best) await filmOf(best.tmdbId);
+          f.others.push({ year: o.year, cats: boardFacts({ ml: o.y }, titleOf) });
+        }
+      } else {
+        const all = (await db.get(`${b.key}/personalAwards`)) || {};
+        const years = Object.keys(all).filter((y) => /^\d{1,4}$/.test(y) && Number(y) !== year && all[y] && typeof all[y] === 'object').slice(-40);
+        for (const y of years) {
+          const id = all[y]?.categories?.bestPicture?.winner?.movieId;
+          if (id != null) await filmOf(id);
+          f.others.push({ year: Number(y), cats: boardFacts({ cr: all[y] }, titleOf) });
+        }
+      }
+    } catch (error) { log(`club paper: ${b.id} other years failed: ${error.message}`); }
+    try {
+      if (b.y) f.watches = readExternalMovies && b.feedUrl ? watchesFromMovies(await readExternalMovies(b.feedUrl)) : {};
+      else f.watches = watchesFromLog(await db.get(`${b.key}/movieLog`));
+    } catch (error) { f.watches = {}; log(`club paper: ${b.id} log read failed: ${error.message}`); }
+  }
+  const posters = {};
+  for (const f of friends) for (const c of f.cats) {
+    const id = c.winner?.filmId;
+    if (id && films[id]?.poster && films[id]?.title) posters[films[id].title] = films[id].poster;
+  }
+  const sheet = awardsSheet({ year, friends, academy, academyPictures, posters });
+  return { facts: sheet.facts, posters };
+}
+
 const sortNewest = (items) => items.sort((a, b) => String(b.date_published).localeCompare(String(a.date_published)));
 
 /**
@@ -620,7 +994,7 @@ const sortNewest = (items) => items.sort((a, b) => String(b.date_published).loca
  * `readExternal(feedUrl, cached)` returns { revision, watches } or null;
  * `titleOf(tmdbId)` is async and may return null.
  */
-async function buildClubFeed ({ topKey, db, readExternal, titleOf, now = Date.now(), log = () => {} }) {
+async function buildClubFeed ({ topKey, db, readExternal, titleOf, now = Date.now(), log = () => {}, writeAwards = null, readExternalMovies = null, academyRecords = null, turnWeek = true, rewriteYear = null }) {
   const since = now - WINDOW_DAYS * DAY;
   const items = [];
   const friendKeys = Object.keys((await db.get(`social/friends/${topKey}`).catch(() => null)) || {}).filter((k) => !SKIP_ACCOUNTS.has(k));
@@ -708,7 +1082,7 @@ async function buildClubFeed ({ topKey, db, readExternal, titleOf, now = Date.no
       items.push(...externalItems({ id, name: friend.name, watches }, since));
       for (const [slot, y] of Object.entries(awardYears || {})) {
         if (y?.held || !Number.isInteger(y?.year) || !Array.isArray(y.categories) || !y.categories.length) continue;
-        current.push({ id: `ml-${id}-${slot}`, year: y.year, sig: String(y.sig), name: friend.name, y });
+        current.push({ id: `ml-${id}-${slot}`, year: y.year, sig: String(y.sig), name: friend.name, y, mlId: id, feedUrl: friend.feedUrl });
       }
     } catch (error) {
       log(`club paper: external ${id} failed: ${error.message}`);
@@ -722,31 +1096,56 @@ async function buildClubFeed ({ topKey, db, readExternal, titleOf, now = Date.no
     let stories = [];
     try { stories = JSON.parse(state.stories || '[]'); } catch { stories = []; }
     const week = awardsWeek(now);
-    if (state.week !== week) {
-      state.week = week;
-      const year = pickAwardYear(state.waiting, current);
-      if (year != null) {
-        const boards = current.filter((b) => b.year === year);
-        const pieces = [];
-        for (const b of boards) {
-          const fresh = state.told[b.id] !== b.sig;
+    // By hand ({ clubPaper: true, awardsYear }): that year written again under an id of its own; the pool doesn't move.
+    const turning = rewriteYear == null && turnWeek && state.week !== week;
+    const year = rewriteYear != null ? Number(rewriteYear) : turning ? pickAwardYear(state.waiting, current) : null;
+    if (turning) state.week = week;
+    if (year != null) {
+      const boards = current.filter((b) => b.year === year);
+      const pieces = [];
+      const friends = [];
+      for (const b of boards) {
+        const fresh = rewriteYear != null || state.told[b.id] !== b.sig;
+        try {
           if (b.y) {
             for (const p of (b.y.picks || []).slice(0, MAX_TITLE_LOOKUPS)) await filmOf(p.tmdbId);
             const piece = mlBoardPiece({ name: b.name, y: b.y }, posterOf);
-            if (piece) pieces.push({ ...piece, fresh });
+            if (piece) {
+              pieces.push({ ...piece, fresh });
+              friends.push({ who: piece.who, awardsName: b.y.ceremony, fresh, completed: true, b, cats: boardFacts({ ml: b.y }, (id) => films[id]?.title || null) });
+            }
           } else {
             const board = await db.get(`${b.key}/personalAwards/${year}`);
             for (const filmId of boardMovieIds(board)) await filmOf(filmId);
             const awardsName = (await db.get(`${b.key}/settings/personalAwardName`).catch(() => null)) || null;
             const piece = board && crBoardPiece({ name: names[b.key], year, board, awardsName }, (filmId) => films[filmId]?.title || null, posterOf);
-            if (piece) pieces.push({ ...piece, fresh });
+            if (piece) {
+              pieces.push({ ...piece, fresh });
+              friends.push({ who: piece.who, awardsName, fresh, completed: Boolean(board.completed), touched: Number(board.lastUpdated) || null, b, cats: boardFacts({ cr: board }, (id) => films[id]?.title || null) });
+            }
           }
-          state.told[b.id] = b.sig;
+        } catch (error) {
+          log(`club paper: ${b.id} board read failed: ${error.message}`);
         }
-        delete state.waiting[`y${year}`];
-        const story = clubAwardsStory({ year, pieces, at: now, week });
-        if (story) stories = [story, ...stories];
+        if (rewriteYear == null) state.told[b.id] = b.sig;
       }
+      if (rewriteYear == null) delete state.waiting[`y${year}`];
+      const plainStory = clubAwardsStory({ year, pieces, at: now, week });
+      let story = null;
+      if (writeAwards && plainStory) {
+        try {
+          const facts = await gatherAwardsFacts({ year, friends, current, db, filmOf, films, readExternalMovies, academyRecords, log });
+          const recent = Array.isArray(state.recent) ? state.recent : [];
+          const written = await writeAwards(facts.facts, recent.slice(-8));
+          story = writtenAwardsItem({ year, week, at: now, story: written, pieces, posters: facts.posters, image: plainStory.image, idSuffix: rewriteYear != null ? `-r${now.toString(36)}` : '' });
+          state.recent = [...recent, { headline: written.headline, angle: written.angle }].slice(-12);
+          log(`club paper: wrote ${year}: ${written.headline} [${written.angle}]`);
+        } catch (error) {
+          log(`club paper: writing ${year} failed, told plainly: ${error.message}`);
+        }
+      }
+      if (!story && plainStory) story = rewriteYear != null ? { ...plainStory, id: `${plainStory.id}-r${now.toString(36)}` } : plainStory;
+      if (story) stories = [story, ...stories];
     }
     stories = stories.filter((s) => Date.parse(s.date_published) >= since).slice(0, AWARDS_STORIES_KEPT);
     const next = { ...state, stories: JSON.stringify(stories) };
@@ -772,4 +1171,4 @@ function storedClubBody (stored, now = Date.now()) {
   return stored.body;
 }
 
-module.exports = { buildClubFeed, storedClubBody, CLUB_STORED_MAX_AGE_MS, logItems, reviewItems, awardsItem, crBoardPiece, mlBoardPiece, clubAwardsStory, awardsQueue, awardsWeek, pickAwardYear, boardMovieIds, externalItems, externalBoards, externalAwardYears, releaseAwardYears, awardsReleaseAt, posterGrid, awardsArticle, awardGroup, categoryMatchKey, houseCategoryRank, CATEGORIES, WINDOW_DAYS };
+module.exports = { boardFacts, watchesFromLog, watchesFromMovies, academyYear, academyBestPictures, academyVerdict, awardsSheet, writeAwardsStory, writtenAwardsItem, AWARDS_TOOL, buildClubFeed, storedClubBody, CLUB_STORED_MAX_AGE_MS, logItems, reviewItems, awardsItem, crBoardPiece, mlBoardPiece, clubAwardsStory, awardsQueue, awardsWeek, pickAwardYear, boardMovieIds, externalItems, externalBoards, externalAwardYears, releaseAwardYears, awardsReleaseAt, posterGrid, awardsArticle, awardGroup, categoryMatchKey, houseCategoryRank, CATEGORIES, WINDOW_DAYS };
