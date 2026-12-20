@@ -85,3 +85,22 @@ describe('isTestBrowser', () => {
     expect(isTestBrowser(page('www.cinemaroll.org', undefined))).toBe(false);
   });
 });
+
+describe('the iOS shell blank-screen trail', () => {
+  const said = (trail) => ({ message: `The iOS shell saw a blank screen: ${trail}` });
+  // Sentry, 2026-12-20: one look mid-load, drawn by the next.
+  const lone = said('[2026-12-20T22:43:43Z back after 4s away, app up 4s] | +4s load=1 prog=28 snap=drawn screen=flat#1d2125');
+
+  it('drops a single blank look with no heal', async () => {
+    const { beforeSendError } = await import('@/utils/sentryBeforeSend.js');
+    expect(beforeSendError(lone, {})).toBeNull();
+  });
+
+  it('still reports two looks, a heal, or a frozen page', async () => {
+    const { beforeSendError } = await import('@/utils/sentryBeforeSend.js');
+    const twice = said('[t back after 60s away, app up 90s] | +4s load=0 prog=100 snap=silent screen=flat#212529 | +7s load=0 prog=100 snap=silent screen=flat#212529');
+    const healed = said('[t cold start, app up 15s] | +15s load=1 prog=10 snap=silent screen=flat#212529 | healed: url=x try=1');
+    const frozen = said('[t back after 9s away, app up 30s] | page silent 12s (frozen) at x load=0 prog=100');
+    for (const event of [twice, healed, frozen]) expect(beforeSendError(event, {})).not.toBeNull();
+  });
+});

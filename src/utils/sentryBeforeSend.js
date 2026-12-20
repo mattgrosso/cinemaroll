@@ -21,6 +21,21 @@ function describes (event, hint) {
 const SHELL_CONSOLE_BRIDGE = /messageHandlers\.bridge\b/;
 
 /**
+ * The iOS shell's blank-screen trail (docs/ios-shell.md): "The iOS shell saw a
+ * blank screen: [when, how] | +4s load=1 ... | ...". One look that was blank
+ * and no heal, no freeze, means the next look 3 seconds later saw a drawn page:
+ * an ordinary load after coming back (Sentry, 2026-12-20: "+4s load=1 prog=28
+ * snap=drawn screen=flat"). Dropped. Two or more looks, a heal, a "left alone"
+ * or a frozen page still go out.
+ */
+const SHELL_BLANK = 'The iOS shell saw a blank screen: ';
+export function isLoneBlankLook (message) {
+  if (!message.startsWith(SHELL_BLANK)) return false;
+  const entries = message.slice(SHELL_BLANK.length).split(' | ').filter((part) => !part.startsWith('['));
+  return entries.length === 1 && /^\+\d+s load=/.test(entries[0]);
+}
+
+/**
  * A stale-chunk failure that the router has already answered with a reload
  * is self-healing, so it is dropped: every deploy would otherwise open a new
  * Sentry issue (the chunk's hash is in the message) and a new Bug Desk card
@@ -29,6 +44,7 @@ const SHELL_CONSOLE_BRIDGE = /messageHandlers\.bridge\b/;
  */
 export function beforeSendError (event, hint) {
   if (SHELL_CONSOLE_BRIDGE.test(describes(event, hint))) return null;
+  if (isLoneBlankLook(describes(event, hint))) return null;
   if (staleChunkReloadTriggered() && isStaleChunkError({ message: describes(event, hint) })) return null;
   return scrubEvent(event);
 }
