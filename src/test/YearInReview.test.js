@@ -226,21 +226,29 @@ describe('YearInReview', () => {
     // Otherwise an August 2026 always reads as a collapse next to a whole
     // 2025, and every delta on the current year is negative for no reason
     // but the date.
+    // The clock is held at mid-August: on 2026-12-20 the real date sat ON
+    // the December fixture's day and the test failed for that day only.
     it('compares a year in progress against the same span of the year before', async () => {
       const thisYear = new Date().getFullYear()
-      const entries = [
-        entry(1, { year: thisYear, month: 0, day: 2 }),
-        entry(2, { year: thisYear - 1, month: 0, day: 2 }),
-        // December of last year is past the point this year has reached.
-        entry(3, { year: thisYear - 1, month: 11, day: 20 })
-      ]
-      const wrapper = factory(entries)
-      wrapper.vm.selectedYear = thisYear
-      await wrapper.vm.$nextTick()
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(thisYear, 7, 15, 12))
+      try {
+        const entries = [
+          entry(1, { year: thisYear, month: 0, day: 2 }),
+          entry(2, { year: thisYear - 1, month: 0, day: 2 }),
+          // December of last year is past the point this year has reached.
+          entry(3, { year: thisYear - 1, month: 11, day: 20 })
+        ]
+        const wrapper = factory(entries)
+        wrapper.vm.selectedYear = thisYear
+        await wrapper.vm.$nextTick()
 
-      expect(wrapper.vm.comparison.before.count).toBe(1)
-      expect(wrapper.vm.comparison.countDelta).toBe(0)
-      expect(wrapper.vm.comparison.partial).toBe(true)
+        expect(wrapper.vm.comparison.before.count).toBe(1)
+        expect(wrapper.vm.comparison.countDelta).toBe(0)
+        expect(wrapper.vm.comparison.partial).toBe(true)
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 
