@@ -93,3 +93,18 @@ describe('Ask Claude for a list', () => {
     expect(wrapper.find('.ask-list-error').text()).toContain('No list came back');
   });
 });
+
+describe('a slow first turn', () => {
+  beforeEach(() => postToAi.mockReset());
+
+  it('asks a timed-out turn once more instead of giving up', async () => {
+    postToAi
+      .mockRejectedValueOnce(Object.assign(new Error('timeout'), { response: { status: 503 } }))
+      .mockResolvedValueOnce({ data: { list: { title: 'Best', intro: '', films: [{ id: 1, note: '' }] } } });
+    const wrapper = mountScreen();
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(postToAi).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('.result-title').text()).toBe('Best');
+  });
+});

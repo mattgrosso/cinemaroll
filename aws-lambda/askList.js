@@ -92,7 +92,7 @@ Find the films with search_my_films, as many searches as it takes, then call fin
 - Only films that came back from a search, by their id. Never add a film from memory.
 - "Best", "favourite", "top" means his score, highest first; "worst", "bottom", "least favourite" means lowest first. Keep the number he asked for; with no number, use 10, or all of them for a small set (up to ${MAX_FILMS}).
 - A list ordered by something else (date, runtime) says so in the intro.
-- Notes are short and come from the rows (his score, the year, how many times he saw it). Leave a note empty rather than pad it. No exclamation marks.
+- The page already shows each film's title, year and score, so a note never repeats them. A note says something else from the rows (seen five times, first watched in a theater, his favourite of the director's) or is left empty; most notes on a plain ranked list are empty. No exclamation marks.
 - The title is his, in the first person when natural ("My bottom 10").`;
 
 /** Today as Matt's calendar day. */

@@ -145,7 +145,7 @@ export default {
         const overview = libraryOverview(rows);
         const turns = [];
         for (let i = 0; i < MAX_TURNS; i++) {
-          const { data } = await postToAi('/list-ask', { prompt, overview, turns });
+          const { data } = await this.askTurn({ prompt, overview, turns });
           if (data?.list) {
             this.list = { ...resolveList(rows, data.list), total: rows.length };
             return;
@@ -168,6 +168,19 @@ export default {
         if (!failure.expected) console.error(`Ask for a list failed: ${failure.reason}`);
       } finally {
         this.asking = false;
+      }
+    },
+    // A cold start plus Claude's first look took 22 seconds once in testing,
+    // near the gateway's 30. A turn that times out or finds the service busy
+    // is asked once more; the turn is the same, so nothing is lost.
+    async askTurn (payload) {
+      try {
+        return await postToAi('/list-ask', payload);
+      } catch (error) {
+        const status = error?.response?.status;
+        const retry = status === 503 || status === 504 || (!status && describeAiFailure(error).expected);
+        if (!retry) throw error;
+        return postToAi('/list-ask', payload);
       }
     },
     async makeLink () {
