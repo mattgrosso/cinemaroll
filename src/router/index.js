@@ -20,7 +20,8 @@ const WebScreen = lazyScreen(() => import(/* webpackChunkName: "web" */ "../comp
 const NewsletterScreen = lazyScreen(() => import(/* webpackChunkName: "newsletter" */ "../components/NewsletterScreen.vue"));
 import { rememberReturn } from '../utils/linkIn.js';
 const LinkIn = lazyScreen(() => import(/* webpackChunkName: "link-in" */ "../components/LinkIn.vue"));
-const ShareDBResults = lazyScreen(() => import(/* webpackChunkName: "share-db-results" */ "../components/ShareDBResults.vue"));
+const SharedList = lazyScreen(() => import(/* webpackChunkName: "shared-list" */ "../components/SharedList.vue"));
+const AskList = lazyScreen(() => import(/* webpackChunkName: "ask-list" */ "../components/AskList.vue"));
 const MovieDetail = lazyScreen(() => import(/* webpackChunkName: "movie-detail" */ "../components/MovieDetail.vue"));
 const YearInReview = lazyScreen(() => import(/* webpackChunkName: "year-in-review" */ "../components/YearInReview.vue"));
 const TrophyCase = lazyScreen(() => import(/* webpackChunkName: "trophy-case" */ "../components/TrophyCase.vue"));
@@ -225,16 +226,23 @@ const routes = [
     { path: `/${mode}/imdb/:id`, component: LinkIn, meta: { title: 'Cinema Roll', parent: '/', requiresLogin: true, linkMode: mode, linkSource: 'imdb' }, beforeEnter: () => (loggedIn() ? true : '/login') },
     { path: `/${mode}/:id(\\d+)`, component: LinkIn, meta: { title: 'Cinema Roll', parent: '/', requiresLogin: true, linkMode: mode, linkSource: 'tmdb' }, beforeEnter: () => (loggedIn() ? true : '/login') }
   ]),
+  // "Ask Claude for a list" (report 2026-12-21), opened from the quiet link
+  // under Home's search box, and the page a shared list's link opens. The
+  // list page is for anyone: no sign-in, and it reads no database. The old
+  // /share/<account>/<key> page (ShareDBResults) is gone; its links said
+  // whose account they came from.
   {
-    path: '/share/:userDBKey/:shareKey',
-    component: ShareDBResults,
-    meta: {
-      // Back-link identity: what this screen is called, and where back
-      // goes when there is no history to go back to.
-      title: 'Shared list',
-      parent: '/',
-      requiresLogin: false
-    }
+    path: '/ask-list',
+    name: 'AskList',
+    component: AskList,
+    meta: { title: 'Ask for a list', parent: '/', requiresLogin: true },
+    beforeEnter: () => (loggedIn() ? true : '/login')
+  },
+  {
+    path: '/list/:id',
+    name: 'SharedList',
+    component: SharedList,
+    meta: { title: 'Shared list', parent: '/', requiresLogin: false }
   },
   {
     path: '/movie/:tmdbId',

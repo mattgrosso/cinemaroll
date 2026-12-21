@@ -2008,7 +2008,9 @@ html.duo-native .home.home-has-text .search-bar {
 html.duo-native .home.home-search-open .search-bar:has(.did-you-mean-inline),
 html.duo-native .home.home-has-text .search-bar:has(.did-you-mean-inline),
 html.duo-native .home.home-search-open .search-bar:has(.watch-lookup-line),
-html.duo-native .home.home-has-text .search-bar:has(.watch-lookup-line) {
+html.duo-native .home.home-has-text .search-bar:has(.watch-lookup-line),
+html.duo-native .home.home-search-open .search-bar:has(.ask-list-link),
+html.duo-native .home.home-has-text .search-bar:has(.ask-list-link) {
   max-height: 96px;
 }
 
@@ -2099,7 +2101,8 @@ html.duo-native .home .search-bar .typeahead-panel {
 }
 
 html.duo-native .home .search-bar .did-you-mean-inline,
-html.duo-native .home .search-bar .watch-lookup-line {
+html.duo-native .home .search-bar .watch-lookup-line,
+html.duo-native .home .search-bar .ask-list-link {
   margin: 6px 0.25rem 0 !important;
 }
 

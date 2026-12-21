@@ -52,7 +52,7 @@ describe('screen views', () => {
   it('never sends a movie id or a friend key', () => {
     expect(screenEvent('/movie/603')).toBe('screen-movie');
     expect(screenEvent('/film-club/someone-at-example-com')).toBe('screen-film-club-friend');
-    expect(screenEvent('/share/abc/def')).toBe('screen-share');
+    expect(screenEvent('/list/abc123def456')).toBe('screen-list');
   });
 
   describe('trackScreen', () => {

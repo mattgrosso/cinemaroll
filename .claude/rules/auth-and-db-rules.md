@@ -214,6 +214,17 @@ policy (Get/Put on it, InvokeFunction on `cinemaroll-ai` itself), the function t
 `web_search_20250305` with `blocked_domains` — `allowed_domains` is refused outright when
 it names a crawler-blocked site, and the dynamic-filtering search picked fewer reviews.
 
+**Lists (2026-12-21): `POST /list-ask`, `POST /list-share`, `GET /shared-list/{id}`.** `/list-ask` is
+one Opus turn; the app sends the prompt and the turns so far, and `checkedMessages` (askList.js) allows
+only the model's own blocks and `tool_result`s back (no user text after the ask), at most eight turns
+and 120k characters, so it can't become a general Claude endpoint. Durable cap counted per TURN
+(`listturn#…`: 80 a person a day, 400 overall), shares 40 a person a day. Shared lists are stored in
+`cinemaroll-film-reviews` as `list#<id>` with no TTL (the role already had Get/Put there). The GET is
+the ONLY unauthenticated route on this Lambda and is handled before the auth check; the gateway's CORS
+config allows GET for it. The three routes and their invoke permissions were added by hand per the
+THREE-things rule below. The `sharedDBSearches` public read left the generated rules the same day;
+the rules deploy is still separate and supervised.
+
 **Ask for structured data with a forced tool call, not with a JSON-shaped prompt.**
 `/watchlist` first asked for JSON in the system prompt and prefilled the reply with
 `{"movies":` to force the shape. The suggestions were good every time; reassembling the

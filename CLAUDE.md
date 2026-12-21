@@ -434,6 +434,18 @@ the archive). The reviews themselves are the movie page's (`criticReviews.js`, t
 without reviews it looks up each morning, anniversaries this week first: ~20 cents each,
 so it is Matt's call. Newsprinted holds the pool and lets out a few a day (its "Pace").
 
+## Ask Claude for a list (2026-12-21)
+A quiet "Ask Claude for a list" link under Home's search box, only while search is open (Matt: "pretty
+subtle … but when I want it, that's where I'll want it"), takes the typed words to `/ask-list`
+(`AskList.vue`). Claude (Opus, `aws-lambda/askList.js`) gets `search_my_films` and `finish_list`; the
+phone answers each search from the library (`src/assets/javascript/askList.js`, pure), one model turn
+per `POST /list-ask` call, at most eight. "Get a link to share" is a separate tap: `POST /list-share`
+saves only what the page shows under a random id in DynamoDB (`list#<id>` in the reviews table), and
+`#/list/<id>` (`SharedList.vue`, public, no sign-in, no database read) reads `GET /shared-list/<id>`.
+The old `/share/<account>/<key>` page (ShareDBResults, `sharedDBSearches`) was removed the same day:
+Matt "never really liked" it, and its links carried the email-derived account key. Old
+`sharedDBSearches` data still sits in some friends' accounts, left alone. Voice (Matt's Apps) is later.
+
 ## Links in from other sites (2026-12-17)
 `public/developers.html` (www.cinemaroll.org/developers.html) is the public promise: `#/log/<tmdbId>`,
 `#/log/imdb/<tt…>`, `#/film/<tmdbId>`, `#/film/imdb/<tt…>` (`LinkIn.vue`, `utils/linkIn.js`), plus the

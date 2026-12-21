@@ -63,7 +63,7 @@ import { versionLabel } from '../assets/javascript/buildStamp.js';
 import { spine, SPINE_SLOTS, clearSearch } from '../utils/spine.js';
 
 // Screens shown before there is an account to move around in.
-const WITHOUT = ['/login', '/native-signin', '/share'];
+const WITHOUT = ['/login', '/native-signin', '/list'];
 
 export function spineSignedIn ({ path, dbLoaded }) {
   return !!dbLoaded && !WITHOUT.some((start) => path === start || path.startsWith(`${start}/`));

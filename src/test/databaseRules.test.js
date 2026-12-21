@@ -80,11 +80,11 @@ describe('database.rules.json', () => {
       expect(rules.$topKey['.write']).toContain('$topKey ===');
     });
 
-    it('keeps share links readable without a session, one share at a time', () => {
-      // /share/:userDBKey/:shareKey is explicitly requiresLogin: false.
-      expect(rules.$topKey.sharedDBSearches.$shareKey['.read']).toBe(true);
-      // But not the list of which shares exist.
-      expect(rules.$topKey.sharedDBSearches['.read']).toBeUndefined();
+    it('no longer opens any part of an account to readers with no session', () => {
+      // The old share links (/share/<account>/<key>) were the one public read
+      // under an account. They went 2026-12-21: shared lists live with the AI
+      // service now, under a random id, and never in the database.
+      expect(rules.$topKey.sharedDBSearches).toBeUndefined();
     });
 
     it('accepts bug reports from anyone but lets nobody read, edit, or wipe the pile', () => {

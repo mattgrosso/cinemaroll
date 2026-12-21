@@ -319,17 +319,6 @@ const rules = {
       // still comes down on every open.
       bugReportResolutions: {
         '.indexOn': ['seen']
-      },
-
-      // /share/:userDBKey/:shareKey is deliberately a logged-out route
-      // (requiresLogin: false in the router), so a share link has to be
-      // readable by someone with no session at all. Grants read on ONE share
-      // at a time — the parent rule still keeps the branch, and the list of
-      // which shares exist, private. Reading requires knowing the share key.
-      sharedDBSearches: {
-        $shareKey: {
-          '.read': true
-        }
       }
     }
   }

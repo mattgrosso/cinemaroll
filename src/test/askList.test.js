@@ -1,0 +1,110 @@
+// "Ask Claude for a list" (report 2026-12-21: "somebody's asking about my
+// bottom 10 … I don't really know how I could filter down to that exactly").
+// The device half answers Claude's searches from the library; these pin that
+// the answers are the right films in the right order.
+import { describe, it, expect } from 'vitest';
+import { libraryRows, searchFilms, filterRows, libraryOverview, resolveList, answerTurn, sharedListUrl, matches } from '@/assets/javascript/askList.js';
+
+const entry = (id, title, score, { year = 1990, director = 'Someone', cast = [], genres = ['Drama'], ratings = [{ date: '2024-05-15', medium: 'Streaming', tags: [] }], runtime = 100 } = {}) => ({
+  dbKey: `k-${id}`,
+  movie: {
+    id,
+    title,
+    release_date: `${year}-06-15`,
+    runtime,
+    poster_path: `/p${id}.jpg`,
+    genres: genres.map((name) => ({ name })),
+    cast: cast.map((name) => ({ name })),
+    crew: [{ name: director, job: 'Director' }]
+  },
+  ratings,
+  score
+});
+
+const library = [
+  entry(1, 'Heat', 9.1, { year: 1995, director: 'Michael Mann', genres: ['Crime'] }),
+  entry(2, 'The Sting', 8.4, { year: 1973, cast: ['Paul Newman', 'Robert Redford'] }),
+  entry(3, 'Cars 3', 3.2, { year: 2017, cast: ['Owen Wilson'], genres: ['Animation'] }),
+  entry(4, 'Cool Hand Luke', 8.9, { year: 1967, cast: ['Paul Newman'], ratings: [{ date: '2021-03-10', medium: 'Theater', tags: [{ title: 'New to me' }] }, { date: '2025-02-12', medium: 'Blu-ray', tags: [] }] }),
+  entry(5, 'Movie 43', 1.1, { year: 2013 }),
+  entry(6, 'Mid', 6.5, { year: 2001 })
+];
+const ranks = new Map([...library].sort((a, b) => b.score - a.score).map((e, i) => [e.dbKey, i + 1]));
+const rows = libraryRows(library, { scoreOf: (e) => e.score, rankOf: (e) => ranks.get(e.dbKey) });
+
+describe('answering a search', () => {
+  it('a bottom list is the lowest scores first', () => {
+    const answer = searchFilms(rows, { sortBy: 'score', order: 'asc', limit: 3 });
+    expect(answer.total).toBe(6);
+    expect(answer.films.map((f) => f.title)).toEqual(['Movie 43', 'Cars 3', 'Mid']);
+    expect(answer.films[0].rank).toBe(6);
+  });
+
+  it('finds a person by surname, best first', () => {
+    const answer = searchFilms(rows, { person: 'newman', role: 'cast' });
+    expect(answer.films.map((f) => f.title)).toEqual(['Cool Hand Luke', 'The Sting']);
+  });
+
+  it('a director is not a cast member', () => {
+    expect(filterRows(rows, { person: 'Michael Mann', role: 'cast' })).toHaveLength(0);
+    expect(filterRows(rows, { person: 'Michael Mann', role: 'director' }).map((r) => r.title)).toEqual(['Heat']);
+  });
+
+  it('a viewing filter needs one viewing that fits all of it', () => {
+    expect(filterRows(rows, { medium: 'theater', watchedFrom: '2021-01-01', watchedTo: '2021-12-31' }).map((r) => r.title)).toEqual(['Cool Hand Luke']);
+    expect(filterRows(rows, { medium: 'theater', watchedFrom: '2025-01-01' })).toHaveLength(0);
+    expect(filterRows(rows, { tag: 'new to me' }).map((r) => r.title)).toEqual(['Cool Hand Luke']);
+  });
+
+  it('years, scores and watch counts bound the rows', () => {
+    expect(filterRows(rows, { releaseYearFrom: 1960, releaseYearTo: 1979 }).map((r) => r.title).sort()).toEqual(['Cool Hand Luke', 'The Sting']);
+    expect(filterRows(rows, { minScore: 9 }).map((r) => r.title)).toEqual(['Heat']);
+    expect(filterRows(rows, { minWatches: 2 }).map((r) => r.title)).toEqual(['Cool Hand Luke']);
+  });
+
+  it('caps a page at 60 rows and keeps each row short', () => {
+    const many = libraryRows(Array.from({ length: 90 }, (_, i) => entry(100 + i, `Film ${i}`, i / 10)), { scoreOf: (e) => e.score });
+    const answer = searchFilms(many, { limit: 500 });
+    expect(answer.total).toBe(90);
+    expect(answer.films).toHaveLength(60);
+    expect(Object.keys(answer.films[0])).not.toContain('cast');
+  });
+
+  it('answers every search in a turn, by its id', () => {
+    const turn = { role: 'assistant', content: [{ type: 'text', text: 'Looking' }, { type: 'tool_use', id: 'a', name: 'search_my_films', input: { minScore: 9 } }, { type: 'tool_use', id: 'b', name: 'search_my_films', input: { title: 'sting' } }] };
+    const answer = answerTurn(rows, turn);
+    expect(answer.role).toBe('user');
+    expect(answer.content.map((c) => c.tool_use_id)).toEqual(['a', 'b']);
+    expect(JSON.parse(answer.content[1].content).films[0].title).toBe('The Sting');
+  });
+});
+
+describe('the finished list', () => {
+  it('keeps the order Claude gave and drops ids not in the library', () => {
+    const list = resolveList(rows, { title: 'My bottom 2', intro: 'Lowest first.', films: [{ id: 5, note: 'the worst' }, { id: 999, note: 'made up' }, { id: 3, note: '' }] });
+    expect(list.films.map((f) => f.title)).toEqual(['Movie 43', 'Cars 3']);
+    expect(list.films[0]).toMatchObject({ dbKey: 'k-5', poster: '/p5.jpg', score: 1.1, note: 'the worst' });
+  });
+
+  it('the link names the list, never the account', () => {
+    expect(sharedListUrl('abcDEF123_-x')).toBe('https://www.cinemaroll.org/#/list/abcDEF123_-x');
+  });
+});
+
+describe('the overview sent with the ask', () => {
+  it('counts the library and names its mediums and tags', () => {
+    const overview = libraryOverview(rows);
+    expect(overview.films).toBe(6);
+    expect(overview.releasedFrom).toBe(1967);
+    expect(overview.mediums).toContain('Theater');
+    expect(overview.tags).toEqual(['New to me']);
+  });
+});
+
+describe('matching words', () => {
+  it('folds accents and roman numerals', () => {
+    expect(matches('amelie', 'Amélie')).toBe(true);
+    expect(matches('godfather part 2', 'The Godfather Part II')).toBe(true);
+    expect(matches('newman', 'Robert Redford')).toBe(false);
+  });
+});

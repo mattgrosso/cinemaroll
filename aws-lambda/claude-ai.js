@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const { DynamoDBClient, UpdateItemCommand, GetItemCommand, PutItemCommand } = require('@aws-sdk/client-dynamodb');
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const critics = require('./criticReviews');
+const askList = require('./askList');
 
 const client = new Anthropic();
 
@@ -54,7 +55,7 @@ const FIREBASE_CERT_URL =
 const corsHeaders = (origin) => ({
   'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Content-Type': 'application/json'
 });
 
@@ -777,6 +778,55 @@ const archiveReviews = async ({ tmdbIds = [], lookups = 0 } = {}, functionName) 
   return { stored, started };
 };
 
+// --- Lists (/list-ask, /list-share, GET /shared-list/<id>) --------------------
+// See askList.js. A list is a few Opus turns over search results, so it has a
+// durable cap like /watchlist, counted per TURN (an app can't make one list
+// cost more than MAX_TURNS of them). Shared lists live in the reviews table
+// under `list#<id>` (no TTL: a link sent to someone keeps working); the role
+// already holds Get/Put there, so no new table or policy was needed.
+const LIST_TURNS_PER_USER_PER_DAY = 80;
+const LIST_TURNS_EVERYONE_PER_DAY = 400;
+const LIST_SHARES_PER_USER_PER_DAY = 40;
+const LIST_ID = /^[A-Za-z0-9_-]{10,24}$/;
+
+const checkListQuota = async (uid) => {
+  const day = today();
+  if (!(await countOne(`listturn#u#${uid}#${day}`, LIST_TURNS_PER_USER_PER_DAY))) return 'user';
+  if (!(await countOne(`listturn#all#${day}`, LIST_TURNS_EVERYONE_PER_DAY))) return 'global';
+  return null;
+};
+
+const shareList = async (body, user) => {
+  if (!(await countOne(`listshare#u#${user.sub}#${today()}`, LIST_SHARES_PER_USER_PER_DAY))) {
+    return response(429, { error: 'That is all the sharing for today. It resets tomorrow.' });
+  }
+  const record = askList.sharedListRecord(body, { by: String(user.name || '').split(' ')[0] });
+  if (!record) return response(400, { error: 'Nothing to share' });
+  const id = crypto.randomBytes(9).toString('base64url');
+  await ddb.send(new PutItemCommand({
+    TableName: REVIEWS_TABLE,
+    Item: {
+      pk: { S: `list#${id}` },
+      list: { S: JSON.stringify(record) },
+      owner: { S: user.sub },
+      createdAt: { N: String(record.createdAt) }
+    },
+    ConditionExpression: 'attribute_not_exists(pk)'
+  }));
+  return response(200, { id });
+};
+
+const readSharedList = async (id) => {
+  if (!LIST_ID.test(id || '')) return response(404, { error: 'No such list' });
+  const { Item } = await ddb.send(new GetItemCommand({ TableName: REVIEWS_TABLE, Key: { pk: { S: `list#${id}` } } }));
+  if (!Item?.list?.S) return response(404, { error: 'No such list' });
+  return {
+    statusCode: 200,
+    headers: { ...corsHeaders(activeOrigin), 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' },
+    body: Item.list.S
+  };
+};
+
 exports.handler = async (event, context) => {
   // A reviews job, started by getReviews with an Event invoke. Only callers
   // holding lambda:InvokeFunction can put a top-level key on the event; an
@@ -796,6 +846,17 @@ exports.handler = async (event, context) => {
 
   if (method === 'OPTIONS') {
     return response(200, '');
+  }
+
+  // The one route anyone may read, signed in or not: a list someone shared.
+  const path = event.rawPath || event.path || '';
+  if (method === 'GET' && /\/shared-list\//.test(path)) {
+    try {
+      return await readSharedList(decodeURIComponent(path.split('/shared-list/')[1] || ''));
+    } catch (error) {
+      console.error('shared list read failed:', error?.name, error?.message);
+      return response(500, { error: 'Could not read the list' });
+    }
   }
 
   if (method !== 'POST') {
@@ -844,6 +905,19 @@ exports.handler = async (event, context) => {
 
     if (route.endsWith('/reviews')) {
       return await getReviews(body, user.sub, context?.functionName || 'cinemaroll-ai');
+    }
+
+    if (route.endsWith('/list-ask')) {
+      const blocked = await checkListQuota(user.sub);
+      if (blocked) {
+        return response(429, { error: blocked === 'user' ? "That's all the lists for today. They reset tomorrow." : 'Lists are resting for the day. Try again tomorrow.' });
+      }
+      const answer = await askList.askListTurn(client, body);
+      return response(answer.status, answer.body);
+    }
+
+    if (route.endsWith('/list-share')) {
+      return await shareList(body, user);
     }
 
     if (route.endsWith('/watchlist')) {

@@ -88,6 +88,14 @@
            terms to attempt. -->
       <p v-if="!typeaheadOpen && didYouMeanLineSuggestions.length" class="did-you-mean-inline mb-1">Did you mean?: <template v-for="(suggestion, index) in didYouMeanLineSuggestions" :key="`${suggestion.typeLabel}-${suggestion.value}`"><a href="#" class="did-you-mean-link" @click.prevent="applyDidYouMeanSuggestion(suggestion)">{{ suggestion.value }}</a><span v-if="index < didYouMeanLineSuggestions.length - 1">, </span></template></p>
       <p v-if="watchLookupLine" class="watch-lookup-line mb-1">{{ watchLookupLine }}</p>
+      <!-- "Ask Claude for a list" (report 2026-12-21): Matt, "pretty subtle,
+           because I'm not gonna use this that often, but when I want it,
+           that's where I'll want it". Only while search is open; what was
+           typed goes along as the ask. mousedown.prevent keeps the box from
+           blurring first, which would turn the words into a chip. -->
+      <p v-if="askListLinkShowing" class="ask-list-link mb-1">
+        <a href="#/ask-list" class="ask-list-anchor" @mousedown.prevent @click.prevent="openAskList">Ask Claude for a list</a>
+      </p>
     </div>
 
     <!-- Quick-links panel: expands here, between the search input and
@@ -3150,6 +3158,9 @@ export default {
     // a request is the most Film Club thing there is to look at.
     spineSearchOpen () {
       return spine.searchOpen;
+    },
+    askListLinkShowing () {
+      return this.searchInputFocused || spine.searchOpen;
     },
     filmClubNewUpdateCount () {
       return (this.$store.getters?.filmClubNewUpdateCount || 0) + this.incomingFriendRequests.length;
@@ -6309,6 +6320,17 @@ export default {
         }
       );
     },
+    // Takes the typed words to the Ask screen and leaves Home's search as it
+    // was before they were typed, so coming back shows the library.
+    openAskList () {
+      const words = String(this.inputValue || '').trim();
+      this.inputValue = '';
+      this.activeFilters = this.activeFilters.filter((filter) => !filter.temp);
+      this.debouncedSetSearchValue?.('');
+      this.searchInputFocused = false;
+      this.$refs.searchInput?.blur();
+      this.$router.push({ path: '/ask-list', query: words ? { q: words } : {} });
+    },
     focusOnSearchBar (event) {
       this.searchInputFocused = true;
       this.typeaheadDismissed = false;
@@ -8713,6 +8735,24 @@ export default {
   margin: 0.5rem auto 0;
   max-width: 26rem;
   padding: 0 1rem;
+}
+.ask-list-link {
+  font-size: 0.75rem;
+  margin-top: 0.35rem;
+  text-align: right;
+}
+.ask-list-anchor {
+  color: #ccc;
+  display: inline-block;
+  min-height: 40px;
+  line-height: 40px;
+  margin: -12px 0;
+  padding: 0 0.25rem;
+  text-decoration: underline;
+  text-decoration-color: #777;
+}
+.ask-list-anchor:active {
+  opacity: 0.6;
 }
 .watch-lookup-line {
   color: #ddd;

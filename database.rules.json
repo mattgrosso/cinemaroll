@@ -167,11 +167,6 @@
         ".indexOn": [
           "seen"
         ]
-      },
-      "sharedDBSearches": {
-        "$shareKey": {
-          ".read": true
-        }
       }
     }
   }
