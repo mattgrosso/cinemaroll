@@ -2,7 +2,7 @@
   <div class="ask-list-screen">
     <BackLink/>
     <h1 class="ask-list-title">Ask Claude for a list</h1>
-    <p class="ask-list-subtitle">Say what you want from your films, like "my bottom 10" or "every Paul Newman film, best to worst". You get a list you can share as a link.</p>
+    <p class="ask-list-subtitle">Say what you want from your films, like "my bottom 10" or "every Paul Newman film, best to worst". You get a list you can share as a link, and you don't have to wait here while it's made.</p>
 
     <form class="ask-list-form" @submit.prevent="ask">
       <textarea
@@ -20,10 +20,16 @@
       </button>
     </form>
 
-    <p v-if="asking" class="ask-list-status" role="status">
-      <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-      {{ searches ? `Looked through your films ${searches} ${searches === 1 ? 'way' : 'ways'}…` : 'Reading your ask…' }}
-    </p>
+    <div v-if="asking" class="ask-list-working" role="status">
+      <p class="ask-list-status">
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        {{ starting ? 'Sending your ask…' : (searches ? `Looked through your films ${searches} ${searches === 1 ? 'way' : 'ways'}…` : 'Reading your ask…') }}
+      </p>
+      <p v-if="!starting" class="ask-list-leave">
+        <template v-if="notifyOn">You can leave Cinema Roll or lock your phone. A notification will say when it's ready.</template>
+        <template v-else>You can leave Cinema Roll or lock your phone. Your list will be here when you come back. Turn on notifications in Settings to be told when it's ready.</template>
+      </p>
+    </div>
     <p v-if="error" class="ask-list-error" role="alert">{{ error }}</p>
 
     <section v-if="list && !asking" class="ask-list-result">
@@ -72,25 +78,47 @@
         </li>
       </ol>
     </section>
+
+    <section v-if="otherRecent.length" class="ask-list-recent">
+      <h2 class="recent-heading">Your recent lists</h2>
+      <ul class="recent-items">
+        <li v-for="item in otherRecent" :key="item.id">
+          <button type="button" class="recent-item" @click="openRecent(item)">
+            <span class="recent-name">{{ item.list?.title || item.prompt }}</span>
+            <span class="recent-when">{{ recentStatus(item) }}</span>
+          </button>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>
 
 <script>
 // "Ask Claude for a list" (report 2026-12-21). Opened from the quiet link
-// under Home's search box, carrying whatever was typed there. Claude asks for
-// searches (aws-lambda/askList.js) and this screen answers them from the
-// library on the device (assets/javascript/askList.js), one model turn per
-// call, until Claude hands over the list. Sharing is a separate, deliberate
-// tap: only then is the list saved, under a random id, and a link made.
+// under Home's search box, carrying whatever was typed there. Since
+// 2026-12-22 the list is made on the server (Matt: "I want to be able to
+// close my phone ... and then have it still make my list"): this screen
+// sends the ask and one copy of the library's rows (POST /list-start), then
+// reads the job back (POST /list-job) while it's open. The server runs every
+// search Claude asks for (aws-lambda/askList.js, with the twin of
+// assets/javascript/askListSearch.js) and sends a notification that opens
+// #/ask-list?job=<id>. The last few lists stay on this device. Sharing is a
+// separate, deliberate tap: only then is the list saved under a random id.
 import BackLink from './games/BackLink.vue';
 import { getRating } from '../assets/javascript/GetRating.js';
 import { withoutShorts, includeShortsSetting } from '../assets/javascript/shorts.js';
 import { formatScore } from '../assets/javascript/formatScore.js';
-import { libraryRows, libraryOverview, answerTurn, resolveList, sharedListUrl } from '../assets/javascript/askList.js';
+import { libraryRows, cleanRows, sharedListUrl } from '../assets/javascript/askList.js';
 import { postToAi, describeAiFailure } from '../utils/aiRequest.js';
 import { trackWhenOnline } from '../assets/javascript/usageEvents.js';
+import { gzipBase64, withRecent, loadRecentLists, saveRecentLists, unfinished } from '../utils/askListJobs.js';
+import { deviceSubscribed, closeNotificationsWhere } from '../utils/push.js';
 
-const MAX_TURNS = 8;
+// While the screen is open and in front, how often it asks how the job is going.
+const POLL_MS = 4000;
+// A job still unfinished after this long is given up on by the screen (the
+// server's own limit is well inside it).
+const GIVE_UP_MS = 20 * 60 * 1000;
 
 export default {
   name: 'AskList',
@@ -99,9 +127,13 @@ export default {
     return {
       prompt: String(this.$route.query.q || ''),
       asking: false,
+      starting: false,
       searches: 0,
+      jobId: null,
       list: null,
       error: null,
+      notifyOn: false,
+      recent: loadRecentLists(),
       saving: false,
       shareUrl: null,
       shareError: null,
@@ -111,10 +143,25 @@ export default {
   computed: {
     canShare () {
       return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+    },
+    otherRecent () {
+      return this.asking ? [] : this.recent.filter((item) => item.id !== this.jobId);
     }
   },
   mounted () {
-    if (!this.prompt) this.$nextTick(() => this.$refs.promptInput?.focus());
+    this.onVisible = () => { if (document.visibilityState === 'visible' && this.jobId && this.asking) this.poll(); };
+    document.addEventListener('visibilitychange', this.onVisible);
+    deviceSubscribed().then((on) => { this.notifyOn = Boolean(on); return on; }).catch(() => {});
+    const job = String(this.$route.query.job || '');
+    const pending = this.recent.find((item) => unfinished(item) && Date.now() - (item.createdAt || 0) < GIVE_UP_MS);
+    if (job) this.openJob(job);
+    else if (pending && !this.prompt) this.openJob(pending.id);
+    else if (!this.prompt) this.$nextTick(() => this.$refs.promptInput?.focus());
+  },
+  beforeUnmount () {
+    this.gone = true;
+    clearTimeout(this.pollTimer);
+    document.removeEventListener('visibilitychange', this.onVisible);
   },
   methods: {
     formatScore,
@@ -126,6 +173,13 @@ export default {
         rankOf: (entry) => ranks.get(entry.dbKey)
       });
     },
+    resetResult () {
+      this.list = null;
+      this.error = null;
+      this.shareUrl = null;
+      this.shareError = null;
+      this.searches = 0;
+    },
     async ask () {
       const prompt = this.prompt.trim();
       if (!prompt || this.asking) return;
@@ -133,55 +187,101 @@ export default {
         this.error = 'Your library is still loading. Try again in a moment.';
         return;
       }
+      this.resetResult();
       this.asking = true;
-      this.error = null;
-      this.list = null;
-      this.shareUrl = null;
-      this.shareError = null;
-      this.searches = 0;
+      this.starting = true;
+      this.jobId = null;
       trackWhenOnline('ask-list');
       try {
-        const rows = this.rows();
-        const overview = libraryOverview(rows);
-        const turns = [];
-        for (let i = 0; i < MAX_TURNS; i++) {
-          const { data } = await this.askTurn({ prompt, overview, turns });
-          if (data?.list) {
-            this.list = { ...resolveList(rows, data.list), total: rows.length };
-            return;
-          }
-          if (!data?.turn) {
-            this.error = data?.error || 'No list came back. Try asking another way.';
-            return;
-          }
-          const answer = answerTurn(rows, data.turn);
-          this.searches += answer.content.length;
-          turns.push(data.turn, answer);
-        }
-        this.error = 'That took too many tries. Try asking more simply.';
+        const rows = cleanRows(this.rows());
+        const json = JSON.stringify(rows);
+        const packed = await gzipBase64(json);
+        const { data } = await postToAi('/list-start', packed ? { prompt, rowsGz: packed } : { prompt, rows });
+        if (!data?.id) throw new Error('no job came back');
+        this.starting = false;
+        this.track(data);
+        this.$router?.replace({ query: { job: data.id } }).catch(() => {});
+        this.schedulePoll();
       } catch (error) {
+        this.asking = false;
+        this.starting = false;
         const failure = describeAiFailure(error);
         const said = error?.response?.data?.error;
         this.error = error?.response?.status === 429 && said
           ? said
           : (failure.expected ? "Couldn't reach Claude just now. Try again in a moment." : 'Something went wrong making the list. Try again.');
         if (!failure.expected) console.error(`Ask for a list failed: ${failure.reason}`);
-      } finally {
-        this.asking = false;
       }
     },
-    // A cold start plus Claude's first look took 22 seconds once in testing,
-    // near the gateway's 30. A turn that times out or finds the service busy
-    // is asked once more; the turn is the same, so nothing is lost.
-    async askTurn (payload) {
-      try {
-        return await postToAi('/list-ask', payload);
-      } catch (error) {
-        const status = error?.response?.status;
-        const retry = status === 503 || status === 504 || (!status && describeAiFailure(error).expected);
-        if (!retry) throw error;
-        return postToAi('/list-ask', payload);
+    // Show a job's state, and remember it on this device.
+    track (job) {
+      this.jobId = job.id;
+      if (job.prompt && !this.prompt.trim()) this.prompt = job.prompt;
+      this.searches = job.searches || 0;
+      this.recent = withRecent(this.recent, job);
+      saveRecentLists(this.recent);
+      if (job.status === 'done') {
+        this.asking = false;
+        this.list = job.list || { title: 'My list', intro: '', films: [] };
+        closeNotificationsWhere((tag) => tag === `list-${job.id}`);
+      } else if (job.status === 'failed') {
+        this.asking = false;
+        this.error = job.error || 'Something went wrong making the list. Try again.';
+      } else {
+        this.asking = true;
       }
+    },
+    async openJob (id) {
+      this.resetResult();
+      const known = this.recent.find((item) => item.id === id);
+      if (known?.status === 'done' && known.list) {
+        this.track({ ...known, list: known.list });
+        return;
+      }
+      this.jobId = id;
+      this.asking = true;
+      await this.poll();
+    },
+    openRecent (item) {
+      this.$router?.replace({ query: { job: item.id } }).catch(() => {});
+      this.prompt = item.prompt || '';
+      this.openJob(item.id);
+    },
+    schedulePoll () {
+      clearTimeout(this.pollTimer);
+      if (this.gone || !this.asking || !this.jobId) return;
+      this.pollTimer = setTimeout(() => this.poll(), POLL_MS);
+    },
+    async poll () {
+      const id = this.jobId;
+      if (!id || this.gone) return;
+      clearTimeout(this.pollTimer);
+      try {
+        const { data } = await postToAi('/list-job', { id });
+        if (id !== this.jobId) return;
+        if (data?.id) this.track(data);
+        const stale = unfinished(data) && Date.now() - (data.createdAt || Date.now()) > GIVE_UP_MS;
+        if (stale) {
+          this.asking = false;
+          this.error = "That list didn't finish. Try asking again.";
+        }
+      } catch (error) {
+        if (id !== this.jobId) return;
+        if (error?.response?.status === 404) {
+          this.asking = false;
+          this.error = "That list isn't here any more. Try asking again.";
+          this.recent = this.recent.filter((item) => item.id !== id);
+          saveRecentLists(this.recent);
+          return;
+        }
+        // Offline or a slow answer: the job carries on; ask again shortly.
+      }
+      if (document.visibilityState !== 'hidden') this.schedulePoll();
+    },
+    recentStatus (item) {
+      if (item.status === 'done') return `${item.list?.films?.length || 0} films`;
+      if (item.status === 'failed') return "Didn't finish";
+      return 'Being made';
     },
     async makeLink () {
       if (!this.list?.films?.length || this.saving) return;
@@ -295,6 +395,65 @@ export default {
   display: flex;
   gap: 0.5rem;
   margin: 1rem 0 0;
+}
+
+.ask-list-working {
+  margin: 1rem 0 0;
+
+  .ask-list-status { margin: 0; }
+}
+
+.ask-list-leave {
+  color: #ccc;
+  font-size: 0.9rem;
+  margin: 0.4rem 0 0;
+}
+
+.ask-list-recent {
+  margin-top: 2rem;
+}
+
+.recent-heading {
+  color: #ccc;
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 0 0 0.4rem;
+}
+
+.recent-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.recent-item {
+  align-items: center;
+  background: none;
+  border: none;
+  border-top: 1px solid #2e2e2e;
+  color: #eee;
+  display: flex;
+  gap: 0.6rem;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0.5rem 0;
+  text-align: left;
+  width: 100%;
+
+  &:active { background: #1f1f1f; }
+}
+
+.recent-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-when {
+  color: #ccc;
+  flex: 0 0 auto;
+  font-size: 0.85rem;
 }
 
 .ask-list-error {

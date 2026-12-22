@@ -1909,7 +1909,25 @@ function composeFollowMessages (items, today) {
   });
 }
 
+/**
+ * The notification for a finished "Ask Claude for a list" job (2026-12-22,
+ * Matt: "close my phone ... and then have it still make my list"). The AI
+ * Lambda asks for it with an Event invoke ({ listReady }); a tap opens the
+ * list on the Ask screen. Fits the watch: title <= 24, the list's own title
+ * leads the body.
+ */
+function listReadyNotice ({ id, ok, title } = {}) {
+  const job = String(id || '');
+  return {
+    title: ok ? 'Your list is ready' : "Your list didn't finish",
+    body: ok ? (String(title || '').trim() || 'Tap to see it') : 'Tap to try again',
+    navigate: `/ask-list?job=${encodeURIComponent(job)}`,
+    tag: `list-${job}`
+  };
+}
+
 module.exports = {
+  listReadyNotice,
   FOLLOW_CHECK_GAP_MS,
   FOLLOW_RECENT_DAYS,
   followList,

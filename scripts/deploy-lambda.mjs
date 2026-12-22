@@ -61,6 +61,7 @@ export const LAMBDAS = {
       'aws-lambda/claude-ai.js': 'claude-ai.js',
       'aws-lambda/criticReviews.js': 'criticReviews.js',
       'aws-lambda/askList.js': 'askList.js',
+      'aws-lambda/askListSearch.js': 'askListSearch.js',
       'aws-lambda/sentryLambda.js': 'sentryLambda.js'
     },
     dependencies: ['@anthropic-ai/sdk', '@aws-sdk/client-dynamodb', '@aws-sdk/client-lambda'],

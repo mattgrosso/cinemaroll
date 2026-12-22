@@ -45,7 +45,8 @@ const {
   boardFailuresDue,
   cinemaclockListings, uncovered, dismissedFilms, dismissedAtRank, staleTheaterEntries, boardForApp, remindersDue, showtimesWaiting, showtimesBadgeFilms, badgeSeenAt, badgeBreakdown, appendBadgeLog, pushPayload, composeReminderMessage, listingsDue, composeListingMessages,
   cinemaclockCitySlug, cinemaclockCityTheaters, followedTheaters,
-  localDateKey, followList, followCheckDue, followCredits, usReleaseDate, followUsDateWanted, followNews, composeFollowMessages
+  localDateKey, followList, followCheckDue, followCredits, usReleaseDate, followUsDateWanted, followNews, composeFollowMessages,
+  listReadyNotice
 } = require('./pushCadence');
 const { publishFeedV2 } = require('./filmClubSyncPublisher.js');
 const { pushId } = require('./filmClubSync.js');
@@ -1553,9 +1554,29 @@ const theatersNear = async ({ zip, city }) => {
 
 // --- Handler ----------------------------------------------------------------
 
+const notifyListReady = async ({ email, id, ok, title } = {}) => {
+  const key = emailToDatabaseKey(email);
+  if (!key || !id) return 0;
+  const subscriptions = await dbGet(`${key}/push/subscriptions`);
+  if (!subscriptions) {
+    console.log(`List ${id} for ${key}: no subscriptions, nothing sent`);
+    return 0;
+  }
+  const delivered = await sendToAccount(key, subscriptions, buildPayload(listReadyNotice({ id, ok, title })));
+  console.log(`List ${id} for ${key} (${ok ? 'ready' : 'failed'}): ${delivered} push(es) delivered`);
+  return delivered;
+};
+
 exports.handler = async (event, context) => {
   const remaining = context?.getRemainingTimeInMillis?.();
   invocationDeadlineAt = Number.isFinite(remaining) ? Date.now() + remaining : null;
+  // "Ask Claude for a list" finished (or gave up): the AI Lambda's Event
+  // invoke. Only an invoker can put a top-level key on the event; an HTTP
+  // request's body arrives as a string under `body`.
+  if (event.listReady) {
+    return { delivered: await notifyListReady(event.listReady) };
+  }
+
   // EventBridge schedule - no HTTP context at all.
   if (event.source === 'aws.events') {
     await runSweep(createSweepClock({ deadlineAt: invocationDeadlineAt }));

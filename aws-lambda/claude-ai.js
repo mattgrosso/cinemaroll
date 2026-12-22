@@ -1,9 +1,11 @@
 const Anthropic = require('@anthropic-ai/sdk');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { DynamoDBClient, UpdateItemCommand, GetItemCommand, PutItemCommand } = require('@aws-sdk/client-dynamodb');
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const critics = require('./criticReviews');
 const askList = require('./askList');
+const askListSearch = require('./askListSearch');
 
 const client = new Anthropic();
 
@@ -827,6 +829,150 @@ const readSharedList = async (id) => {
   };
 };
 
+// --- List jobs (/list-start, /list-job; since 2026-12-22) ---------------------
+// A list is made here, in the background, so the phone can be put away
+// (Matt: "I want to be able to close my phone ... and then have it still make
+// my list"). /list-start takes the ask and one gzipped copy of the library's
+// rows, keeps the rows beside the job in the reviews table (`listrows#<id>#<n>`,
+// gzipped, cut under DynamoDB's 400 KB an item, gone after a day), the job as
+// `listjob#<id>` (30 days), and Event-invokes this function with { listJob }.
+// The job runs every turn (askList.makeList), saves the list on the job, and
+// asks the push Lambda to tell the owner (`{ listReady }`, a top-level key
+// only an invoker can set). /list-job is how the screen reads it back.
+const LIST_ROWS_SECONDS = 24 * 3600;
+const LIST_JOB_SECONDS = 30 * 24 * 3600;
+const LIST_ROWS_MAX_BYTES = 40 * 1024 * 1024;
+const PUSH_FUNCTION = process.env.PUSH_FUNCTION || 'cinemaroll-push';
+
+const listQuotaMessage = (blocked) => (blocked === 'user' ? "That's all the lists for today. They reset tomorrow." : 'Lists are resting for the day. Try again tomorrow.');
+
+const putListJob = (id, job, { owner, email }) => ddb.send(new PutItemCommand({
+  TableName: REVIEWS_TABLE,
+  Item: {
+    pk: { S: `listjob#${id}` },
+    job: { S: JSON.stringify(job) },
+    owner: { S: owner },
+    email: { S: email || '' },
+    expiresAt: { N: String(Math.floor(job.createdAt / 1000) + LIST_JOB_SECONDS) }
+  }
+}));
+
+const readListJobRecord = async (id) => {
+  if (!LIST_ID.test(id || '')) return null;
+  const { Item } = await ddb.send(new GetItemCommand({ TableName: REVIEWS_TABLE, Key: { pk: { S: `listjob#${id}` } } }));
+  if (!Item?.job?.S) return null;
+  return { job: JSON.parse(Item.job.S), owner: Item.owner?.S || '', email: Item.email?.S || '' };
+};
+
+/** The rows a request carries: `rowsGz` (base64 gzip of the JSON) or plain `rows`. */
+const uploadedRows = (body) => {
+  let raw = body?.rows;
+  if (typeof body?.rowsGz === 'string') {
+    raw = JSON.parse(zlib.gunzipSync(Buffer.from(body.rowsGz, 'base64'), { maxOutputLength: LIST_ROWS_MAX_BYTES }).toString('utf8'));
+  }
+  return askListSearch.cleanRows(raw);
+};
+
+const startListJob = async (body, user, functionName) => {
+  const prompt = String(body?.prompt || '').trim().slice(0, askList.MAX_PROMPT);
+  if (!prompt) return response(400, { error: 'No prompt' });
+  let rows;
+  try {
+    rows = uploadedRows(body);
+  } catch (error) {
+    console.warn('list-start: unreadable rows:', error?.message);
+    return response(400, { error: 'Could not read the library' });
+  }
+  if (!rows.length) return response(400, { error: 'No films came with the ask' });
+  // The first turn's place under the daily cap; the job counts the rest.
+  const blocked = await checkListQuota(user.sub);
+  if (blocked) return response(429, { error: listQuotaMessage(blocked) });
+
+  const id = crypto.randomBytes(12).toString('base64url');
+  const createdAt = Date.now();
+  const pieces = askList.chunks(zlib.gzipSync(JSON.stringify(rows)));
+  await Promise.all(pieces.map((piece, n) => ddb.send(new PutItemCommand({
+    TableName: REVIEWS_TABLE,
+    Item: {
+      pk: { S: `listrows#${id}#${n}` },
+      rows: { B: piece },
+      expiresAt: { N: String(Math.floor(createdAt / 1000) + LIST_ROWS_SECONDS) }
+    }
+  }))));
+  const job = { prompt, status: 'queued', searches: 0, createdAt, pieces: pieces.length, films: rows.length };
+  await putListJob(id, job, { owner: user.sub, email: user.email });
+  await lambda.send(new InvokeCommand({ FunctionName: functionName, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ listJob: id })) }));
+  console.log(`list job ${id}: ${rows.length} films, ${pieces.length} piece(s)`);
+  return response(200, askList.jobAnswer(id, job));
+};
+
+const readListJob = async (body, user) => {
+  const id = String(body?.id || '');
+  const record = await readListJobRecord(id);
+  if (!record || record.owner !== user.sub) return response(404, { error: 'No such list' });
+  return response(200, askList.jobAnswer(id, record.job));
+};
+
+const tellListReady = async (id, record) => {
+  if (!record.email) return;
+  try {
+    await lambda.send(new InvokeCommand({
+      FunctionName: PUSH_FUNCTION,
+      InvocationType: 'Event',
+      Payload: Buffer.from(JSON.stringify({ listReady: { email: record.email, id, ok: record.job.status === 'done', title: record.job.list?.title || '' } }))
+    }));
+  } catch (error) {
+    console.error('list job: the notification was not sent:', error?.name, error?.message);
+  }
+};
+
+const runListJob = async (id) => {
+  const record = await readListJobRecord(id);
+  // An Event invoke can be delivered twice; only a queued job is started.
+  if (!record || record.job.status !== 'queued') return;
+  const meta = { owner: record.owner, email: record.email };
+  const save = (changes) => {
+    Object.assign(record.job, changes);
+    return putListJob(id, record.job, meta);
+  };
+  await save({ status: 'working', startedAt: Date.now() });
+  try {
+    const pieces = await Promise.all(Array.from({ length: record.job.pieces || 1 }, (_, n) =>
+      ddb.send(new GetItemCommand({ TableName: REVIEWS_TABLE, Key: { pk: { S: `listrows#${id}#${n}` } } }))));
+    if (pieces.some(({ Item }) => !Item?.rows?.B)) throw new Error('the library copy is gone');
+    const rows = askListSearch.cleanRows(JSON.parse(zlib.gunzipSync(Buffer.concat(pieces.map(({ Item }) => Buffer.from(Item.rows.B)))).toString('utf8')));
+    const made = await askList.makeList(client, {
+      prompt: record.job.prompt,
+      rows,
+      beforeTurn: async (turn) => {
+        if (turn === 0) return null;
+        const blocked = await checkListQuota(record.owner);
+        return blocked ? listQuotaMessage(blocked) : null;
+      },
+      afterTurn: ({ searches }) => save({ searches }).catch(() => {})
+    });
+    if (made.list) await save({ status: 'done', list: made.list, finishedAt: Date.now() });
+    else await save({ status: 'failed', error: made.error, finishedAt: Date.now() });
+  } catch (error) {
+    console.error('list job failed:', error?.name, error?.message);
+    await save({ status: 'failed', error: 'Something went wrong making the list. Try again.', finishedAt: Date.now() }).catch(() => {});
+  }
+  await tellListReady(id, record);
+};
+
+const readPreviewPage = async (id, userAgent) => {
+  let record = null;
+  if (LIST_ID.test(id || '')) {
+    const { Item } = await ddb.send(new GetItemCommand({ TableName: REVIEWS_TABLE, Key: { pk: { S: `list#${id}` } } }));
+    record = Item?.list?.S ? JSON.parse(Item.list.S) : null;
+  }
+  return {
+    statusCode: record ? 200 : 404,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+    body: askList.previewPage(record, id, { bot: askList.isPreviewBot(userAgent) })
+  };
+};
+
 exports.handler = async (event, context) => {
   // A reviews job, started by getReviews with an Event invoke. Only callers
   // holding lambda:InvokeFunction can put a top-level key on the event; an
@@ -837,6 +983,10 @@ exports.handler = async (event, context) => {
   }
   if (event && event.archiveReviews) {
     return archiveReviews(event.archiveReviews, context.functionName);
+  }
+  if (event && event.listJob) {
+    await runListJob(String(event.listJob));
+    return { ok: true };
   }
 
   const headers = event.headers || {};
@@ -859,6 +1009,18 @@ exports.handler = async (event, context) => {
     }
   }
 
+  // A shared list's plain link (www.cinemaroll.org/list/<id>, through
+  // CloudFront): the page Messages and Slack read a preview from.
+  if (method === 'GET' && /^\/list\/[^/]+$/.test(path)) {
+    const id = decodeURIComponent(path.split('/list/')[1] || '');
+    try {
+      return await readPreviewPage(id, headers['user-agent'] || headers['User-Agent']);
+    } catch (error) {
+      console.error('list preview failed:', error?.name, error?.message);
+      return { statusCode: 302, headers: { Location: `https://www.cinemaroll.org/#/list/${encodeURIComponent(id)}` }, body: '' };
+    }
+  }
+
   if (method !== 'POST') {
     return response(405, { error: 'Method not allowed' });
   }
@@ -877,7 +1039,9 @@ exports.handler = async (event, context) => {
     return response(401, { error: 'Sign-in required', keywords: [], facts: [] });
   }
 
-  if (!withinRateLimit(user.sub)) {
+  // Reading a list job back is one small read, polled while the screen is
+  // open; it doesn't spend the per-minute allowance the model calls share.
+  if (!/\/list-job$/.test(path) && !withinRateLimit(user.sub)) {
     return response(429, { error: 'Too many requests, slow down', keywords: [], facts: [] });
   }
 
@@ -910,10 +1074,18 @@ exports.handler = async (event, context) => {
     if (route.endsWith('/list-ask')) {
       const blocked = await checkListQuota(user.sub);
       if (blocked) {
-        return response(429, { error: blocked === 'user' ? "That's all the lists for today. They reset tomorrow." : 'Lists are resting for the day. Try again tomorrow.' });
+        return response(429, { error: listQuotaMessage(blocked) });
       }
       const answer = await askList.askListTurn(client, body);
       return response(answer.status, answer.body);
+    }
+
+    if (route.endsWith('/list-start')) {
+      return await startListJob(body, user, context?.functionName || 'cinemaroll-ai');
+    }
+
+    if (route.endsWith('/list-job')) {
+      return await readListJob(body, user);
     }
 
     if (route.endsWith('/list-share')) {

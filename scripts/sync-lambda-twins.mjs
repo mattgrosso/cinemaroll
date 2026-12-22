@@ -1,4 +1,4 @@
-// Generates the CommonJS twins the push Lambda ships, from the ESM sources in
+// Generates the CommonJS twins the Lambdas ship, from the ESM sources in
 // src/assets/javascript. One source of truth; filmClubSync.test.js fails when
 // a twin is stale. Run: node scripts/sync-lambda-twins.mjs
 import { readFileSync, writeFileSync } from 'fs';
@@ -7,7 +7,8 @@ export const TWINS = [
   ['src/assets/javascript/filmClubSync.js', 'aws-lambda/filmClubSync.js'],
   ['src/assets/javascript/filmClubSyncPublisher.js', 'aws-lambda/filmClubSyncPublisher.js'],
   ['src/assets/javascript/cinemaScore.js', 'aws-lambda/cinemaScore.js'],
-  ['src/assets/javascript/clubNotices.js', 'aws-lambda/clubNotices.js']
+  ['src/assets/javascript/clubNotices.js', 'aws-lambda/clubNotices.js'],
+  ['src/assets/javascript/askListSearch.js', 'aws-lambda/askListSearch.js']
 ];
 
 export function toCommonJs (source) {

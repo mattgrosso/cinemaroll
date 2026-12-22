@@ -3,7 +3,7 @@
 // The device half answers Claude's searches from the library; these pin that
 // the answers are the right films in the right order.
 import { describe, it, expect } from 'vitest';
-import { libraryRows, searchFilms, filterRows, libraryOverview, resolveList, answerTurn, sharedListUrl, matches } from '@/assets/javascript/askList.js';
+import { libraryRows, searchFilms, filterRows, libraryOverview, resolveList, answerTurn, sharedListUrl, matches, cleanRows } from '@/assets/javascript/askList.js';
 
 const entry = (id, title, score, { year = 1990, director = 'Someone', cast = [], genres = ['Drama'], ratings = [{ date: '2024-05-15', medium: 'Streaming', tags: [] }], runtime = 100 } = {}) => ({
   dbKey: `k-${id}`,
@@ -87,7 +87,7 @@ describe('the finished list', () => {
   });
 
   it('the link names the list, never the account', () => {
-    expect(sharedListUrl('abcDEF123_-x')).toBe('https://www.cinemaroll.org/#/list/abcDEF123_-x');
+    expect(sharedListUrl('abcDEF123_-x')).toBe('https://www.cinemaroll.org/list/abcDEF123_-x');
   });
 });
 
@@ -106,5 +106,26 @@ describe('matching words', () => {
     expect(matches('amelie', 'Amélie')).toBe(true);
     expect(matches('godfather part 2', 'The Godfather Part II')).toBe(true);
     expect(matches('newman', 'Robert Redford')).toBe(false);
+  });
+});
+
+// 2026-12-22: the server answers the searches from a copy of these rows, so
+// what the phone sends must search the same, and a bad row must not break it.
+describe('the rows the server gets', () => {
+  it('search the same as the phone\'s own, without the account keys', () => {
+    const sent = cleanRows(JSON.parse(JSON.stringify(rows)));
+    expect(sent.some((row) => 'dbKey' in row)).toBe(false);
+    for (const q of [{ sortBy: 'score', order: 'asc', limit: 3 }, { person: 'newman' }, { medium: 'theater' }, { genre: 'crime' }]) {
+      expect(searchFilms(sent, q)).toEqual(searchFilms(rows, q));
+    }
+  });
+
+  it('a malformed row is dropped or mended, never thrown on', () => {
+    const sent = cleanRows([null, { id: 'x', title: 'No id' }, { id: 7, title: 'Bare' }, { id: 8, title: 'Odd', cast: 'not a list', viewings: [null, { tags: [1, 'kept'] }], crew: [{ job: 5, name: 'N' }, {}] }]);
+    expect(sent.map((row) => row.title)).toEqual(['Bare', 'Odd']);
+    expect(sent[1].cast).toEqual([]);
+    expect(sent[1].viewings).toEqual([{ date: null, medium: null, tags: ['kept'] }]);
+    expect(sent[1].crew).toEqual([{ job: '', name: 'N' }]);
+    expect(() => searchFilms(sent, { person: 'n', medium: 'x', minWatches: 1 })).not.toThrow();
   });
 });

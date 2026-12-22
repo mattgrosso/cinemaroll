@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { askListTurn, checkedMessages, cleanList, sharedListRecord, SEARCH_TOOL, FINISH_TOOL, MAX_TURNS } from './askList.js';
+import { askListTurn, checkedMessages, cleanList, sharedListRecord, SEARCH_TOOL, FINISH_TOOL, MAX_TURNS, makeList, jobAnswer, chunks, previewPage, isPreviewBot } from './askList.js';
 
 const search = (id, input = {}) => ({ type: 'tool_use', id, name: 'search_my_films', input });
 
@@ -75,5 +75,98 @@ describe('a shared list', () => {
 
   it('cleanList caps at 100 films', () => {
     expect(cleanList({ films: Array.from({ length: 150 }, (_, i) => ({ id: i, note: '' })) }).films).toHaveLength(100);
+  });
+});
+
+// 2026-12-22, Matt: "I want to be able to close my phone ... and then have it
+// still make my list". The whole list is made here now, from rows the phone
+// sent once.
+const row = (id, title, score, extra = {}) => ({ id, title, year: 2000, released: '2000-01-01', poster: `/p${id}.jpg`, runtime: 100, revenue: null, score, rank: null, viewings: [{ date: '2024-01-01', medium: 'Theater', tags: [] }], directors: [], cast: [], crew: [], genres: [], keywords: [], countries: [], languages: [], companies: [], ...extra });
+const library = [row(1, 'Heat', 9.1, { rank: 1 }), row(2, 'Movie 43', 1.1, { rank: 3 }), row(3, 'Mid', 6, { rank: 2 })];
+const scripted = (...replies) => {
+  const create = vi.fn();
+  replies.forEach((content) => create.mockResolvedValueOnce({ content }));
+  return { messages: { create } };
+};
+const finish = (films) => ({ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'My bottom 1', intro: 'Lowest first.', films } });
+
+describe('making a whole list here', () => {
+  it('answers each search from the rows and resolves the finished list', async () => {
+    const client = scripted([search('s1', { sortBy: 'score', order: 'asc', limit: 1 })], [finish([{ id: 2, note: 'the worst' }, { id: 99, note: 'made up' }])]);
+    const progress = [];
+    const made = await makeList(client, { prompt: 'my bottom 1', rows: library, afterTurn: (p) => progress.push(p) });
+    // The second call carries the search's answer, worked out here.
+    const second = client.messages.create.mock.calls[1][0].messages;
+    expect(second[0].content).toContain('my bottom 1');
+    expect(second[0].content).toContain('"films":3');
+    expect(second[2].content[0].type).toBe('tool_result');
+    expect(JSON.parse(second[2].content[0].content).films.map((f) => f.title)).toEqual(['Movie 43']);
+    expect(progress).toEqual([{ searches: 1 }]);
+    expect(made.list).toEqual({ title: 'My bottom 1', intro: 'Lowest first.', total: 3, films: [{ id: 2, title: 'Movie 43', year: 2000, poster: '/p2.jpg', score: 1.1, rank: 3, note: 'the worst' }] });
+  });
+
+  it('stops when the daily cap refuses a turn', async () => {
+    const client = scripted([search('s1')], [finish([])]);
+    const made = await makeList(client, { prompt: 'x', rows: library, beforeTurn: async (i) => (i === 1 ? 'That is all for today.' : null) });
+    expect(made).toEqual({ error: 'That is all for today.' });
+    expect(client.messages.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up after the last turn', async () => {
+    const client = scripted(...Array.from({ length: MAX_TURNS }, (_, i) => [search(`s${i}`)]));
+    const made = await makeList(client, { prompt: 'x', rows: library });
+    expect(made.error).toBeTruthy();
+    expect(client.messages.create).toHaveBeenCalledTimes(MAX_TURNS);
+    expect(client.messages.create.mock.calls[MAX_TURNS - 1][0].system).toContain('last turn');
+  });
+
+  it('tells its owner only the job, the list once done, the error once failed', () => {
+    expect(jobAnswer('j', { prompt: 'p', status: 'working', searches: 2, list: { films: [] } })).toMatchObject({ id: 'j', status: 'working', searches: 2, list: null, error: null });
+    expect(jobAnswer('j', { status: 'done', list: { title: 't' } }).list).toEqual({ title: 't' });
+    expect(jobAnswer('j', { status: 'failed' }).error).toBeTruthy();
+    expect(jobAnswer('j', null).status).toBe('failed');
+  });
+
+  it('cuts the library copy under DynamoDB\'s item size and puts it back whole', () => {
+    const buffer = Buffer.alloc(800001, 7);
+    const pieces = chunks(buffer);
+    expect(pieces).toHaveLength(3);
+    expect(pieces.every((piece) => piece.length <= 350000)).toBe(true);
+    expect(Buffer.concat(pieces).equals(buffer)).toBe(true);
+  });
+});
+
+// The preview for www.cinemaroll.org/list/<id>. The old #/list/<id> links
+// only ever previewed as "Cinema Roll": the part after "#" never reaches a
+// preview fetcher.
+describe('a shared list\'s preview page', () => {
+  const record = { title: 'My bottom 10', intro: 'Lowest first.', by: 'Matt', films: [{ id: 5, title: 'Movie 43', year: 2013, poster: '/p5.jpg' }, ...Array.from({ length: 6 }, (_, i) => ({ id: 10 + i, title: `Film <${i}>`, year: 2000 + i, poster: null }))] };
+  const tag = (html, key) => html.match(new RegExp(`(?:property|name)="${key}" content="([^"]*)"`))?.[1];
+
+  it('names the list, its first films and the top poster', () => {
+    const html = previewPage(record, 'abcdefghijkl', { bot: true });
+    expect(tag(html, 'og:title')).toBe('My bottom 10');
+    expect(tag(html, 'og:description')).toBe("From Matt&#39;s Cinema Roll. 1. Movie 43 (2013), 2. Film &lt;0&gt; (2000), 3. Film &lt;1&gt; (2001), 4. Film &lt;2&gt; (2002), 5. Film &lt;3&gt; (2003), and 2 more");
+    expect(tag(html, 'og:image')).toBe('https://image.tmdb.org/t/p/w500/p5.jpg');
+    expect(tag(html, 'og:url')).toBe('https://www.cinemaroll.org/list/abcdefghijkl');
+    expect(tag(html, 'twitter:card')).toBe('summary_large_image');
+    expect(html).not.toContain('<0>');
+  });
+
+  it('sends a person on to the list page, and a preview fetcher nowhere', () => {
+    expect(previewPage(record, 'abcdefghijkl')).toContain('location.replace("https://www.cinemaroll.org/#/list/abcdefghijkl")');
+    expect(previewPage(record, 'abcdefghijkl', { bot: true })).not.toContain('location.replace');
+  });
+
+  it('a list that isn\'t there still opens the app\'s page, which says so', () => {
+    const html = previewPage(null, 'abcdefghijkl');
+    expect(tag(html, 'og:title')).toBe('Cinema Roll');
+    expect(html).toContain('https://www.cinemaroll.org/#/list/abcdefghijkl');
+  });
+
+  it('knows the fetchers Messages, Slack and the rest send', () => {
+    expect(isPreviewBot('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0')).toBe(true);
+    expect(isPreviewBot('Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)')).toBe(true);
+    expect(isPreviewBot('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1')).toBe(false);
   });
 });

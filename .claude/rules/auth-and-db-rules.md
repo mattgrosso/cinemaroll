@@ -225,6 +225,23 @@ config allows GET for it. The three routes and their invoke permissions were add
 THREE-things rule below. The `sharedDBSearches` public read left the generated rules the same day;
 the rules deploy is still separate and supervised.
 
+**List jobs (2026-12-22): `POST /list-start`, `POST /list-job`, `GET /list/{id}`.** The list is made in
+the background so the phone can be put away. `/list-start` gunzips the rows (`rowsGz`, base64; plain
+`rows` accepted), cleans them (`cleanRows`), counts the first turn against the cap, stores them gzipped
+as `listrows#<id>#<n>` (cut at 350 KB, DynamoDB's item limit is 400 KB; TTL one day) and the job as
+`listjob#<id>` (JSON in `job`, `owner` = uid, `email` for the push; TTL 30 days), all in
+`cinemaroll-film-reviews` (no S3: the Lambda's zip has no S3 client, and its role already had Get/Put
+there), then Event-invokes itself `{ listJob }`. The job only starts from `queued` (an Event can be
+delivered twice), counts every later turn (`checkListQuota`), saves `searches` after each turn, and
+Event-invokes `cinemaroll-push` with `{ listReady: { email, id, ok, title } }` (inline role policy
+`cinemaroll-ai-list-ready`). `/list-job` answers only the job's owner, and skips the per-minute
+in-memory limiter (it is polled). **The AI Lambda's timeout is 600 s and memory 512 MB** for this
+(was 120 s / 128 MB): eight Opus turns can pass two minutes, and the rows are ~5 MB parsed.
+`GET /list/{id}` is the second unauthenticated route: the preview HTML for a shared list's plain link,
+reached through CloudFront's `/list/*` behavior (origin = this API's host, CachingDisabled,
+AllViewerExceptHostHeader — the same policies as `/__/auth/*`). Routes and permissions added by hand per
+the THREE-things rule.
+
 **Ask for structured data with a forced tool call, not with a JSON-shaped prompt.**
 `/watchlist` first asked for JSON in the system prompt and prefilled the reply with
 `{"movies":` to force the shape. The suggestions were good every time; reassembling the

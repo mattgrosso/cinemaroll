@@ -53,7 +53,8 @@ import {
   cinemaclockCitySlug,
   cinemaclockCityTheaters,
   followedTheaters,
-  MAX_FOLLOWED_THEATERS
+  MAX_FOLLOWED_THEATERS,
+  listReadyNotice
 } from '../../aws-lambda/pushCadence.js';
 
 // Matt, 2026-08-28: notify "as the prompts come in", not once a day. The
@@ -1522,5 +1523,21 @@ describe('the badge log and the envelope', () => {
     const payload = pushPayload({ title: 'T', body: 'B', navigate: 'https://www.cinemaroll.org/#/', app_badge: 3 });
     expect(payload).toEqual({ notification: { title: 'T', body: 'B', navigate: 'https://www.cinemaroll.org/#/', app_badge: 3 } });
     expect(payload).not.toHaveProperty('web_push');
+  });
+});
+
+// 2026-12-22: a list made on the server says when it's ready, and a tap opens it.
+describe('listReadyNotice', () => {
+  it('names the list and opens it on the Ask screen', () => {
+    expect(listReadyNotice({ id: 'abc_DEF-123456', ok: true, title: 'My bottom 10' })).toEqual({
+      title: 'Your list is ready', body: 'My bottom 10', navigate: '/ask-list?job=abc_DEF-123456', tag: 'list-abc_DEF-123456'
+    });
+  });
+
+  it('says so when it did not finish, and still fits the watch', () => {
+    const notice = listReadyNotice({ id: 'abc', ok: false });
+    expect(notice.title).toBe("Your list didn't finish");
+    expect(notice.title.length).toBeLessThanOrEqual(24);
+    expect(notice.navigate).toBe('/ask-list?job=abc');
   });
 });

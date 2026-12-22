@@ -1,6 +1,9 @@
-// The Ask screen drives Claude's turns: each search Claude asks for is
-// answered from the library on the device and sent back, until a list comes.
-// Sharing is its own tap, and only then is anything saved.
+// The Ask screen hands the ask and one copy of the library to the server,
+// which makes the list in the background (Matt, 2026-12-22: "I want to be able
+// to close my phone ... and then have it still make my list"). The screen
+// reads the job back while it's open, opens a job from a notification's
+// ?job=, and keeps the last few lists. Sharing is its own tap, and only then
+// is anything saved.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { reactive } from 'vue';
@@ -14,6 +17,14 @@ vi.mock('@/assets/javascript/GetRating.js', () => ({
   getRating: (entry) => ({ calculatedTotal: entry.score })
 }));
 vi.mock('@/assets/javascript/usageEvents.js', () => ({ trackWhenOnline: vi.fn() }));
+const subscribed = { on: false };
+const closed = [];
+vi.mock('@/utils/push.js', () => ({
+  deviceSubscribed: async () => subscribed.on,
+  closeNotificationsWhere: (match) => closed.push(match)
+}));
+// jsdom can't gzip; the packing itself is tested in askListJobs.test.js.
+vi.mock('@/utils/askListJobs.js', async (importOriginal) => ({ ...(await importOriginal()), gzipBase64: async () => null }));
 
 import AskList from '@/components/AskList.vue';
 
@@ -22,10 +33,12 @@ const films = [
   { dbKey: 'b', score: 1.25, movie: { id: 2, title: 'Movie 43', release_date: '2013-01-25', runtime: 94, poster_path: '/m.jpg' }, ratings: [{ date: '2024-05-15' }] }
 ];
 
+const replaced = [];
 const mountScreen = (query = { q: 'my bottom 1' }) => mount(AskList, {
   global: {
     mocks: {
       $route: { query },
+      $router: { replace: async (to) => { replaced.push(to); } },
       $store: {
         state: reactive({ dbLoaded: true, settings: { includeShorts: true } }),
         getters: { allMoviesAsArray: films, overallRankByDbKey: new Map([['a', 1], ['b', 2]]) }
@@ -35,45 +48,129 @@ const mountScreen = (query = { q: 'my bottom 1' }) => mount(AskList, {
   }
 });
 
-describe('Ask Claude for a list', () => {
-  beforeEach(() => postToAi.mockReset());
+const job = (status, extra = {}) => ({ data: { id: 'job1234567890', prompt: 'my bottom 1', status, searches: 0, createdAt: Date.now(), list: null, error: null, ...extra } });
+const bottom = { title: 'My bottom 1', intro: 'The lowest.', total: 2, films: [{ id: 2, title: 'Movie 43', year: 2013, poster: '/m.jpg', score: 1.25, rank: 2, note: 'the worst' }] };
 
+beforeEach(() => {
+  postToAi.mockReset();
+  localStorage.clear();
+  subscribed.on = false;
+  closed.length = 0;
+  replaced.length = 0;
+  vi.useRealTimers();
+});
+
+describe('Ask Claude for a list', () => {
   it('starts with what was typed on Home', () => {
     const wrapper = mountScreen();
     expect(wrapper.find('textarea').element.value).toBe('my bottom 1');
   });
 
-  it('answers a search turn, then shows the finished list in its order', async () => {
-    const turn = { role: 'assistant', content: [{ type: 'tool_use', id: 's1', name: 'search_my_films', input: { sortBy: 'score', order: 'asc', limit: 1 } }] };
+  it('sends the ask and the library once, says you can leave, then shows the list the server made', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     postToAi
-      .mockResolvedValueOnce({ data: { turn } })
-      .mockResolvedValueOnce({ data: { list: { title: 'My bottom 1', intro: 'The lowest.', films: [{ id: 2, note: 'the worst' }] } } });
+      .mockResolvedValueOnce(job('queued'))
+      .mockResolvedValueOnce(job('working', { searches: 2 }))
+      .mockResolvedValueOnce(job('done', { searches: 2, list: bottom }));
     const wrapper = mountScreen();
     await wrapper.find('form').trigger('submit');
     await flushPromises();
 
-    const second = postToAi.mock.calls[1];
-    expect(second[0]).toBe('/list-ask');
-    expect(second[1].turns[0]).toEqual(turn);
-    const results = JSON.parse(second[1].turns[1].content[0].content);
-    expect(results.films.map((f) => f.title)).toEqual(['Movie 43']);
+    const [route, payload] = postToAi.mock.calls[0];
+    expect(route).toBe('/list-start');
+    expect(payload.prompt).toBe('my bottom 1');
+    expect(payload.rows.map((row) => row.title)).toEqual(['Heat', 'Movie 43']);
+    expect(payload.rows[1]).toMatchObject({ id: 2, score: 1.25, rank: 2, poster: '/m.jpg' });
+    // The server never learns where a film lives in the account.
+    expect(payload.rows[0]).not.toHaveProperty('dbKey');
+    expect(replaced).toEqual([{ query: { job: 'job1234567890' } }]);
+    expect(wrapper.find('.ask-list-leave').text()).toContain('You can leave Cinema Roll or lock your phone');
+    expect(wrapper.find('.ask-list-leave').text()).toContain('Turn on notifications');
 
+    vi.advanceTimersByTime(4000);
+    await flushPromises();
+    expect(postToAi.mock.calls[1]).toEqual(['/list-job', { id: 'job1234567890' }]);
+    expect(wrapper.find('.ask-list-status').text()).toContain('2 ways');
+
+    vi.advanceTimersByTime(4000);
+    await flushPromises();
     expect(wrapper.find('.result-title').text()).toBe('My bottom 1');
     const rows = wrapper.findAll('.result-film');
     expect(rows).toHaveLength(1);
     expect(rows[0].text()).toContain('Movie 43');
     expect(rows[0].text()).toContain('1.25');
+    expect(rows[0].text()).toContain('the worst');
     expect(rows[0].find('img').attributes('src')).toContain('/m.jpg');
-    // Nothing saved until asked.
-    expect(postToAi.mock.calls.some(([route]) => route === '/list-share')).toBe(false);
+    expect(wrapper.find('.ask-list-leave').exists()).toBe(false);
+    // Its notification, if one is still showing, is taken down.
+    expect(closed[0]('list-job1234567890')).toBe(true);
+    // Nothing shared until asked.
+    expect(postToAi.mock.calls.some(([r]) => r === '/list-share')).toBe(false);
+    wrapper.unmount();
   });
 
-  it('makes a link only when asked, under a random id', async () => {
-    postToAi
-      .mockResolvedValueOnce({ data: { list: { title: 'Best', intro: '', films: [{ id: 1, note: '' }] } } })
-      .mockResolvedValueOnce({ data: { id: 'abcdefghijkl' } });
+  it('promises a notification when this device has them on', async () => {
+    subscribed.on = true;
+    postToAi.mockResolvedValueOnce(job('queued'));
+    const wrapper = mountScreen();
+    await flushPromises();
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('.ask-list-leave').text()).toContain('A notification will say when it\'s ready');
+    wrapper.unmount();
+  });
+
+  it('opens the list a notification points at', async () => {
+    postToAi.mockResolvedValueOnce(job('done', { list: bottom }));
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    expect(postToAi.mock.calls[0]).toEqual(['/list-job', { id: 'job1234567890' }]);
+    expect(wrapper.find('.result-title').text()).toBe('My bottom 1');
+    expect(wrapper.find('textarea').element.value).toBe('my bottom 1');
+  });
+
+  it('picks up a list still being made when the screen is opened again', async () => {
+    localStorage.setItem('cinemaroll.askLists', JSON.stringify([{ id: 'job1234567890', prompt: 'my bottom 1', status: 'working', createdAt: Date.now() }]));
+    postToAi.mockResolvedValueOnce(job('working', { searches: 1 }));
+    const wrapper = mountScreen({});
+    await flushPromises();
+    expect(postToAi.mock.calls[0][0]).toBe('/list-job');
+    expect(wrapper.find('.ask-list-status').text()).toContain('1 way');
+    wrapper.unmount();
+  });
+
+  it('keeps finished lists to open again without asking the server', async () => {
+    localStorage.setItem('cinemaroll.askLists', JSON.stringify([{ id: 'job1234567890', prompt: 'my bottom 1', status: 'done', createdAt: 1, list: bottom }]));
+    const wrapper = mountScreen({});
+    await flushPromises();
+    const item = wrapper.find('.recent-item');
+    expect(item.text()).toContain('My bottom 1');
+    await item.trigger('click');
+    await flushPromises();
+    expect(postToAi).not.toHaveBeenCalled();
+    expect(wrapper.find('.result-title').text()).toBe('My bottom 1');
+  });
+
+  it('says what went wrong when the list did not finish', async () => {
+    postToAi.mockResolvedValueOnce(job('failed', { error: 'No list came back. Try asking another way.' }));
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    expect(wrapper.find('.ask-list-error').text()).toContain('No list came back');
+  });
+
+  it('says the daily limit in its own words', async () => {
+    postToAi.mockRejectedValueOnce(Object.assign(new Error('429'), { response: { status: 429, data: { error: "That's all the lists for today. They reset tomorrow." } } }));
     const wrapper = mountScreen();
     await wrapper.find('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.find('.ask-list-error').text()).toContain("That's all the lists for today");
+  });
+
+  it('makes a plain link only when asked, so a text message can show its preview', async () => {
+    postToAi
+      .mockResolvedValueOnce(job('done', { list: { ...bottom, films: [{ id: 1, title: 'Heat', year: 1995, poster: '/h.jpg', score: 9.5, rank: 1, note: '' }] } }))
+      .mockResolvedValueOnce({ data: { id: 'abcdefghijkl' } });
+    const wrapper = mountScreen({ job: 'job1234567890' });
     await flushPromises();
     await wrapper.find('.share-button').trigger('click');
     await flushPromises();
@@ -81,30 +178,6 @@ describe('Ask Claude for a list', () => {
     const [route, payload] = postToAi.mock.calls[1];
     expect(route).toBe('/list-share');
     expect(payload.films[0]).toEqual({ id: 1, title: 'Heat', year: 1995, poster: '/h.jpg', score: 9.5, rank: 1, note: '' });
-    expect(payload.films[0]).not.toHaveProperty('dbKey');
-    expect(wrapper.find('.share-url').text()).toBe('https://www.cinemaroll.org/#/list/abcdefghijkl');
-  });
-
-  it('says what went wrong when no list comes back', async () => {
-    postToAi.mockResolvedValueOnce({ data: { error: 'No list came back. Try asking another way.' } });
-    const wrapper = mountScreen();
-    await wrapper.find('form').trigger('submit');
-    await flushPromises();
-    expect(wrapper.find('.ask-list-error').text()).toContain('No list came back');
-  });
-});
-
-describe('a slow first turn', () => {
-  beforeEach(() => postToAi.mockReset());
-
-  it('asks a timed-out turn once more instead of giving up', async () => {
-    postToAi
-      .mockRejectedValueOnce(Object.assign(new Error('timeout'), { response: { status: 503 } }))
-      .mockResolvedValueOnce({ data: { list: { title: 'Best', intro: '', films: [{ id: 1, note: '' }] } } });
-    const wrapper = mountScreen();
-    await wrapper.find('form').trigger('submit');
-    await flushPromises();
-    expect(postToAi).toHaveBeenCalledTimes(2);
-    expect(wrapper.find('.result-title').text()).toBe('Best');
+    expect(wrapper.find('.share-url').text()).toBe('https://www.cinemaroll.org/list/abcdefghijkl');
   });
 });

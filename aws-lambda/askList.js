@@ -4,15 +4,23 @@
 // generate a list based on what I said, and it should be anything that I say
 // from my movies".
 //
-// The library never leaves the phone in bulk. Claude gets two tools: it
-// SEARCHES the films (the app runs the search on the device and sends back
-// the rows) and FINISHES with the list. Each /list-ask call is one model turn,
-// so no call nears API Gateway's 30 seconds; the app loops, at most MAX_TURNS.
+// Claude gets two tools: it SEARCHES the films and FINISHES with the list.
+// Since 2026-12-22 the whole list is made here, in the background (Matt: "I
+// want to be able to close my phone ... and then have it still make my
+// list"): POST /list-start takes the ask and one gzipped copy of the
+// library's rows, a job runs every turn (makeList, searches answered by
+// askListSearch.js, the twin of the phone's code), and a notification says
+// when it's ready. Before that, the app ran the searches itself, one
+// /list-ask call per turn, and leaving the app stopped the list; /list-ask
+// stays for an app still open on that version.
 // A finished list is saved by /list-share under a random id (never the
 // account key, which is built from the email) and read by anyone with the
-// link at GET /shared-list/<id>.
+// link at GET /shared-list/<id>; GET /list/<id> is the preview page a
+// shared link's plain address answers.
 //
 // Pure where it can be: the handler wiring lives in claude-ai.js.
+
+const search = require('./askListSearch');
 
 const MODEL = 'claude-opus-5-5';
 const MAX_TURNS = 8;
@@ -125,13 +133,11 @@ function checkedMessages (body) {
 }
 
 /**
- * One model turn. Answers { turn } (the model's content, to send back with
- * the search results) or { list } once it has finished.
+ * One model turn over `messages`. Answers { turn } (the model's content, to
+ * be answered with search results), { list } once it has finished, or
+ * { error }.
  */
-async function askListTurn (client, body, { now = Date.now() } = {}) {
-  const checked = checkedMessages(body);
-  if (checked.error) return { status: 400, body: { error: checked.error } };
-  const lastTurn = checked.messages.length >= MAX_TURNS * 2 - 1;
+async function modelTurn (client, messages, { lastTurn = false, now = Date.now() } = {}) {
   const message = await client.messages.create({
     model: MODEL,
     max_tokens: 6000,
@@ -139,14 +145,65 @@ async function askListTurn (client, body, { now = Date.now() } = {}) {
     tools: [SEARCH_TOOL, FINISH_TOOL],
     // Forced tool choice is refused by this model family; the prompt names the tools and `strict` keeps the shape.
     tool_choice: { type: 'auto' },
-    messages: checked.messages
+    messages
   });
   const content = (message.content || []).filter((block) => ['text', 'tool_use', 'thinking', 'redacted_thinking'].includes(block?.type));
   const finish = content.find((block) => block.type === 'tool_use' && block.name === FINISH_TOOL.name);
-  if (finish) return { status: 200, body: { list: cleanList(finish.input) } };
+  if (finish) return { list: cleanList(finish.input) };
   const searches = content.filter((block) => block.type === 'tool_use' && block.name === SEARCH_TOOL.name);
-  if (!searches.length || lastTurn) return { status: 200, body: { error: 'No list came back. Try asking another way.' } };
-  return { status: 200, body: { turn: { role: 'assistant', content } } };
+  if (!searches.length || lastTurn) return { error: 'No list came back. Try asking another way.' };
+  return { turn: { role: 'assistant', content } };
+}
+
+/**
+ * One model turn for an app that runs the searches itself (POST /list-ask,
+ * the way lists were made before 2026-12-22; kept for an app still open on
+ * the old version). Answers { turn } or { list }.
+ */
+async function askListTurn (client, body, { now = Date.now() } = {}) {
+  const checked = checkedMessages(body);
+  if (checked.error) return { status: 400, body: { error: checked.error } };
+  const lastTurn = checked.messages.length >= MAX_TURNS * 2 - 1;
+  return { status: 200, body: await modelTurn(client, checked.messages, { lastTurn, now }) };
+}
+
+/**
+ * A whole list, made here (since 2026-12-22, Matt: "I want to be able to
+ * close my phone ... and then have it still make my list"). `rows` are the
+ * library's rows the phone sent once (cleaned by cleanRows); every search
+ * Claude asks for is answered from them by the same code the phone used.
+ * `beforeTurn(i)` may refuse a turn with a message (the daily cap);
+ * `afterTurn({ searches })` hears progress. Answers { list } (resolved
+ * against the rows: titles, posters, scores) or { error }.
+ */
+async function makeList (client, { prompt, rows, now = Date.now(), beforeTurn = async () => null, afterTurn = async () => {} }) {
+  const ask = String(prompt || '').trim().slice(0, MAX_PROMPT);
+  if (!ask) return { error: 'No prompt' };
+  const overview = JSON.stringify(search.libraryOverview(rows)).slice(0, 4000);
+  const messages = [{ role: 'user', content: `${ask}\n\nAbout the library: ${overview}` }];
+  let searches = 0;
+  for (let i = 0; i < MAX_TURNS; i++) {
+    const refused = await beforeTurn(i);
+    if (refused) return { error: refused };
+    const answer = await modelTurn(client, messages, { lastTurn: i === MAX_TURNS - 1, now });
+    if (answer.list) {
+      const resolved = search.resolveList(rows, answer.list);
+      return {
+        list: {
+          title: resolved.title,
+          intro: resolved.intro,
+          total: rows.length,
+          films: resolved.films.map(({ id, title, year, poster, score, rank, note }) => ({ id, title, year, poster, score, rank, note }))
+        }
+      };
+    }
+    if (answer.error) return { error: answer.error };
+    const results = search.answerTurn(rows, answer.turn);
+    searches += results.content.length;
+    messages.push(answer.turn, results);
+    await afterTurn({ searches });
+  }
+  return { error: 'That took too many tries. Try asking more simply.' };
 }
 
 /** The finished list, bounded. Films are checked against the library by the app. */
@@ -192,4 +249,88 @@ function sharedListRecord (body, { by = '', now = Date.now() } = {}) {
   };
 }
 
-module.exports = { MODEL, MAX_TURNS, MAX_FILMS, SEARCH_TOOL, FINISH_TOOL, checkedMessages, askListTurn, cleanList, sharedListRecord, todayIn };
+// --- Jobs and the preview page ---------------------------------------------
+
+/** What GET-ing a job tells its owner. */
+function jobAnswer (id, record) {
+  return {
+    id,
+    prompt: record?.prompt || '',
+    status: ['queued', 'working', 'done', 'failed'].includes(record?.status) ? record.status : 'failed',
+    searches: Number(record?.searches) || 0,
+    createdAt: Number(record?.createdAt) || null,
+    list: record?.status === 'done' ? record.list || null : null,
+    error: record?.status === 'failed' ? record.error || 'Something went wrong making the list. Try again.' : null
+  };
+}
+
+/** A buffer in pieces under DynamoDB's 400 KB an item. */
+function chunks (buffer, size = 350000) {
+  const out = [];
+  for (let at = 0; at < buffer.length; at += size) out.push(buffer.subarray(at, at + size));
+  return out.length ? out : [buffer];
+}
+
+const SITE = 'https://www.cinemaroll.org';
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const filmLine = (film, i) => `${i + 1}. ${film.title}${film.year ? ` (${film.year})` : ''}`;
+
+/**
+ * The page a shared list's plain link answers (www.cinemaroll.org/list/<id>,
+ * which CloudFront sends here). Messages, Slack and the rest read a link's
+ * preview from the page's tags and never run the app, and the part of an
+ * address after "#" never reaches them, so the old #/list/<id> links could
+ * only ever preview as "Cinema Roll". This page names the list, its first
+ * films and the top film's poster, and sends a person on to the list page.
+ * `record` null is a list that isn't there; the app's page says so. A
+ * preview fetcher (`bot`, isPreviewBot) gets no redirect, so one that runs
+ * scripts still reads this page's tags rather than the app's bare ones.
+ */
+function previewPage (record, id, { bot = false } = {}) {
+  const app = `${SITE}/#/list/${encodeURIComponent(id)}`;
+  const films = Array.isArray(record?.films) ? record.films : [];
+  const title = record ? record.title || 'My list' : 'Cinema Roll';
+  const first = films.slice(0, 5).map(filmLine).join(', ');
+  const more = films.length > 5 ? `, and ${films.length - 5} more` : '';
+  const from = record?.by ? `From ${record.by}'s Cinema Roll. ` : record ? 'From a Cinema Roll library. ' : '';
+  const description = record ? `${from}${first}${more}` : 'A list made with Cinema Roll.';
+  const posterFilm = films.find((film) => film.poster);
+  const image = posterFilm ? `https://image.tmdb.org/t/p/w500${posterFilm.poster}` : `${SITE}/icon.png`;
+  const meta = [
+    ['og:type', 'website'],
+    ['og:site_name', 'Cinema Roll'],
+    ['og:title', title],
+    ['og:description', description],
+    ['og:url', `${SITE}/list/${encodeURIComponent(id)}`],
+    ['og:image', image],
+    ['twitter:card', posterFilm ? 'summary_large_image' : 'summary'],
+    ['twitter:title', title],
+    ['twitter:description', description],
+    ['twitter:image', image]
+  ].map(([key, value]) => `<meta ${key.startsWith('og:') ? 'property' : 'name'}="${key}" content="${escapeHtml(value)}">`).join('\n');
+  const items = films.map((film, i) => `<li>${escapeHtml(filmLine(film, i).replace(/^\d+\. /, ''))}</li>`).join('');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(record ? `${title} · Cinema Roll` : 'Cinema Roll')}</title>
+<meta name="description" content="${escapeHtml(description)}">
+${meta}
+<link rel="canonical" href="${escapeHtml(`${SITE}/list/${encodeURIComponent(id)}`)}">
+<style>body{background:#111;color:#eee;font-family:-apple-system,system-ui,sans-serif;margin:0 auto;max-width:640px;padding:1rem}a{color:#9cf}</style>
+${bot ? '' : `<script>location.replace(${JSON.stringify(app).replace(/</g, '\\u003c')});</script>\n`}</head>
+<body>
+<h1>${escapeHtml(title)}</h1>
+${record?.intro ? `<p>${escapeHtml(record.intro)}</p>` : ''}
+${items ? `<ol>${items}</ol>` : ''}
+<p><a href="${escapeHtml(app)}">Open ${record ? 'the list' : 'Cinema Roll'}</a></p>
+</body>
+</html>
+`;
+}
+
+// iMessage's fetcher calls itself "facebookexternalhit ... Twitterbot".
+const isPreviewBot = (userAgent) => /facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|discordbot|whatsapp|telegrambot|linkedinbot|skypeuripreview|applebot|embedly|pinterest|redditbot|mastodon|googlebot|bingbot/i.test(String(userAgent || ''));
+
+module.exports = { MODEL, MAX_TURNS, MAX_FILMS, MAX_PROMPT, SEARCH_TOOL, FINISH_TOOL, checkedMessages, modelTurn, askListTurn, makeList, cleanList, sharedListRecord, todayIn, jobAnswer, chunks, previewPage, isPreviewBot };
