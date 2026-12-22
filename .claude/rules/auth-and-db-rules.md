@@ -237,6 +237,10 @@ Event-invokes `cinemaroll-push` with `{ listReady: { email, id, ok, title } }` (
 `cinemaroll-ai-list-ready`). `/list-job` answers only the job's owner, and skips the per-minute
 in-memory limiter (it is polled). **The AI Lambda's timeout is 600 s and memory 512 MB** for this
 (was 120 s / 128 MB): eight Opus turns can pass two minutes, and the rows are ~5 MB parsed.
+A change to a finished list (`from` + `rowsSig`, 2026-12-22) is the ONLY way extra words from the person
+reach the model, and only through a job (`changePlan`: the asker's own finished job; `checkedMessages` on
+`/list-ask` still allows no user text after the ask). It counts against the same daily cap. Its job stores
+`rowsId` (whose `listrows#` copy it reads), `asks`, `earlier` (the list) and `from`/`fromTitle`.
 `GET /list/{id}` is the second unauthenticated route: the preview HTML for a shared list's plain link,
 reached through CloudFront's `/list/*` behavior (origin = this API's host, CachingDisabled,
 AllViewerExceptHostHeader — the same policies as `/__/auth/*`). Routes and permissions added by hand per

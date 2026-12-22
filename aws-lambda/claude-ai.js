@@ -873,37 +873,67 @@ const uploadedRows = (body) => {
   return askListSearch.cleanRows(raw);
 };
 
+// A change to a finished list (`from` names its job, 2026-12-22) carries no
+// rows when the phone's fingerprint (`rowsSig`) matches the earlier job's and
+// that copy is under a day old: the job reads the earlier copy. Otherwise the
+// answer is 409 { needRows } and the phone sends them. Same daily cap.
 const startListJob = async (body, user, functionName) => {
   const prompt = String(body?.prompt || '').trim().slice(0, askList.MAX_PROMPT);
   if (!prompt) return response(400, { error: 'No prompt' });
-  let rows;
-  try {
-    rows = uploadedRows(body);
-  } catch (error) {
-    console.warn('list-start: unreadable rows:', error?.message);
-    return response(400, { error: 'Could not read the library' });
+  const rowsSig = typeof body?.rowsSig === 'string' ? body.rowsSig.slice(0, 64) : '';
+  const carriesRows = typeof body?.rowsGz === 'string' || Array.isArray(body?.rows);
+  let plan = null;
+  if (body?.from) {
+    const earlierId = String(body.from);
+    const earlier = await readListJobRecord(earlierId);
+    plan = askList.changePlan(earlier && { ...earlier, id: earlierId }, { owner: user.sub, rowsSig, uploaded: carriesRows });
+    if (plan.error) return response(plan.status, { error: plan.error });
+    if (plan.rowsId && !(await listRowsThere(plan.rowsId))) plan = { needRows: true };
+    if (plan.needRows) return response(409, { needRows: true });
+    plan.from = earlierId;
   }
-  if (!rows.length) return response(400, { error: 'No films came with the ask' });
+  let rows = null;
+  if (!plan?.rowsId) {
+    try {
+      rows = uploadedRows(body);
+    } catch (error) {
+      console.warn('list-start: unreadable rows:', error?.message);
+      return response(400, { error: 'Could not read the library' });
+    }
+    if (!rows.length) return response(400, { error: 'No films came with the ask' });
+  }
   // The first turn's place under the daily cap; the job counts the rest.
   const blocked = await checkListQuota(user.sub);
   if (blocked) return response(429, { error: listQuotaMessage(blocked) });
 
   const id = crypto.randomBytes(12).toString('base64url');
   const createdAt = Date.now();
-  const pieces = askList.chunks(zlib.gzipSync(JSON.stringify(rows)));
-  await Promise.all(pieces.map((piece, n) => ddb.send(new PutItemCommand({
-    TableName: REVIEWS_TABLE,
-    Item: {
-      pk: { S: `listrows#${id}#${n}` },
-      rows: { B: piece },
-      expiresAt: { N: String(Math.floor(createdAt / 1000) + LIST_ROWS_SECONDS) }
-    }
-  }))));
-  const job = { prompt, status: 'queued', searches: 0, createdAt, pieces: pieces.length, films: rows.length };
+  let copy;
+  if (rows) {
+    const pieces = askList.chunks(zlib.gzipSync(JSON.stringify(rows)));
+    await Promise.all(pieces.map((piece, n) => ddb.send(new PutItemCommand({
+      TableName: REVIEWS_TABLE,
+      Item: {
+        pk: { S: `listrows#${id}#${n}` },
+        rows: { B: piece },
+        expiresAt: { N: String(Math.floor(createdAt / 1000) + LIST_ROWS_SECONDS) }
+      }
+    }))));
+    copy = { rowsId: id, rowsAt: createdAt, pieces: pieces.length, rowsSig, films: rows.length };
+  } else {
+    copy = { rowsId: plan.rowsId, rowsAt: plan.rowsAt, pieces: plan.pieces, rowsSig: plan.rowsSig };
+  }
+  const job = { prompt, status: 'queued', searches: 0, createdAt, ...copy };
+  if (plan) Object.assign(job, { from: plan.from, fromTitle: plan.context.fromTitle, asks: plan.context.asks, earlier: plan.context.list });
   await putListJob(id, job, { owner: user.sub, email: user.email });
   await lambda.send(new InvokeCommand({ FunctionName: functionName, InvocationType: 'Event', Payload: Buffer.from(JSON.stringify({ listJob: id })) }));
-  console.log(`list job ${id}: ${rows.length} films, ${pieces.length} piece(s)`);
+  console.log(`list job ${id}: ${rows ? `${rows.length} films uploaded` : `reusing ${copy.rowsId}`}, ${copy.pieces} piece(s)${plan ? `, changing ${plan.from}` : ''}`);
   return response(200, askList.jobAnswer(id, job));
+};
+
+const listRowsThere = async (rowsId) => {
+  const { Item } = await ddb.send(new GetItemCommand({ TableName: REVIEWS_TABLE, Key: { pk: { S: `listrows#${rowsId}#0` } }, ProjectionExpression: 'pk' }));
+  return Boolean(Item);
 };
 
 const readListJob = async (body, user) => {
@@ -938,12 +968,13 @@ const runListJob = async (id) => {
   await save({ status: 'working', startedAt: Date.now() });
   try {
     const pieces = await Promise.all(Array.from({ length: record.job.pieces || 1 }, (_, n) =>
-      ddb.send(new GetItemCommand({ TableName: REVIEWS_TABLE, Key: { pk: { S: `listrows#${id}#${n}` } } }))));
+      ddb.send(new GetItemCommand({ TableName: REVIEWS_TABLE, Key: { pk: { S: `listrows#${record.job.rowsId || id}#${n}` } } }))));
     if (pieces.some(({ Item }) => !Item?.rows?.B)) throw new Error('the library copy is gone');
     const rows = askListSearch.cleanRows(JSON.parse(zlib.gunzipSync(Buffer.concat(pieces.map(({ Item }) => Buffer.from(Item.rows.B)))).toString('utf8')));
     const made = await askList.makeList(client, {
       prompt: record.job.prompt,
       rows,
+      earlier: record.job.earlier ? { asks: record.job.asks, list: record.job.earlier } : null,
       beforeTurn: async (turn) => {
         if (turn === 0) return null;
         const blocked = await checkListQuota(record.owner);

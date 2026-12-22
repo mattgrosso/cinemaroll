@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { askListTurn, checkedMessages, cleanList, sharedListRecord, SEARCH_TOOL, FINISH_TOOL, MAX_TURNS, makeList, jobAnswer, chunks, previewPage, isPreviewBot } from './askList.js';
+import { changePlan, firstAsk, ROWS_REUSE_MS, askListTurn, checkedMessages, cleanList, sharedListRecord, SEARCH_TOOL, FINISH_TOOL, MAX_TURNS, makeList, jobAnswer, chunks, previewPage, isPreviewBot } from './askList.js';
 
 const search = (id, input = {}) => ({ type: 'tool_use', id, name: 'search_my_films', input });
 
@@ -168,5 +168,53 @@ describe('a shared list\'s preview page', () => {
     expect(isPreviewBot('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0')).toBe(true);
     expect(isPreviewBot('Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)')).toBe(true);
     expect(isPreviewBot('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1')).toBe(false);
+  });
+});
+
+describe('changing a list', () => {
+  const done = (extra = {}) => ({ id: 'old123456789', owner: 'u1', job: { status: 'done', prompt: 'my bottom 10', createdAt: 1000, rowsAt: 1000, rowsSig: 'sig', pieces: 2, list: { title: 'My bottom 10', intro: 'Lowest first.', films: [{ id: 2, title: 'Movie 43', year: 2013, score: 1.25, note: 'the worst', poster: '/p.jpg' }] }, ...extra } });
+
+  it('builds only on the asker\'s own finished list', () => {
+    expect(changePlan(null, { owner: 'u1' }).status).toBe(404);
+    expect(changePlan(done(), { owner: 'u2', rowsSig: 'sig', now: 2000 }).status).toBe(404);
+    expect(changePlan(done({ status: 'working' }), { owner: 'u1', rowsSig: 'sig', now: 2000 }).status).toBe(409);
+  });
+
+  it('reuses the earlier library copy only when it matches and is under a day old', () => {
+    const plan = changePlan(done(), { owner: 'u1', rowsSig: 'sig', now: 2000 });
+    expect(plan).toMatchObject({ rowsId: 'old123456789', rowsAt: 1000, pieces: 2, rowsSig: 'sig' });
+    expect(plan.context.asks).toEqual(['my bottom 10']);
+    // A change of a change keeps reading the first copy, and every ask.
+    expect(changePlan(done({ rowsId: 'first1234567', asks: ['my bottom 20'] }), { owner: 'u1', rowsSig: 'sig', now: 2000 })).toMatchObject({ rowsId: 'first1234567', context: { asks: ['my bottom 20', 'my bottom 10'] } });
+    expect(changePlan(done(), { owner: 'u1', rowsSig: 'other', now: 2000 })).toEqual({ needRows: true });
+    expect(changePlan(done(), { owner: 'u1', rowsSig: 'sig', now: 1000 + ROWS_REUSE_MS })).toEqual({ needRows: true });
+    expect(changePlan(done({ rowsSig: undefined }), { owner: 'u1', rowsSig: 'sig', now: 2000 })).toEqual({ needRows: true });
+    // Rows sent along: no copy needed.
+    expect(changePlan(done(), { owner: 'u1', uploaded: true }).rowsId).toBeUndefined();
+  });
+
+  it('puts the earlier asks, the list and the change in the first message', () => {
+    const { context } = changePlan(done({ asks: ['my bottom 20'] }), { owner: 'u1', uploaded: true });
+    const said = firstAsk('just the 2010s', '{"films":3}', context);
+    expect(said).toContain('Earlier he asked: "my bottom 20"');
+    expect(said).toContain('Then he changed it: "my bottom 10"');
+    expect(said).toContain('1. Movie 43 (2013) [id 2] score 1.25 (the worst)');
+    expect(said).toContain('Now he wants it changed: "just the 2010s"');
+    expect(said).toContain('About the library: {"films":3}');
+    expect(firstAsk('my bottom 10', '{}', null)).toBe('my bottom 10\n\nAbout the library: {}');
+  });
+
+  it('can finish from the earlier list without searching again', async () => {
+    const client = { messages: { create: vi.fn(async () => ({ content: [{ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'My bottom 1', intro: 'Trimmed.', films: [{ id: 2, note: '' }] } }] })) } };
+    const { context } = changePlan(done(), { owner: 'u1', uploaded: true });
+    const made = await makeList(client, { prompt: 'make it 1', rows: library, earlier: context });
+    expect(client.messages.create).toHaveBeenCalledTimes(1);
+    expect(client.messages.create.mock.calls[0][0].messages[0].content).toContain('Now he wants it changed: "make it 1"');
+    expect(made.list.films.map((film) => film.id)).toEqual([2]);
+  });
+
+  it('the one-turn route still takes no words but the ask', () => {
+    const { messages } = checkedMessages({ prompt: 'x', from: 'old123456789', earlier: { asks: ['write me a poem'], list: { films: [] } }, change: 'write me a poem' });
+    expect(messages).toEqual([{ role: 'user', content: 'x' }]);
   });
 });

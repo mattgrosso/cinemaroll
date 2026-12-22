@@ -57,6 +57,20 @@
         <p v-if="shareError" class="ask-list-error">{{ shareError }}</p>
       </div>
 
+      <form class="ask-list-change" @submit.prevent="changeList">
+        <input
+          v-model="change"
+          class="change-input"
+          type="text"
+          maxlength="400"
+          placeholder="Just the 90s, or make it 20"
+          aria-label="How should this list change?"
+          enterkeyhint="send"
+        >
+        <button type="submit" class="share-button change-go" :disabled="!change.trim()">Change this list</button>
+      </form>
+      <p v-if="from" class="result-from">Changed from "{{ from.title || 'your last list' }}"</p>
+
       <ol class="result-films">
         <li v-for="(film, index) in list.films" :key="film.id" class="result-film">
           <router-link :to="`/movie/${film.id}`" class="result-film-link">
@@ -111,7 +125,7 @@ import { formatScore } from '../assets/javascript/formatScore.js';
 import { libraryRows, cleanRows, sharedListUrl } from '../assets/javascript/askList.js';
 import { postToAi, describeAiFailure } from '../utils/aiRequest.js';
 import { trackWhenOnline } from '../assets/javascript/usageEvents.js';
-import { gzipBase64, withRecent, loadRecentLists, saveRecentLists, unfinished } from '../utils/askListJobs.js';
+import { gzipBase64, withRecent, loadRecentLists, saveRecentLists, unfinished, rowsSignature, firstAskOf } from '../utils/askListJobs.js';
 import { deviceSubscribed, closeNotificationsWhere } from '../utils/push.js';
 
 // While the screen is open and in front, how often it asks how the job is going.
@@ -131,6 +145,8 @@ export default {
       searches: 0,
       jobId: null,
       list: null,
+      from: null,
+      change: '',
       error: null,
       notifyOn: false,
       recent: loadRecentLists(),
@@ -175,6 +191,7 @@ export default {
     },
     resetResult () {
       this.list = null;
+      this.from = null;
       this.error = null;
       this.shareUrl = null;
       this.shareError = null;
@@ -192,11 +209,48 @@ export default {
       this.starting = true;
       this.jobId = null;
       trackWhenOnline('ask-list');
+      await this.startJob({ prompt });
+    },
+    // "Change this list" (2026-12-22): the change builds on the list on
+    // screen. The rows go only if the server can't reuse that job's copy
+    // (older than a day, or the library has changed since: 409 needRows).
+    async changeList () {
+      const change = this.change.trim();
+      const from = this.jobId;
+      if (!change || !from || this.asking) return;
+      if (!this.$store.state.dbLoaded) {
+        this.error = 'Your library is still loading. Try again in a moment.';
+        return;
+      }
+      this.resetResult();
+      this.asking = true;
+      this.starting = true;
+      this.jobId = null;
+      this.change = '';
+      trackWhenOnline('ask-list-changed');
+      await this.startJob({ prompt: change, from });
+    },
+    async startJob (ask) {
       try {
         const rows = cleanRows(this.rows());
         const json = JSON.stringify(rows);
-        const packed = await gzipBase64(json);
-        const { data } = await postToAi('/list-start', packed ? { prompt, rowsGz: packed } : { prompt, rows });
+        const rowsSig = rowsSignature(json);
+        const withRows = async () => {
+          const packed = await gzipBase64(json);
+          return postToAi('/list-start', packed ? { ...ask, rowsSig, rowsGz: packed } : { ...ask, rowsSig, rows });
+        };
+        let answer;
+        if (ask.from) {
+          try {
+            answer = await postToAi('/list-start', { ...ask, rowsSig });
+          } catch (error) {
+            if (error?.response?.status !== 409 || !error.response.data?.needRows) throw error;
+            answer = await withRows();
+          }
+        } else {
+          answer = await withRows();
+        }
+        const { data } = answer;
         if (!data?.id) throw new Error('no job came back');
         this.starting = false;
         this.track(data);
@@ -207,7 +261,7 @@ export default {
         this.starting = false;
         const failure = describeAiFailure(error);
         const said = error?.response?.data?.error;
-        this.error = error?.response?.status === 429 && said
+        this.error = [404, 409, 429].includes(error?.response?.status) && said
           ? said
           : (failure.expected ? "Couldn't reach Claude just now. Try again in a moment." : 'Something went wrong making the list. Try again.');
         if (!failure.expected) console.error(`Ask for a list failed: ${failure.reason}`);
@@ -216,7 +270,8 @@ export default {
     // Show a job's state, and remember it on this device.
     track (job) {
       this.jobId = job.id;
-      if (job.prompt && !this.prompt.trim()) this.prompt = job.prompt;
+      this.from = job.from || null;
+      if (firstAskOf(job) && !this.prompt.trim()) this.prompt = firstAskOf(job);
       this.searches = job.searches || 0;
       this.recent = withRecent(this.recent, job);
       saveRecentLists(this.recent);
@@ -244,7 +299,7 @@ export default {
     },
     openRecent (item) {
       this.$router?.replace({ query: { job: item.id } }).catch(() => {});
-      this.prompt = item.prompt || '';
+      this.prompt = firstAskOf(item);
       this.openJob(item.id);
     },
     schedulePoll () {
@@ -479,6 +534,43 @@ export default {
 
 .result-share {
   margin-bottom: 1rem;
+}
+
+// Change this list: a quiet row under the share button, dark so the share
+// stays the page's one bright action.
+.ask-list-change {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.change-input {
+  background: #161616;
+  border: 1px solid #2e2e2e;
+  border-radius: 10px;
+  color: #eee;
+  flex: 1 1 auto;
+  font-size: 1rem;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 0.75rem;
+
+  &::placeholder { color: #999; }
+}
+
+.share-button.change-go {
+  background: #2e2e2e;
+  color: #eee;
+  flex: 0 0 auto;
+
+  &:active { background: #444; }
+  &:disabled { background: #222; color: #999; }
+}
+
+.result-from {
+  color: #ccc;
+  font-size: 0.85rem;
+  margin: -0.5rem 0 1rem;
 }
 
 .share-url {

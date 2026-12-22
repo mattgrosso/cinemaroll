@@ -180,4 +180,52 @@ describe('Ask Claude for a list', () => {
     expect(payload.films[0]).toEqual({ id: 1, title: 'Heat', year: 1995, poster: '/h.jpg', score: 9.5, rank: 1, note: '' });
     expect(wrapper.find('.share-url').text()).toBe('https://www.cinemaroll.org/list/abcdefghijkl');
   });
+
+  it('changes the list on screen without sending the library again, and keeps the old one', async () => {
+    postToAi
+      .mockResolvedValueOnce(job('done', { list: bottom }))
+      .mockResolvedValueOnce({ data: { id: 'change1234567', prompt: 'make it 2', status: 'queued', searches: 0, createdAt: Date.now() + 1 } });
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    await wrapper.find('.change-input').setValue('make it 2');
+    await wrapper.find('.ask-list-change').trigger('submit');
+    await flushPromises();
+
+    const [route, payload] = postToAi.mock.calls[1];
+    expect(route).toBe('/list-start');
+    expect(payload).toMatchObject({ prompt: 'make it 2', from: 'job1234567890' });
+    expect(payload.rowsSig).toMatch(/^[0-9a-z]+-[0-9a-z]+$/);
+    expect(payload).not.toHaveProperty('rows');
+    expect(payload).not.toHaveProperty('rowsGz');
+    // The list it changed is still there to open.
+    const kept = JSON.parse(localStorage.getItem('cinemaroll.askLists'));
+    expect(kept.map((item) => item.id)).toEqual(['change1234567', 'job1234567890']);
+    wrapper.unmount();
+  });
+
+  it('sends the library when the server no longer has a copy that matches', async () => {
+    postToAi
+      .mockResolvedValueOnce(job('done', { list: bottom }))
+      .mockRejectedValueOnce(Object.assign(new Error('409'), { response: { status: 409, data: { needRows: true } } }))
+      .mockResolvedValueOnce({ data: { id: 'change1234567', prompt: 'make it 2', status: 'queued', searches: 0, createdAt: Date.now() } });
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    await wrapper.find('.change-input').setValue('make it 2');
+    await wrapper.find('.ask-list-change').trigger('submit');
+    await flushPromises();
+
+    const [route, payload] = postToAi.mock.calls[2];
+    expect(route).toBe('/list-start');
+    expect(payload).toMatchObject({ prompt: 'make it 2', from: 'job1234567890' });
+    expect(payload.rows.map((row) => row.title)).toEqual(['Heat', 'Movie 43']);
+    wrapper.unmount();
+  });
+
+  it('a changed list says what it changed, and Ask again asks the first ask', async () => {
+    postToAi.mockResolvedValueOnce(job('done', { prompt: 'make it 2', asks: ['my bottom 1'], from: { id: 'job0000000000', title: 'My bottom 1' }, list: bottom }));
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    expect(wrapper.find('.result-from').text()).toBe('Changed from "My bottom 1"');
+    expect(wrapper.find('textarea').element.value).toBe('my bottom 1');
+  });
 });

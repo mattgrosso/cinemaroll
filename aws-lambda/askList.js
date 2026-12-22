@@ -97,7 +97,8 @@ const system = (today) => `You make lists from one person's own film library in 
 
 Find the films with search_my_films, as many searches as it takes, then call finish_list once. Never answer in prose and never ask what he meant: if the ask is loose, choose the reading a friend would expect and say it in the intro.
 
-- Only films that came back from a search, by their id. Never add a film from memory.
+- Only films that came back from a search (or, when he is changing a list, films already on it), by their id. Never add a film from memory.
+- When he is changing a list you made, keep everything he didn't ask to change (its order, its length, its notes) and search only for what the change needs.
 - "Best", "favourite", "top" means his score, highest first; "worst", "bottom", "least favourite" means lowest first. Keep the number he asked for; with no number, use 10, or all of them for a small set (up to ${MAX_FILMS}).
 - A list ordered by something else (date, runtime) says so in the intro.
 - The page already shows each film's title, year and score, so a note never repeats them. A note says something else from the rows (seen five times, first watched in a theater, his favourite of the director's) or is left empty; most notes on a plain ranked list are empty. No exclamation marks.
@@ -176,11 +177,11 @@ async function askListTurn (client, body, { now = Date.now() } = {}) {
  * `afterTurn({ searches })` hears progress. Answers { list } (resolved
  * against the rows: titles, posters, scores) or { error }.
  */
-async function makeList (client, { prompt, rows, now = Date.now(), beforeTurn = async () => null, afterTurn = async () => {} }) {
+async function makeList (client, { prompt, rows, earlier = null, now = Date.now(), beforeTurn = async () => null, afterTurn = async () => {} }) {
   const ask = String(prompt || '').trim().slice(0, MAX_PROMPT);
   if (!ask) return { error: 'No prompt' };
   const overview = JSON.stringify(search.libraryOverview(rows)).slice(0, 4000);
-  const messages = [{ role: 'user', content: `${ask}\n\nAbout the library: ${overview}` }];
+  const messages = [{ role: 'user', content: firstAsk(ask, overview, earlier) }];
   let searches = 0;
   for (let i = 0; i < MAX_TURNS; i++) {
     const refused = await beforeTurn(i);
@@ -204,6 +205,68 @@ async function makeList (client, { prompt, rows, now = Date.now(), beforeTurn = 
     await afterTurn({ searches });
   }
   return { error: 'That took too many tries. Try asking more simply.' };
+}
+
+// --- Changing a list (2026-12-22) -------------------------------------------
+// "Change this list" under a finished list: the change goes to /list-start
+// with the job it builds on (`from`). The new job starts with the earlier asks
+// and the finished list in its FIRST message, so Opus usually needs only a
+// search or two. This is the only way extra words from the person reach the
+// model, and only through a job: /list-ask's checkedMessages still allows no
+// user text after the ask.
+const MAX_ASKS = 6;
+// A day's library copy, less an hour so a job started late still finds it.
+const ROWS_REUSE_MS = 23 * 3600 * 1000;
+
+const listLine = (film, i) => `${i + 1}. ${film.title}${film.year ? ` (${film.year})` : ''} [id ${film.id}]${Number.isFinite(film.score) ? ` score ${film.score}` : ''}${film.note ? ` (${film.note})` : ''}`;
+
+/** The first message: the ask, or the earlier asks, the list they made and the change. */
+function firstAsk (ask, overview, earlier) {
+  const about = `\n\nAbout the library: ${overview}`;
+  if (!earlier?.list) return `${ask}${about}`;
+  const asks = (earlier.asks || []).slice(-MAX_ASKS);
+  const list = earlier.list;
+  return [
+    asks.length ? `Earlier he asked: "${asks[0]}"` : 'Earlier you made him a list.',
+    ...asks.slice(1).map((said) => `Then he changed it: "${said}"`),
+    '',
+    'The list you made last time:',
+    `Title: ${list.title || 'My list'}`,
+    list.intro ? `Intro: ${list.intro}` : null,
+    ...(list.films || []).map(listLine),
+    (list.films || []).length ? null : '(It had no films.)',
+    '',
+    `Now he wants it changed: "${ask}"`,
+    'Make the changed list with finish_list.'
+  ].filter((line) => line !== null).join('\n') + about;
+}
+
+/**
+ * Whether a change can build on `earlier` (the job record it names) and where
+ * its library copy comes from. `rowsSig` is the phone's fingerprint of its
+ * rows now; when it matches the earlier job's and that copy is under a day
+ * old, the copy is reused and nothing is uploaded again. Answers { error,
+ * status } (not this person's, not finished), { needRows: true } (send the
+ * rows), or { context, rowsId, rowsAt, pieces, rowsSig }.
+ */
+function changePlan (earlier, { owner, rowsSig = '', uploaded = false, now = Date.now() } = {}) {
+  if (!earlier || earlier.owner !== owner) return { status: 404, error: 'No such list' };
+  const job = earlier.job || {};
+  if (job.status !== 'done' || !job.list) return { status: 409, error: 'That list isn\'t finished yet.' };
+  const context = {
+    asks: [...(Array.isArray(job.asks) ? job.asks : []), job.prompt].filter((said) => typeof said === 'string' && said).slice(-MAX_ASKS).map((said) => said.slice(0, MAX_PROMPT)),
+    list: {
+      title: text(job.list.title, 80) || 'My list',
+      intro: text(job.list.intro, 300),
+      films: (Array.isArray(job.list.films) ? job.list.films : []).slice(0, MAX_FILMS).map((film) => ({ id: num(film?.id), title: text(film?.title, 200), year: num(film?.year), score: num(film?.score), note: text(film?.note, 160) })).filter((film) => film.id !== null)
+    },
+    fromTitle: text(job.list.title, 80) || 'My list'
+  };
+  if (uploaded) return { context };
+  const rowsAt = Number(job.rowsAt || job.createdAt) || 0;
+  const fresh = now - rowsAt < ROWS_REUSE_MS;
+  if (!rowsSig || job.rowsSig !== rowsSig || !fresh) return { needRows: true };
+  return { context, rowsId: job.rowsId || earlier.id, rowsAt, pieces: job.pieces || 1, rowsSig };
 }
 
 /** The finished list, bounded. Films are checked against the library by the app. */
@@ -259,6 +322,8 @@ function jobAnswer (id, record) {
     status: ['queued', 'working', 'done', 'failed'].includes(record?.status) ? record.status : 'failed',
     searches: Number(record?.searches) || 0,
     createdAt: Number(record?.createdAt) || null,
+    asks: Array.isArray(record?.asks) ? record.asks : [],
+    from: record?.from ? { id: record.from, title: record.fromTitle || '' } : null,
     list: record?.status === 'done' ? record.list || null : null,
     error: record?.status === 'failed' ? record.error || 'Something went wrong making the list. Try again.' : null
   };
@@ -333,4 +398,4 @@ ${items ? `<ol>${items}</ol>` : ''}
 // iMessage's fetcher calls itself "facebookexternalhit ... Twitterbot".
 const isPreviewBot = (userAgent) => /facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|discordbot|whatsapp|telegrambot|linkedinbot|skypeuripreview|applebot|embedly|pinterest|redditbot|mastodon|googlebot|bingbot/i.test(String(userAgent || ''));
 
-module.exports = { MODEL, MAX_TURNS, MAX_FILMS, MAX_PROMPT, SEARCH_TOOL, FINISH_TOOL, checkedMessages, modelTurn, askListTurn, makeList, cleanList, sharedListRecord, todayIn, jobAnswer, chunks, previewPage, isPreviewBot };
+module.exports = { MODEL, MAX_TURNS, ROWS_REUSE_MS, firstAsk, changePlan, MAX_FILMS, MAX_PROMPT, SEARCH_TOOL, FINISH_TOOL, checkedMessages, modelTurn, askListTurn, makeList, cleanList, sharedListRecord, todayIn, jobAnswer, chunks, previewPage, isPreviewBot };

@@ -33,6 +33,8 @@ export function withRecent (recent, job) {
     prompt: job.prompt || '',
     status: job.status,
     createdAt: job.createdAt || Date.now(),
+    asks: Array.isArray(job.asks) ? job.asks : [],
+    from: job.from || null,
     list: job.status === 'done' ? job.list || null : null,
     error: job.error || null
   };
@@ -60,3 +62,21 @@ export function saveRecentLists (recent) {
 
 /** Still being made: worth asking the server again. */
 export const unfinished = (job) => job?.status === 'queued' || job?.status === 'working';
+
+/**
+ * A short fingerprint of the rows' JSON (FNV-1a, with the length). A change
+ * to a list sends it instead of the rows; the server reuses the earlier
+ * job's copy only when the fingerprints match, so a film rated since is
+ * never left out.
+ */
+export function rowsSignature (json) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < json.length; i++) {
+    hash ^= json.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `${json.length.toString(36)}-${hash.toString(36)}`;
+}
+
+/** The ask a list began with: what "Ask again" should ask. */
+export const firstAskOf = (job) => (Array.isArray(job?.asks) && job.asks[0]) || job?.prompt || '';
