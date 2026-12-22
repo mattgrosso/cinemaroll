@@ -1694,26 +1694,57 @@ function composeReminderMessage (reminder) {
 }
 
 /**
- * fresh: every listing announced this sweep, from every theater. ONE push,
- * titles only ("When a bunch of movies get found at theaters there are too
- * many notifications … I don't think the notification needs to mention the
- * theater", 2026-09-29); a film named twice is named once, and a long list
- * ends "and N more". The tap lands on the Showtimes screen - never on a
- * theater's site ("that's useless to me. It's with ads", 2026-09-28).
+ * fresh: every listing announced this sweep, from every theater, each with
+ * the `theater` name it was news at. ONE push ("When a bunch of movies get
+ * found at theaters there are too many notifications", 2026-09-29), headed
+ * by where: "New at Alamo Crystal City", "New at A and B", "New at 3
+ * theaters" (Matt, 2026-12-22: "told me what theater it was for"; this
+ * undoes September's "doesn't need to mention the theater"). With two or
+ * more theaters the body groups titles under each ("Alamo: Faust, Ran ·
+ * AFI Silver: Glory"). A film named twice is named once (its first theater),
+ * and past LISTINGS_TITLES_SHOWN titles it ends "and N more". The tap lands
+ * on the Showtimes screen - never on a theater's site ("that's useless to
+ * me. It's with ads", 2026-09-28).
  */
 function composeListingMessages (fresh) {
   const list = (fresh || []).filter((entry) => entry && entry.slug);
   if (!list.length) return [];
-  const titles = [...new Set(list.map((entry) => entry.title || entry.slug))];
-  const rest = titles.length - LISTINGS_TITLES_SHOWN;
-  const body = titles.slice(0, LISTINGS_TITLES_SHOWN).join(', ') + (rest > 0 ? ` and ${rest} more` : '');
+  const seen = new Set();
+  const groups = new Map();
+  for (const entry of list) {
+    const title = entry.title || entry.slug;
+    if (seen.has(title)) continue;
+    seen.add(title);
+    const where = typeof entry.theater === 'string' ? entry.theater.trim() : '';
+    if (!groups.has(where)) groups.set(where, []);
+    groups.get(where).push(title);
+  }
+  const named = [...groups.keys()].filter(Boolean);
+  const heading = !named.length
+    ? 'New showtimes'
+    : named.length === 1 && groups.size === 1
+      ? `New at ${named[0]}`
+      : named.length === 2 && groups.size === 2
+        ? `New at ${named[0]} and ${named[1]}`
+        : `New at ${groups.size} theaters`;
+  let budget = LISTINGS_TITLES_SHOWN;
+  const parts = [];
+  for (const [where, titles] of groups) {
+    if (budget <= 0) break;
+    const shown = titles.slice(0, budget);
+    budget -= shown.length;
+    const label = where ? where.charAt(0).toUpperCase() + where.slice(1) : '';
+    parts.push(groups.size > 1 && label ? `${label}: ${shown.join(', ')}` : shown.join(', '));
+  }
+  const rest = seen.size - LISTINGS_TITLES_SHOWN;
+  const body = parts.join(' · ') + (rest > 0 ? ` and ${rest} more` : '');
   return [{
-    title: 'New showtimes',
+    title: heading,
     body,
     // The count rides in the tag, the one thing the iOS shell shows the page
     // of a delivered notification: Home's Watchlist button reads it the moment
     // the app comes forward (src/assets/javascript/showtimesPushHint.js).
-    tag: `listings${titles.length}-${list[0].slug}`,
+    tag: `listings${seen.size}-${list[0].slug}`,
     navigate: '/showtimes'
   }];
 }

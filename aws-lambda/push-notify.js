@@ -1008,7 +1008,7 @@ const notifyAccountListings = async (topKey, boards, now, { announce = true } = 
     }
   }
 
-  const announced = pending.flatMap((p) => p.keep);
+  const announced = pending.flatMap((p) => p.keep.map((l) => ({ ...l, theater: p.theater.name || p.theater.key })));
   let delivered = 0;
   let sendFailed = false;
   if (announced.length) {

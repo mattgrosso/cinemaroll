@@ -954,35 +954,54 @@ describe('theater listings', () => {
   });
 
   // Matt, 2026-09-29: "When a bunch of movies get found at theaters there
-  // are too many notifications" - and "I don't think the notification needs
-  // to mention the theater". One push a sweep, titles only, onto Showtimes.
+  // are too many notifications" - one push a sweep, onto Showtimes. And
+  // 2026-12-22: "told me what theater it was for" - the heading says where.
   it('every new listing in a sweep, from every theater, is ONE push that opens the Showtimes screen', () => {
     const fresh = [
-      ...alamoListings(feed, '1101').slice(0, 2),
-      { slug: 'glory', title: 'Glory', firstShowTime: '2026-10-02T19:00:00', url: 'u' },
-      { slug: 'digger', title: 'Digger', firstShowTime: null, url: 'u', imax: true }
+      ...alamoListings(feed, '1101').slice(0, 2).map((l) => ({ ...l, theater: 'Alamo Bryant Street' })),
+      { slug: 'glory', title: 'Glory', firstShowTime: '2026-10-02T19:00:00', url: 'u', theater: 'AFI Silver' },
+      { slug: 'digger', title: 'Digger', firstShowTime: null, url: 'u', imax: true, theater: 'AFI Silver' }
     ];
     const messages = composeListingMessages(fresh);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toEqual({
-      title: 'New showtimes',
-      body: `${fresh[0].title}, ${fresh[1].title}, Glory, Digger`,
+      title: 'New at Alamo Bryant Street and AFI Silver',
+      body: `Alamo Bryant Street: ${fresh[0].title}, ${fresh[1].title} · AFI Silver: Glory, Digger`,
       tag: 'listings4-advance-screening-dune-part-three',
       navigate: '/showtimes'
     });
   });
 
-  it('a lone listing still says just its title - no theater, no date', () => {
-    const [m] = composeListingMessages([{ slug: 'a', title: 'Faust', firstShowTime: '2026-10-02T19:00:00', url: 'u' }]);
+  it('one theater is named in the heading, and the body is just the titles', () => {
+    const [m] = composeListingMessages([
+      { slug: 'a', title: 'Faust', firstShowTime: '2026-10-02T19:00:00', url: 'u', theater: 'Alamo Crystal City' },
+      { slug: 'b', title: 'Ran', theater: 'Alamo Crystal City' }
+    ]);
+    expect(m).toEqual({ title: 'New at Alamo Crystal City', body: 'Faust, Ran', tag: 'listings2-a', navigate: '/showtimes' });
+  });
+
+  it('three or more theaters are counted in the heading, each named in the body', () => {
+    const [m] = composeListingMessages([
+      { slug: 'a', title: 'Faust', theater: 'Alamo Bryant Street' },
+      { slug: 'b', title: 'Ran', theater: 'the Miracle Theatre' },
+      { slug: 'c', title: 'Glory', theater: 'AFI Silver' }
+    ]);
+    expect(m.title).toBe('New at 3 theaters');
+    expect(m.body).toBe('Alamo Bryant Street: Faust · The Miracle Theatre: Ran · AFI Silver: Glory');
+  });
+
+  it('with no theater known it still says "New showtimes" and the titles', () => {
+    const [m] = composeListingMessages([{ slug: 'a', title: 'Faust' }]);
     expect(m).toEqual({ title: 'New showtimes', body: 'Faust', tag: 'listings1-a', navigate: '/showtimes' });
   });
 
   it('a long list is cut short with a count of the rest, and a film at two theaters is named once', () => {
-    const fresh = Array.from({ length: LISTINGS_TITLES_SHOWN + 3 }, (_, i) => ({ slug: `film-${i}`, title: `Film ${i}` }));
-    fresh.push({ slug: 'dupe', title: 'Film 0' });
+    const fresh = Array.from({ length: LISTINGS_TITLES_SHOWN + 3 }, (_, i) => ({ slug: `film-${i}`, title: `Film ${i}`, theater: i < 4 ? 'Alamo' : 'AFI' }));
+    fresh.push({ slug: 'dupe', title: 'Film 0', theater: 'AFI' });
     const [m] = composeListingMessages(fresh);
-    const shown = fresh.slice(0, LISTINGS_TITLES_SHOWN).map((l) => l.title).join(', ');
-    expect(m.body).toBe(`${shown} and 3 more`);
+    expect(m.title).toBe('New at Alamo and AFI');
+    expect(m.body).toBe('Alamo: Film 0, Film 1, Film 2, Film 3 · AFI: Film 4, Film 5 and 3 more');
+    expect(m.tag).toBe(`listings${LISTINGS_TITLES_SHOWN + 3}-film-0`);
   });
 
   it('nothing new means no messages', () => {

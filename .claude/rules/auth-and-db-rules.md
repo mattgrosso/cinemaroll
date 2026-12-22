@@ -696,6 +696,11 @@ titles (deduped, `LISTINGS_TITLES_SHOWN` then "and N more"), tap → `/showtimes
 writes each theater's seen-state. If that send throws, theaters with news are NOT recorded, so it
 comes again next sweep. The earlier per-listing pushes, their `?focus=` taps and the "first
 showing" wording are gone from listings (reminders keep all three).
+**The theater is named again (2026-12-22**, Matt: "told me what theater it was for", reversing
+September's "doesn't need to mention the theater"). Still ONE push: each announced listing carries
+its theater's `name`, the title is "New at <theater>", "New at <A> and <B>", or "New at N theaters",
+and with two or more the body groups titles per theater ("Alamo: Faust, Ran · AFI Silver: Glory").
+The `listings<count>-<slug>` tag is unchanged (Home's Watchlist hint reads it).
 
 **Years in captions** (v1.118.11: "it would be nice if the year of the movie was always listed …
 sometimes it's in the title so let's not duplicate"). `lookupFilm` in `posterLookup.js` returns
