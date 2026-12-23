@@ -9,7 +9,7 @@
     </div>
     <p class="st-subtitle">What's on the boards at the theaters you follow. Swipe right to dismiss, left to be reminded before it plays. Hold a poster when you've got tickets.</p>
     <transition name="st-toast">
-      <div v-if="toast" class="st-toast" role="status">{{ toast }}</div>
+      <div v-if="toast" class="st-toast" data-pin-bottom role="status">{{ toast }}</div>
     </transition>
 
     <SkeletonBlock v-if="loading" :rows="6"/>

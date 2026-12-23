@@ -79,7 +79,7 @@
 
     <!-- Same clipping problem, same answer. -->
     <Teleport to="body">
-      <p v-if="result" class="hat-toast" :class="{ 'hat-toast-error': result.error }">{{ result.message }}</p>
+      <p v-if="result" class="hat-toast" data-pin-bottom :class="{ 'hat-toast-error': result.error }">{{ result.message }}</p>
     </Teleport>
   </div>
 </template>

@@ -1,6 +1,6 @@
 <template>
   <transition name="saved-flash">
-    <div v-if="flash" class="saved-flash" role="status" aria-live="polite">
+    <div v-if="flash" class="saved-flash" data-pin-bottom role="status" aria-live="polite">
       <i class="bi bi-check2"></i> {{ flash.text }}
     </div>
   </transition>

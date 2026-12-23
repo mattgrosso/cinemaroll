@@ -92,7 +92,7 @@
         </ul>
       </section>
 
-      <div class="su-save">
+      <div class="su-save" data-pin-bottom>
         <p v-if="saveNote" class="su-note">{{ saveNote }}</p>
         <button type="button" class="su-button wide" :disabled="saving || !dirty" @click="save()">
           {{ saving ? 'Reading their boards…' : 'Save' }}
