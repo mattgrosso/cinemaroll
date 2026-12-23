@@ -67,6 +67,8 @@ function createKeptReads ({ name, store = s3Store(name), maxEntries = 2500,maxBy
   let map = null;
   let loading = null;
   let dirty = false;
+  // What this run asked for, for one log line at the end: the only honest measure of what the sweeps download.
+  let tally = { asked: 0, unchanged: 0, bytes: 0, big: [] };
   const load = () => {
     loading = loading || Promise.resolve()
       .then(() => within(store.load(), deadlineMs, 'loading'))
@@ -91,9 +93,17 @@ function createKeptReads ({ name, store = s3Store(name), maxEntries = 2500,maxBy
       while (map.size > maxEntries) map.delete(map.keys().next().value);
       dirty = true;
     },
+    note (path, bytes) {
+      tally.asked++;
+      if (bytes === null) { tally.unchanged++; return; }
+      tally.bytes += bytes;
+      if (bytes > 50000) tally.big.push(`${path.split('/').slice(1, 4).join('/') || path} ${Math.round(bytes / 1000)}KB`);
+    },
     drop (path) { if (map && map.delete(path)) dirty = true; },
     /** Write the answers back if this run learned any. Never throws. */
     async save () {
+      if (tally.asked) log(`kept reads: ${tally.asked} asked, ${tally.unchanged} unchanged, ${Math.round(tally.bytes / 1000)} KB downloaded${tally.big.length ? ` (${tally.big.slice(0, 8).join('; ')})` : ''}`);
+      tally = { asked: 0, unchanged: 0, bytes: 0, big: [] };
       if (!map || !dirty) return false;
       dirty = false;
       let total = 0;
@@ -115,9 +125,10 @@ async function readIfChanged (kept, path, fetchJson, onError) {
   const headers = { 'X-Firebase-ETag': 'true' };
   if (had) headers['If-None-Match'] = had.etag;
   const res = await fetchJson(headers);
-  if (res.status === 304 && had) return JSON.parse(had.text);
+  if (res.status === 304 && had) { if (kept.note) kept.note(path, null); return JSON.parse(had.text); }
   if (!res.ok) throw onError(res);
   const text = await res.text();
+  if (kept.note) kept.note(path, text.length);
   const etag = res.headers && typeof res.headers.get === 'function' ? res.headers.get('etag') : null;
   kept.set(path, etag, text);
   return JSON.parse(text);
