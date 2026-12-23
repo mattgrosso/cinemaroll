@@ -78,6 +78,7 @@ const accessToken = async () => {
 
 export const BACKUP_DIR = join(homedir(), 'cinemaroll-backups');
 const S3_BUCKET = 'cinemaroll-db-backups';
+const AWS_PROFILE = 'personal-deploy';
 const ETAGS_PATH = join(BACKUP_DIR, 'etags.json');
 const FULL_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
 
