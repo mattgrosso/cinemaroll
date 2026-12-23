@@ -19,7 +19,7 @@
 // QuickLinksFiltering) hold the behaviour still while the shape changes.
 
 import { normalizeSearchText } from './searchText.js';
-import { titleMatchesValue } from './numberWords.js';
+import { titleMatchesValue, numeralTokens, numeralTokensMatch } from './numberWords.js';
 
 /** Inclusive list of year strings between a {startYear, endYear} range. */
 export function getListOfYearsFromRange (yearRange) {
@@ -76,7 +76,13 @@ export const FILTER_KINDS = {
 
   year: {
     discoverGroup: 'years',
-    matchLocal (result, filter) {
+    matchLocal (result, filter, s) {
+      // A TYPED year ("27", "1917") also takes the number as a whole word in
+      // a title (typedYear.js): 27 Dresses, 1917, 2001: A Space Odyssey.
+      // Whole word, so "27" never reaches "1927" or "Apollo 127".
+      if (filter.titleNumber && numeralTokensMatch(s?.titleNumerals, numeralTokens(String(filter.titleNumber)))) {
+        return true;
+      }
       // Extract year directly from release_date string to avoid timezone issues.
       // Guard against entries with no release_date — an unguarded .substring would
       // throw and blank the entire filtered result set.

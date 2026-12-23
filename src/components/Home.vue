@@ -2066,6 +2066,7 @@ import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/m
 import { duo } from '../utils/duo.js';
 import { mosaicLayout, screenRows, PANES, paneFormStart, paneBox, wallCols } from '../assets/javascript/duoMosaic.js';
 import { MIRROR_FEED_SHAPE } from '../assets/javascript/mirrorFeed.js';
+import { detectYearTypes } from '../assets/javascript/typedYear.js';
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
 const duoWallCache = new WeakMap();
@@ -5972,6 +5973,8 @@ export default {
         type: searchType.type,
         value: searchType.value,
         display: searchType.display,
+        // A typed year also finds the number in titles (typedYear.js).
+        ...(searchType.titleNumber ? { titleNumber: searchType.titleNumber } : {}),
         temp: isAutoRandom // Mark as temporary if it's from auto-random
       };
 
@@ -7172,50 +7175,9 @@ export default {
         this.fetchUnratedMoviesForFilters(snapshot);
       }, 800);
     },
+    // A typed year is a year AND a title word; see typedYear.js.
     detectYearTypes (searchValue) {
-      // Year patterns
-      if (/^\d{4}$/.test(searchValue)) {
-        const year = parseInt(searchValue);
-        if (year >= 1900 && year <= new Date().getFullYear() + 5) {
-          return { type: 'year', value: year.toString(), display: year.toString() };
-        }
-      }
-
-      // 2-digit year (e.g., "95" → 1995)
-      if (/^\d{2}$/.test(searchValue)) {
-        const shortYear = parseInt(searchValue);
-        const currentYear = new Date().getFullYear();
-        const currentCentury = Math.floor(currentYear / 100) * 100;
-        const fullYear = shortYear <= (currentYear % 100) + 10 ? currentCentury + shortYear : currentCentury - 100 + shortYear;
-        return { type: 'year', value: fullYear.toString(), display: fullYear.toString() };
-      }
-
-      // Year range (e.g., "1990-1995")
-      const rangeMatch = searchValue.match(/^(\d{4})-(\d{4})$/);
-      if (rangeMatch) {
-        const startYear = parseInt(rangeMatch[1]);
-        const endYear = parseInt(rangeMatch[2]);
-        if (startYear >= 1900 && endYear <= new Date().getFullYear() + 5 && startYear <= endYear) {
-          return { type: 'yearRange', value: { startYear, endYear }, display: `${startYear}-${endYear}` };
-        }
-      }
-
-      // Decade patterns (e.g., "90s", "1990s")
-      const decadeMatch = searchValue.match(/^(\d{2,4})s$/i);
-      if (decadeMatch) {
-        let decade = parseInt(decadeMatch[1]);
-        if (decade < 100) {
-          // Convert 2-digit to 4-digit (e.g., "90" → "1990")
-          const currentYear = new Date().getFullYear();
-          const currentCentury = Math.floor(currentYear / 100) * 100;
-          decade = decade <= (currentYear % 100) + 10 ? currentCentury + decade : currentCentury - 100 + decade;
-        }
-        decade = Math.floor(decade / 10) * 10; // Round down to decade
-        return { type: 'yearRange', value: { startYear: decade, endYear: decade + 9 }, display: `${decade}s` };
-      }
-
-      // If no year types matched, return null
-      return null;
+      return detectYearTypes(searchValue);
     },
     createFilterByType (expectedType, value) {
       const trimmed = value.trim();

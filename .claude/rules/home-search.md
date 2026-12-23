@@ -299,3 +299,15 @@ film's `dbKey` in `allActiveFilters` — the kind's matcher can't see the librar
 film found by number is exempt from the shorts filter, the way a title-named short is.
 Grouped sections and "Did you mean?" stand aside for it. Guarded in
 `watchNumbers.test.js` and the roster (`UnfindableMovieReports.test.js`).
+
+## A typed number is a year AND a title word (2026-12-22)
+
+Report: "27" found nothing while "dresses" found 27 Dresses. `typedYear.js`
+(`detectYearTypes`, pure; Home's method delegates) puts `titleNumber` (the digits as
+typed) on a year chip made from typing, and `FILTER_KINDS.year` then also takes a film
+whose `titleNumerals` hold that number as a whole TOKEN (so "27" never reaches 1927 or
+"Apollo 127"). A year tapped anywhere (the year row, a film page, Add Filter) carries no
+`titleNumber` and stays a year only. Two digits and decades never mean the future: "27"
+is 1927, "30s" the 1930s. The year row still shows for a typed number. Any code that
+rebuilds a chip field by field must carry `titleNumber` (replaceAllFiltersWithSearch
+does). `TypedNumberSearch.test.js`.
