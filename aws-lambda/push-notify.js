@@ -392,12 +392,19 @@ const dbRetryAllowed = () => !Number.isFinite(invocationDeadlineAt) ||
   invocationDeadlineAt - Date.now() > DB_TIMEOUT_MS + 10000;
 const dbCall = (attempt) => retryTransient(attempt, { canRetry: dbRetryAllowed, waitMs: DB_RETRY_WAIT_MS });
 
+// Reads are asked for "only if changed" (2026-12-23; aws-lambda/keptReads.js
+// says why and how). The quarter-hour sweep reads every subscriber's push node
+// and theater list each run. Plain reads only; a query is never kept.
+const { createKeptReads, readIfChanged } = require('./keptReads.js');
+const keptReads = createKeptReads({ name: 'cinemaroll-push', log: (line) => console.warn(line) });
+
 const dbGet = (path, params = '') => dbCall(async () => {
   const token = await getDbToken();
-  const res = await timedFetch(`${DATABASE_URL}/${path}.json?${params}`, {
-    headers: { Authorization: `Bearer ${token}` }
-  }, DB_TIMEOUT_MS);
-  if (!res.ok) throw httpError(`RTDB GET ${path} failed: ${res.status}`, res.status);
+  const ask = (extra = {}) => timedFetch(`${DATABASE_URL}/${path}.json?${params}`, { headers: { Authorization: `Bearer ${token}`, ...extra } }, DB_TIMEOUT_MS);
+  const failed = (res) => httpError(`RTDB GET ${path} failed: ${res.status}`, res.status);
+  if (!params) return readIfChanged(keptReads, path, ask, failed);
+  const res = await ask();
+  if (!res.ok) throw failed(res);
   return res.json();
 });
 
@@ -1666,6 +1673,12 @@ exports.handler = async (event, context) => {
 // and a timeout gets a warning just before it lands. Same project as the
 // app, tagged runtime=lambda, so Bug Desk files it under this repo.
 const { createReporter } = require('./sentryLambda.js');
+// Whatever this run learned about unchanged nodes is written back once, at the end.
+const runHandler = exports.handler;
+exports.handler = async (event, context) => {
+  try { return await runHandler(event, context); } finally { await keptReads.save(); }
+};
+
 exports.handler = createReporter({
   dsn: 'https://25a3dc0387f04fd5923f226394a41e7d@o4504483013525504.ingest.sentry.io/4504642713944064',
   functionName: 'cinemaroll-push'

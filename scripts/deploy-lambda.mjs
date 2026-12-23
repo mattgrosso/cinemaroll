@@ -38,6 +38,7 @@ export const LAMBDAS = {
     entry: 'aws-lambda/push-notify.js',
     files: {
       'aws-lambda/push-notify.js': 'index.js',
+      'aws-lambda/keptReads.js': 'keptReads.js',
       'aws-lambda/pushCadence.js': 'pushCadence.js',
       'aws-lambda/feedRevision.js': 'feedRevision.js',
       'aws-lambda/filmClubSync.js': 'filmClubSync.js',
@@ -76,6 +77,7 @@ export const LAMBDAS = {
     entry: 'aws-lambda/newsletter.js',
     files: {
       'aws-lambda/newsletter.js': 'index.js',
+      'aws-lambda/keptReads.js': 'keptReads.js',
       'aws-lambda/newsletterCompose.js': 'newsletterCompose.js',
       'aws-lambda/newsletterSources.js': 'newsletterSources.js',
       'aws-lambda/newsletterMagazine.js': 'newsletterMagazine.js',

@@ -216,37 +216,21 @@ const getDbToken = async () => {
   return dbTokenCache.token;
 };
 
-// Reads are asked for "only if changed" (2026-12-23). The database gives each
-// answer a tag; a repeat read that carries the tag back gets 304 and no body
-// when the node hasn't moved. The quarter-hour sweeps read the same nodes
-// every run (each friend's movie log, the kept copies of outside friends'
-// feeds: half a megabyte a run with nobody awake), so while this copy of the
-// function stays warm the last answers are kept as text and a 304 is answered
-// from them. Each caller gets its own parsed copy. Plain reads only (a query
-// is never kept), at most 80 nodes of up to 2 MB each.
-const keptReads = new Map(); // path → { etag, text }
-const KEPT_MAX = 80;
-const KEPT_MAX_BYTES = 2e6;
+// Reads are asked for "only if changed" (2026-12-23; aws-lambda/keptReads.js
+// says why and how). The quarter-hour sweeps read the same nodes every run
+// (each friend's movie log, the kept copies of outside friends' feeds: half a
+// megabyte a run with nobody awake). Plain reads only; a query is never kept.
+const { createKeptReads, readIfChanged } = require('./keptReads.js');
+const keptReads = createKeptReads({ name: 'cinemaroll-newsletter', log: (line) => console.warn(line) });
 
 const dbGet = async (path, params = '') => {
   const token = await getDbToken();
-  const plain = !params;
-  const kept = plain ? keptReads.get(path) : null;
-  const headers = { Authorization: `Bearer ${token}` };
-  if (plain) headers['X-Firebase-ETag'] = 'true';
-  if (kept) headers['If-None-Match'] = kept.etag;
-  const res = await fetch(`${DATABASE_URL}/${path}.json?${params}`, { headers });
-  if (res.status === 304 && kept) return JSON.parse(kept.text);
-  if (!res.ok) throw new Error(`RTDB GET ${path} failed: ${res.status}`);
-  if (!plain) return res.json();
-  const text = await res.text();
-  const etag = res.headers && typeof res.headers.get === 'function' ? res.headers.get('etag') : null;
-  keptReads.delete(path);
-  if (etag && text.length <= KEPT_MAX_BYTES) {
-    if (keptReads.size >= KEPT_MAX) keptReads.delete(keptReads.keys().next().value);
-    keptReads.set(path, { etag, text });
-  }
-  return JSON.parse(text);
+  const ask = (extra = {}) => fetch(`${DATABASE_URL}/${path}.json?${params}`, { headers: { Authorization: `Bearer ${token}`, ...extra } });
+  const failed = (res) => new Error(`RTDB GET ${path} failed: ${res.status}`);
+  if (!params) return readIfChanged(keptReads, path, ask, failed);
+  const res = await ask();
+  if (!res.ok) throw failed(res);
+  return res.json();
 };
 
 // Multi-location update: keys may contain '/' and land relative to `path`.
@@ -1311,6 +1295,12 @@ exports.writeIssue = writeIssue;
 // and a timeout gets a warning just before it lands. Same project as the
 // app, tagged runtime=lambda, so Bug Desk files it under this repo.
 const { createReporter } = require('./sentryLambda.js');
+// Whatever this run learned about unchanged nodes is written back once, at the end.
+const runHandler = exports.handler;
+exports.handler = async (event, context) => {
+  try { return await runHandler(event, context); } finally { await keptReads.save(); }
+};
+
 exports.handler = createReporter({
   dsn: 'https://25a3dc0387f04fd5923f226394a41e7d@o4504483013525504.ingest.sentry.io/4504642713944064',
   functionName: 'cinemaroll-newsletter'

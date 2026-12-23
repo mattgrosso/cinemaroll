@@ -294,6 +294,24 @@ real win); Sentry traces every page load (`tracesSampleRate: 1.0`). Deploy sets
 `Cache-Control` (hashed assets a year immutable, everything else no-cache); CloudFront
 compresses (brotli) and uses the CachingOptimized policy.
 
+## The sweeps read "only if changed" (`aws-lambda/keptReads.js`, 2026-12-23)
+
+Both quarter-hour Lambdas (push and newsletter) send every plain `dbGet` with
+`X-Firebase-ETag: true` and the tag of the last answer (`If-None-Match`); an unchanged node
+comes back 304 with no body, and Google bills what it sends. Measured before: about 12 MB an
+hour with nobody awake (290 MB a day of the database's ~440), nearly all of it these two
+re-reading the same nodes. The last answers live in S3, one object per function
+(`s3://cinemaroll-lambda-cache/<function>.json.gz`, private, 7-day expiry, role policy
+`cinemaroll-kept-reads`), because memory does not survive: at fifteen minutes apart Lambda
+starts a fresh copy nearly every run (push: 9 cold starts in 9 runs). Loaded on the first
+read of a run, saved once at the end by the handler wrapper if anything new was learned.
+It can only save a download, never change an answer, and any store failure means plain
+reads. Queries (`params`) are never kept. The S3 client comes from the Lambda runtime, not
+the bundle, and is required lazily so the deploy's load check passes without it.
+`firebase database:profile` cannot show the saving: it reports the size of the node read
+even when the answer was 304. Use Cloud Monitoring's `network/sent_bytes_count` by the hour
+(`~/code/tools/audit/`, or `node ~/code/bug-desk/scripts/measure.mjs`).
+
 ## Film Club feed sync, v2 (Brian's Movie Log guide, 2026-10-06)
 
 **Talking to Movie Log (2026-10-08):** the contract both apps follow is `SPEC.md` in
