@@ -1,6 +1,6 @@
 {
   "name": "cinema-roll",
-  "version": "1.171.2",
+  "version": "1.171.3",
   "private": true,
   "scripts": {
     "update-version": "node src/assets/javascript/version.js",
@@ -101,6 +101,7 @@
     "vite": "7.3.8",
     "**/editorconfig/minimatch": "^9.0.9",
     "@grpc/grpc-js": "^1.14.5",
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "**/parse5": "8.1.1"
   }
 }
