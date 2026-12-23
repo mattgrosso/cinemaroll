@@ -10,6 +10,16 @@
 //                                 # producing 36-56 full downloads a day
 //                                 # (~$4-7/day) in Aug 2026. Manual
 //                                 # `yarn backup-db` never skips.
+//   --full                        # read everything, not only what changed
+//
+// Only what changed (2026-12-23): each backup was still a whole download,
+// about 100 MB, two or three times a day, more than half of everything the
+// database sent out. Now the last backup and the tag the database gave each
+// place (etags.json, beside the backups) let the next one ask "only if
+// changed": an unchanged place answers with no body and its copy comes from
+// the last backup file (readDatabaseTree.mjs, keptCopy). The file written is
+// still a complete backup. A whole read happens when there is no usable last
+// backup, on --full, and at least once every seven days.
 //
 // Why this exists (Matt, 2026-08-15): "when we're messing with this...
 // we're always a little bit nervous that we're gonna lose real data."
@@ -24,18 +34,19 @@
 // missing or the upload fails, the local snapshot still stands and the
 // failure is reported, never thrown.
 
-import { readFileSync, mkdirSync, readdirSync, unlinkSync, createWriteStream, renameSync, statSync } from 'fs';
-import { createGzip } from 'zlib';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync, createWriteStream, renameSync, statSync, existsSync } from 'fs';
+import { createGzip, gunzipSync } from 'zlib';
 import { homedir } from 'os';
 import { join } from 'path';
 import { execFileSync } from 'child_process';
 import { loadEnvLocal } from './loadEnvLocal.mjs';
 import { freshSnapshot } from './snapshotFreshness.mjs';
 import { cert } from 'firebase-admin/app';
-import { writeTree, restGetter } from './readDatabaseTree.mjs';
+import { writeTree, restGetter, keptCopy } from './readDatabaseTree.mjs';
 
 const quiet = process.argv.includes('--quiet');
 const localOnly = process.argv.includes('--local-only');
+const forceFull = process.argv.includes('--full');
 const log = (...args) => { if (!quiet) console.log(...args); };
 
 const skipIfFreshArg = process.argv.find((a) => a === '--skip-if-fresh' || a.startsWith('--skip-if-fresh='));
@@ -67,7 +78,27 @@ const accessToken = async () => {
 
 export const BACKUP_DIR = join(homedir(), 'cinemaroll-backups');
 const S3_BUCKET = 'cinemaroll-db-backups';
-const AWS_PROFILE = 'personal-deploy';
+const ETAGS_PATH = join(BACKUP_DIR, 'etags.json');
+const FULL_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
+
+// The last backup and its tags. With no usable tags (first run, --full, a
+// week since the last whole read) the newest backup still shapes the read
+// (which places to ask for child by child) but nothing is asked "only if
+// changed", so everything is downloaded and every tag is fresh.
+function loadKept () {
+  const read = (file) => JSON.parse(gunzipSync(readFileSync(join(BACKUP_DIR, file))).toString('utf8'));
+  try {
+    const saved = forceFull ? null : JSON.parse(readFileSync(ETAGS_PATH, 'utf8'));
+    if (saved?.file && saved.etags && Date.now() - saved.fullAt < FULL_EVERY_MS && existsSync(join(BACKUP_DIR, saved.file))) {
+      return { prior: read(saved.file), etags: saved.etags, fullAt: saved.fullAt, whole: false };
+    }
+  } catch { /* no tags yet, or damaged: a whole read */ }
+  try {
+    const newest = readdirSync(BACKUP_DIR).filter((f) => /^db-\d{4}-\d{2}-\d{2}T.*\.json\.gz$/.test(f)).sort().pop();
+    if (newest) return { prior: read(newest), etags: {}, fullAt: Date.now(), whole: true };
+  } catch { /* nothing readable */ }
+  return { prior: null, etags: {}, fullAt: Date.now(), whole: true };
+}
 
 function timestampName () {
   // 2026-08-15T14-30-05 — filesystem-safe, sorts chronologically.
@@ -111,8 +142,10 @@ async function main () {
       process.exit(0);
     }
   }
-  log('Reading full database…');
   mkdirSync(BACKUP_DIR, { recursive: true });
+  const last = loadKept();
+  const kept = keptCopy(last);
+  log(last.whole ? 'Reading full database…' : 'Reading what changed since the last backup…');
   const name = `db-${timestampName()}.json.gz`;
   const localPath = join(BACKUP_DIR, name);
   // Written under another name until it is whole, so a run that fails part
@@ -130,7 +163,8 @@ async function main () {
   const split = [];
   let keys;
   try {
-    keys = await writeTree(restGetter(databaseURL, accessToken), put, {
+    keys = await writeTree(restGetter(databaseURL, accessToken, { kept }), put, {
+      splitFirst: kept.splitFirst,
       onSplit: (path) => split.push(path),
       onKey: (key) => { sizes.push([key, written - mark]); mark = written; }
     });
@@ -143,6 +177,13 @@ async function main () {
     throw error;
   }
   renameSync(partPath, localPath);
+  // The tags now describe this file; the next backup reads against it.
+  try {
+    writeFileSync(ETAGS_PATH, JSON.stringify({ file: name, fullAt: last.fullAt, etags: kept.etags() }));
+  } catch (error) {
+    console.error(`! could not keep the tags (the next backup reads everything): ${error.message}`);
+  }
+  const downloaded = `${(kept.tally.bytes / 1024 / 1024).toFixed(1)} MB downloaded, ${kept.tally.unchanged} place(s) unchanged`;
   if (split.length) log(`  read in pieces at ${split.length} place(s), the largest under /${split[0]}`);
   // Names of the shared places only: an account's key is its owner's email.
   const SHARED = new Set(['bugReports', 'clubFeed', 'clubFeedSync', 'clubInbox', 'social']);
@@ -151,7 +192,7 @@ async function main () {
   log(`  ${(written / 1024 / 1024).toFixed(0)} MB of JSON; largest: ${biggest.join(', ')}`);
   const accounts = keys.filter((k) => k !== 'bugReports').length;
   const mb = (statSync(localPath).size / 1024 / 1024).toFixed(1);
-  log(`✔ local: ${localPath} (${mb} MB gz, ${accounts} top-level accounts)`);
+  log(`✔ local: ${localPath} (${mb} MB gz, ${accounts} top-level accounts; ${downloaded})`);
 
   const removed = pruneLocal(BACKUP_DIR);
   if (removed.length) log(`  pruned ${removed.length} old local snapshot(s) per retention`);
@@ -167,7 +208,7 @@ async function main () {
     }
   }
 
-  if (quiet) console.log(`db backup: ${name} (${mb} MB)`);
+  if (quiet) console.log(`db backup: ${name} (${mb} MB; ${downloaded})`);
   process.exit(0);
 }
 

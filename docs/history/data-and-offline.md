@@ -486,3 +486,33 @@ which then never sent it — caught writing the test, proven by flipping the ord
 Spot check against live TMDB search: Heat 1995, both Halloweens, Parasite, Amélie, Dune:
 Part Two, Possession 1981 and others all matched the right ids. Rules in
 `.claude/rules/detail-and-insights.md` (Letterboxd).
+
+
+## Under the free download allowance again (2026-12-23)
+
+Workbench's monthly sweep: the database sent 29 GB in 30 days, about 445 MB a day
+the week before, against a free 10 GB a month. Cloud Monitoring by the hour showed
+two things. A floor of 8 to 15 MB an hour around the clock, and spikes of about
+110 MB a few times a day. The spikes were the pre-deploy backups: each one read the
+whole database (99 MB of JSON; `clubFeedSync` 25 MB, Matt's log 13.5 MB, the
+tester's 13 MB), two or three a day as Claude sessions shipped, more than half of
+the total. The two quarter-hour sweeps had been the floor's largest part (about
+290 MB a day) until they began asking "only if changed" that morning; their own log
+lines put them at about 18 MB a day afterwards.
+
+- **Backups ask only for what changed.** `keptCopy` in `scripts/readDatabaseTree.mjs`:
+  each place is asked for with the tag the database gave it last time
+  (`~/cinemaroll-backups/etags.json`); unchanged ones answer 304 with no body and
+  come from the last backup file, so the file written is still complete. A place
+  that was over 2 MB last time is asked for child by child (Matt's log by film).
+  A whole read still happens with no usable tags, on `--full`, and every seven days.
+- **Friends' Film Club profiles are kept on the phone** (`friendProfiles` snapshot).
+  They were only in memory, so the stamp check that was meant to save the download
+  had nothing to compare against on a fresh open: every open downloaded every
+  friend's whole profile (about 750 KB for Matt's ten). Callers that overlapped on a
+  cold start (the edges listener, Home's watcher) also read them twice; one read per
+  friend at a time now.
+
+What an open still downloads every time: `settings` (about 84 KB, a listener) and
+the movie log's full resync every three days per device (13.5 MB for Matt). Left as
+they are: the resync is the delta sync's safety check.

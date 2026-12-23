@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readTree, writeTree, restGetter } from '../../scripts/readDatabaseTree.mjs';
+import { readTree, writeTree, restGetter, keptCopy } from '../../scripts/readDatabaseTree.mjs';
 
 // 2026-12-12: the database passed what one read may return, the admin SDK
 // hung on the refusal instead of failing, and the backup (and the deploy
@@ -98,5 +98,78 @@ describe('the REST reader', () => {
     expect(refused.tooLarge).toBe(false);
     expect((await get('', { shallow: true })).ok).toBe(true);
     expect(asked[3][0]).toBe('https://db.example/.json?shallow=true');
+  });
+});
+
+// 2026-12-23: every backup downloaded the whole database (~100 MB) two or
+// three times a day, more than half of what the database sent out. A backup
+// now asks each place "only if changed" against the last one.
+describe('a backup that downloads only what changed', () => {
+  const tagOf = (value) => `t${JSON.stringify(value ?? null).length}-${JSON.stringify(value ?? null)}`;
+  // A database over REST that hands out tags and honours If-None-Match.
+  function fakeRest (db) {
+    const log = [];
+    const fetchImpl = async (url, { headers }) => {
+      const path = decodeURIComponent(url.replace('https://db.example/', '').replace(/\.json.*$/, ''));
+      const shallow = url.includes('shallow=true');
+      const node = at(db, path) ?? null;
+      if (shallow) {
+        log.push(`list /${path}`);
+        const value = node !== null && typeof node === 'object' ? Object.fromEntries(Object.entries(node).map(([k, v]) => [k, typeof v === 'object' && v !== null ? true : v])) : node;
+        return { ok: true, status: 200, json: async () => value };
+      }
+      const tag = tagOf(node);
+      if (headers['If-None-Match'] === tag) { log.push(`304 /${path}`); return { ok: false, status: 304, text: async () => '' }; }
+      const text = JSON.stringify(node);
+      log.push(`200 /${path} ${text.length}`);
+      return { ok: true, status: 200, text: async () => text, json: async () => node, headers: { get: (h) => (h === 'etag' ? tag : null) } };
+    };
+    return { fetchImpl, log };
+  }
+  const backup = async (db, last) => {
+    const { fetchImpl, log } = fakeRest(db);
+    const kept = keptCopy({ splitAboveBytes: 60, ...last });
+    const pieces = [];
+    await writeTree(restGetter('https://db.example', async () => 'tok', { fetchImpl, kept }), async (t) => { pieces.push(t); }, { splitFirst: kept.splitFirst });
+    return { value: JSON.parse(pieces.join('')), etags: kept.etags(), tally: kept.tally, log };
+  };
+
+  const day1 = {
+    alice: { movieLog: { a: { title: 'Alien', score: 9.1 }, b: { title: 'Brazil', score: 7.4 }, c: { title: 'Casablanca', score: 9.6 } }, settings: { tweak: 5 } },
+    bob: { movieLog: { d: { title: 'Dune' } } },
+    version: 4
+  };
+
+  it('a second backup of an unchanged database downloads nothing and is the same backup', async () => {
+    const first = await backup(day1, { prior: day1, etags: {} });
+    expect(first.value).toEqual(day1);
+    expect(first.tally.bytes).toBeGreaterThan(0);
+    const second = await backup(day1, { prior: first.value, etags: first.etags });
+    expect(second.value).toEqual(day1);
+    expect(second.tally.bytes).toBe(0);
+    expect(second.log.some((line) => line.startsWith('200'))).toBe(false);
+  });
+
+  it('one new rating downloads that film alone, and the backup holds the new database', async () => {
+    const first = await backup(day1, { prior: day1, etags: {} });
+    const day2 = structuredClone(day1);
+    day2.alice.movieLog.e = { title: 'Eraserhead', score: 8 };
+    day2.alice.movieLog.a.score = 9.2;
+    delete day2.alice.movieLog.b;
+    delete day2.bob;
+    const second = await backup(day2, { prior: first.value, etags: first.etags });
+    expect(second.value).toEqual(day2);
+    const downloaded = second.log.filter((line) => line.startsWith('200')).map((line) => line.split(' ')[1]);
+    expect(downloaded.sort()).toEqual(['/alice/movieLog/a', '/alice/movieLog/e']);
+    // Next time those are known too.
+    const third = await backup(day2, { prior: second.value, etags: second.etags });
+    expect(third.tally.bytes).toBe(0);
+  });
+
+  it('with no last backup it is a plain whole read', async () => {
+    const { value, tally, log } = await backup(day1, {});
+    expect(value).toEqual(day1);
+    expect(tally.unchanged).toBe(0);
+    expect(log).toContain(`200 /alice ${JSON.stringify(day1.alice).length}`);
   });
 });

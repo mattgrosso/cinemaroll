@@ -281,6 +281,10 @@ function reportRefusedRead (label, error) {
 }
 let letterboxdLoadInFlight = null;
 let friendLetterboxdInFlight = null;
+// Friends' Film Club profiles (2026-12-23): one read per friend at a time,
+// and the phone's copy loaded once per session.
+const friendProfileReads = new Map();
+let friendProfilesRestored = { for: null, done: null };
 // One external friend's feed, v2 first. True when the feed answered (changed
 // or not), false when it could not be read — a caller holding a pending
 // notice keeps it then. Updates the friend's profile and error in the store.
@@ -4046,27 +4050,62 @@ export default createStore({
       // a fresh fetch rather than a stale one.
       if (keys.length) context.commit('setSocialProfilesFetchedAt', Date.now());
       const me = context.getters.socialUserKey;
-      await Promise.all(keys.map(async (key) => {
-        try {
-          // A friend who shares with me at the end of the day only lets me
-          // read their end-of-day copy; the rules deny the live one.
-          const branch = context.state.socialEdges?.[key]?.[me] === 'day' ? 'dayProfiles' : 'profiles';
-          // Preflight (audit, 2026-10-06): a profile is up to 250 KB and was
-          // re-read whole every refresh. Its `updatedAt` is a few bytes; when
-          // it matches the copy in hand, the copy is current.
-          const held = context.state.socialFriendProfiles?.[key];
-          if (held?.updatedAt) {
-            const stamp = (await get(ref(db, `social/${branch}/${key}/updatedAt`))).val();
-            if (stamp && stamp === held.updatedAt) return;
+      // The phone's copy first (2026-12-23): a profile is up to 290 KB, and
+      // with only the in-memory copy to check a stamp against, every open
+      // downloaded every friend's whole profile again (about 750 KB for
+      // Matt's ten). Kept, the stamp check below is all an open costs when
+      // nobody has logged anything, and the club shows at once.
+      if (me && friendProfilesRestored.for !== me) {
+        friendProfilesRestored = { for: me, done: null };
+        friendProfilesRestored.done = loadSnapshot(me, 'friendProfiles').then((cached) => {
+          for (const [key, profile] of Object.entries(cached || {})) {
+            if (profile && !context.state.socialFriendProfiles?.[key]) context.commit('setSocialFriendProfile', { key, profile });
           }
-          const snapshot = await get(ref(db, `social/${branch}/${key}`));
-          context.commit('setSocialFriendProfile', { key, profile: snapshot.val() });
-        } catch (error) {
-          // A friend who hasn't published yet (or a permission race right
-          // after acceptance) is expected — leave their profile absent.
-          console.warn('could not fetch friend profile', key, error?.code || error);
-        }
+          return null;
+        }).catch(() => {});
+      }
+      if (me) await friendProfilesRestored.done;
+      let changed = false;
+      await Promise.all(keys.map((key) => {
+        // Callers overlap on a cold start (the edges listener, Home, the
+        // Film Club screen): one read per friend at a time, never two.
+        if (friendProfileReads.has(key)) return friendProfileReads.get(key);
+        const read = (async () => {
+          try {
+            // A friend who shares with me at the end of the day only lets me
+            // read their end-of-day copy; the rules deny the live one.
+            const branch = context.state.socialEdges?.[key]?.[me] === 'day' ? 'dayProfiles' : 'profiles';
+            // Preflight (audit, 2026-10-06): a profile is up to 250 KB and was
+            // re-read whole every refresh. Its `updatedAt` is a few bytes; when
+            // it matches the copy in hand, the copy is current.
+            const held = context.state.socialFriendProfiles?.[key];
+            if (held?.updatedAt) {
+              const stamp = (await get(ref(db, `social/${branch}/${key}/updatedAt`))).val();
+              if (stamp && stamp === held.updatedAt) return;
+            }
+            const snapshot = await get(ref(db, `social/${branch}/${key}`));
+            context.commit('setSocialFriendProfile', { key, profile: snapshot.val() });
+            changed = true;
+          } catch (error) {
+            // A friend who hasn't published yet (or a permission race right
+            // after acceptance) is expected — leave their profile absent.
+            console.warn('could not fetch friend profile', key, error?.code || error);
+          } finally {
+            friendProfileReads.delete(key);
+          }
+        })();
+        friendProfileReads.set(key, read);
+        return read;
       }));
+      if (changed && me && context.getters.socialUserKey === me) {
+        const keep = {};
+        for (const key of context.getters.socialFriendKeys) {
+          const profile = context.state.socialFriendProfiles?.[key];
+          if (profile) keep[key] = profile;
+        }
+        // Plain data: the store's copies are reactive, which IndexedDB can't clone.
+        saveSnapshot(me, 'friendProfiles', JSON.parse(JSON.stringify(keep)));
+      }
     },
   },
   modules: {
