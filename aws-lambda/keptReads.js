@@ -60,7 +60,10 @@ const within = (promise, ms, what) => Promise.race([
   new Promise((resolve, reject) => { const t = setTimeout(() => reject(new Error(`${what} took over ${ms / 1000}s`)), ms); if (t.unref) t.unref(); })
 ]);
 
-function createKeptReads ({ name, store = s3Store(name), maxEntries = 150, maxBytes = 2e6, maxTotal = 8e6, deadlineMs = 4000, log = () => {} } = {}) {
+// The cap is on entries, well above what a run reads: at 150 the newsletter
+// sweep (one read per friend's log entry) filled it within the hour, pushed out
+// answers it needed again on the next run and re-downloaded them every time.
+function createKeptReads ({ name, store = s3Store(name), maxEntries = 2500,maxBytes = 2e6, maxTotal = 8e6, deadlineMs = 4000, log = () => {} } = {}) {
   let map = null;
   let loading = null;
   let dirty = false;
@@ -72,7 +75,14 @@ function createKeptReads ({ name, store = s3Store(name), maxEntries = 150, maxBy
     return loading;
   };
   return {
-    async get (path) { await load(); return map.get(path) || null; },
+    // A read moves its entry to the back, so what gets trimmed is what no run asks for any more.
+    async get (path) {
+      await load();
+      const had = map.get(path);
+      if (!had) return null;
+      map.delete(path); map.set(path, had);
+      return had;
+    },
     set (path, etag, text) {
       if (!map) return;
       map.delete(path); // newest last, so the oldest is trimmed first
