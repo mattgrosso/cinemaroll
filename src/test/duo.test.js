@@ -660,8 +660,10 @@ describe('every notice in its pane (the 2026-12-11 sweep)', () => {
   });
 
   it('a pane with nothing showing in it but the X is put away (report 2026-12-24: a big empty box at the top of the wall)', () => {
-    expect(home).toContain("const holdsSomething = [...shown.children].some((el) => !el.matches('.notice-dismiss') && el.getBoundingClientRect().height >= 8);");
-    expect(home).toContain('if (shown.getBoundingClientRect().height < 8 || (!placeholder && !holdsSomething)) {');
+    // Seen, not merely tall: a stretched wrapper or a see-through form has height (second report, 2026-12-24).
+    expect(home).toContain('if (shown.getBoundingClientRect().height < 8 || !this.paneShowsSomething(shown)) {');
+    expect(home).toContain("if (el.closest('.notice-dismiss')) continue;");
+    expect(home).toContain('if (this.duoPane && settled === true) this.reportEmptyPane(shown, id);');
   });
 
   it('on the Duo a fixed bug\'s card stays behind its panel, so the pane is never empty', () => {

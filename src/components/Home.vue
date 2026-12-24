@@ -5674,9 +5674,16 @@ export default {
       // besides the X. A chore that was up with nothing left to ask (its card
       // gone, no form) otherwise held a big empty box at the top of the wall
       // until Home was left and come back to (report, 2026-12-24).
-      const holdsSomething = [...shown.children].some((el) => !el.matches('.notice-dismiss') && el.getBoundingClientRect().height >= 8);
-      if (shown.getBoundingClientRect().height < 8 || (!placeholder && !holdsSomething)) {
+      // Still there on 2026-12-24 after the first cure ("I've got this same
+      // black box at the top of the app a bunch today"): that cure asked
+      // whether the slot held a child with any height, and a wrapper
+      // stretched to the pane, or a form left see-through, has height. So
+      // the question is now whether anything in the pane can be SEEN
+      // (paneShowsSomething). Which notice does this is still not known:
+      // the first time a pane is put away empty it says so (reportEmptyPane).
+      if (shown.getBoundingClientRect().height < 8 || !this.paneShowsSomething(shown)) {
         clearTimeout(this.duoPaneEmptyTimer);
+        if (this.duoPane && settled === true) this.reportEmptyPane(shown, id);
         if (!this.duoPane || settled === true) return off();
         this.duoPaneEmptyTimer = setTimeout(() => this.measureDuoPane(true), 900);
         return;
@@ -5705,6 +5712,33 @@ export default {
       // A form may end smaller than it started, never smaller than the tiebreak's start.
       this.setDuoPaneStep(this.fitDuoPane(section, shown, sizes, at.width, mode, kind === 'form' ? Math.min(paneFormStart(mode), sizes.length - 1) : 0));
       this.watchDuoPaneFit(section, sizes);
+    },
+    // Whether anything in a notice's slot can be seen: words, a picture, an
+    // icon or a control (the X does not count), with some size and not hidden
+    // or see-through, itself or through anything round it. Where the browser
+    // cannot be asked (checkVisibility, Safari 17.4), size alone decides.
+    paneShowsSomething (shown) {
+      const parts = shown.querySelectorAll('p, span, a, button, img, svg, i, input, select, label, li, canvas, h1, h2, h3, h4, h5, h6');
+      for (const el of parts) {
+        if (el.closest('.notice-dismiss')) continue;
+        const box = el.getBoundingClientRect();
+        if (box.width < 2 || box.height < 2) continue;
+        if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true })) continue;
+        const holds = el.matches('img, svg, canvas, input, select, i') || (el.textContent || '').trim().length > 0;
+        if (holds) return true;
+      }
+      return false;
+    },
+    // Once per visit to Home: what the empty pane was, for whoever reads the
+    // error log. Class names and sizes only, none of the words in it.
+    reportEmptyPane (shown, id) {
+      if (this.duoPaneEmptyReported) return;
+      this.duoPaneEmptyReported = true;
+      const inside = [...shown.querySelectorAll('*')].slice(0, 14).map((el) => {
+        const box = el.getBoundingClientRect();
+        return `${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className ?? '').trim().split(/\s+/).slice(0, 3).join('.')}[${Math.round(box.width)}x${Math.round(box.height)}${typeof el.checkVisibility === 'function' && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true }) ? ' unseen' : ''}]`;
+      });
+      console.error(`Duo pane was empty and put away: ${id}`, JSON.stringify({ step: this.duoPaneStep, notice: this.currentNotice, modal: this.activeModalType, settled: this.noticesSettled, slot: String(shown.className), inside }));
     },
     // The last line of defence against a pane too small for what is in it.
     // Everything above is driven by events (a redraw, a change inside the
