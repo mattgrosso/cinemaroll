@@ -1,5 +1,5 @@
 import {
-  describe, it, expect, vi, beforeEach
+  describe, it, expect, vi, beforeEach, afterEach
 } from 'vitest';
 import { shallowMount, mount } from '@vue/test-utils';
 import MovieDetail from '@/components/MovieDetail.vue';
@@ -123,6 +123,16 @@ function detailPage () {
   return { wrapper, commits };
 }
 
+// A search hand-off makes Home hold the page at the top for about a second
+// (holdAtTop). A Home left mounted keeps those timers alive past the end of
+// the file, and the last one fired into a torn-down jsdom: "window is not
+// defined", which failed CI with every test green (2026-12-24). Unmounting
+// runs Home's own cleanup, which releases the hold.
+const mountedHomes = [];
+afterEach(() => {
+  mountedHomes.splice(0).forEach((home) => home.unmount());
+});
+
 // Replays what the detail page committed onto a real Home, the way the router
 // hand-off does, and returns the titles actually rendered.
 async function renderHomeFrom (commits) {
@@ -156,6 +166,7 @@ async function renderHomeFrom (commits) {
   };
 
   const home = mount(Home, {
+    // Unmounted after each test (see mountedHomes).
     global: {
       mocks: { $store: store, $route: { query: {} }, $router: { push: vi.fn() } },
       stubs: {
@@ -176,6 +187,7 @@ async function renderHomeFrom (commits) {
     home.vm.inputValue = incoming;
     home.vm.updateSearchValue(incoming);
   }
+  mountedHomes.push(home);
   await home.vm.$nextTick();
   await home.vm.$nextTick();
 
@@ -221,6 +233,26 @@ describe('every search link on a movie detail page', () => {
 
     expect(rendered, `${label}: the movie you clicked from`).toContain('Nightfall Over Kyoto');
     expect(rendered, `${label}: its genuine sibling`).toContain('The Quiet Sun');
+  });
+
+  // The CI failure of 2026-12-24: a search hand-off's hold-at-top timers
+  // outlived Home and fired into a torn-down page.
+  it('leaves no scroll-to-top timer running once Home is gone', async () => {
+    vi.useFakeTimers();
+    try {
+      LINKS[0][1](page.wrapper.vm);
+      await renderHomeFrom(page.commits);
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      vi.advanceTimersByTime(130);
+      expect(scrollTo, 'the hold should be running while Home is up').toHaveBeenCalled();
+      scrollTo.mockClear();
+      mountedHomes.splice(0).forEach((home) => home.unmount());
+      vi.advanceTimersByTime(2000);
+      expect(scrollTo).not.toHaveBeenCalled();
+      scrollTo.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(LINKS)('%s does not drag in a title that merely says the word', async (label, click) => {

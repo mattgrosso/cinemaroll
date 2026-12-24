@@ -80,8 +80,8 @@ request — which is what prompted this structure.
 
 ## Hard constraints
 
-**Node is pinned to 20.20** (`.tool-versions`, and CI), raised from 18.18 on
-2026-08-16. That lifted the three constraints it used to force: ESLint is now **10**,
+**Node is pinned to 22** (`.tool-versions` 22.22, and CI), raised from 18.18 to 20.20 on
+2026-08-16 and to 22 later. Node 20 lifted the three constraints it used to force: ESLint is now **10**,
 `firebase-admin` is **^13**, and `--env-file` is available (scripts still use
 `scripts/loadEnvLocal.mjs`, which works fine — swapping it is optional cleanup, not a
 requirement).
