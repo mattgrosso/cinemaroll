@@ -659,6 +659,11 @@ describe('every notice in its pane (the 2026-12-11 sweep)', () => {
     expect(home).toContain('clearInterval(this.duoPaneFitWatch);\n    this.spineFiltersObserver');
   });
 
+  it('a pane with nothing showing in it but the X is put away (report 2026-12-24: a big empty box at the top of the wall)', () => {
+    expect(home).toContain("const holdsSomething = [...shown.children].some((el) => !el.matches('.notice-dismiss') && el.getBoundingClientRect().height >= 8);");
+    expect(home).toContain('if (shown.getBoundingClientRect().height < 8 || (!placeholder && !holdsSomething)) {');
+  });
+
   it('on the Duo a fixed bug\'s card stays behind its panel, so the pane is never empty', () => {
     const notice = readFileSync(resolve(__dirname, '../components/BugResolutionNotice.vue'), 'utf8');
     expect(notice).toContain('<div v-if="notices.length && (!open || onDuo)" class="prompt-card"');

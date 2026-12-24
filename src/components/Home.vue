@@ -5669,7 +5669,13 @@ export default {
       // just sort of grows in one snap"). The pane stays, already growing
       // toward a form's starting size; only if it is still empty well after
       // any swap is it put away.
-      if (shown.getBoundingClientRect().height < 8) {
+      // As a pane the slot is stretched to the pane's height, so its own
+      // height says nothing: what counts is whether anything in it shows
+      // besides the X. A chore that was up with nothing left to ask (its card
+      // gone, no form) otherwise held a big empty box at the top of the wall
+      // until Home was left and come back to (report, 2026-12-24).
+      const holdsSomething = [...shown.children].some((el) => !el.matches('.notice-dismiss') && el.getBoundingClientRect().height >= 8);
+      if (shown.getBoundingClientRect().height < 8 || (!placeholder && !holdsSomething)) {
         clearTimeout(this.duoPaneEmptyTimer);
         if (!this.duoPane || settled === true) return off();
         this.duoPaneEmptyTimer = setTimeout(() => this.measureDuoPane(true), 900);
