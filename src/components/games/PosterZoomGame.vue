@@ -56,7 +56,7 @@
           <span v-if="showWinningCrop" class="crop-outline" :style="winningCropStyle"></span>
           <!-- On the poster rather than in their own row: a separate score
                row cost a full line of the one thing in short supply here. -->
-          <span class="zoom-stat">{{ zoomOuts }} out{{ zoomOuts === 1 ? '' : 's' }}<span v-if="bestZoomOuts != null"> · best {{ bestZoomOuts }}</span></span>
+          <span class="zoom-stat">{{ zoomOuts }} out{{ zoomOuts === 1 ? '' : 's' }}<span v-if="bestZoomOuts != null"> · best {{ bestZoomOuts }}<template v-if="bestTimeLabel"> · {{ bestTimeLabel }}</template></span></span>
           <span v-if="status === 'playing' && !isFullyOut" class="zoom-badge">{{ currentZoomLabel }}</span>
         </div>
       </div>
@@ -115,7 +115,10 @@ import {
   zoomStyleFor,
   cropRectFor,
   entriesWithPosters,
-  isNewBestScore
+  clockTime,
+  shortTime,
+  longTime,
+  newBestRound
 } from '../../assets/javascript/games/posterZoom.js';
 import posterZoomBanner from '../../assets/images/games/poster-zoom-banner.jpg';
 
@@ -162,7 +165,14 @@ export default {
       status: 'playing',
       guessInput: '',
       suggestions: [],
-      lastWrongTitle: null
+      lastWrongTitle: null,
+      // The round's clock: time banked so far (null = unknown, a round saved
+      // before timing existed) and when the running stretch began (null =
+      // paused). It runs only while the poster is showing and the app is in
+      // front, so a round left overnight doesn't count the night.
+      spentMs: 0,
+      clockStartedAt: null,
+      roundMs: null
     };
   },
   computed: {
@@ -184,6 +194,13 @@ export default {
     },
     bestZoomOuts () {
       return this.$store.state.settings?.games?.posterZoomBestZoomOuts ?? null;
+    },
+    bestMs () {
+      const ms = this.$store.state.settings?.games?.posterZoomBestMs;
+      return Number.isFinite(ms) ? ms : null;
+    },
+    bestTimeLabel () {
+      return shortTime(this.bestMs);
     },
     posterUrl () {
       // posterSizeFallback: offline, `original` is a size no other screen
@@ -229,11 +246,13 @@ export default {
     // same reflow-avoidance as Higher or Lower's status line.
     statusMessage () {
       if (this.status === 'won') {
-        if (this.zoomOuts === 0) return 'Got it from the tightest crop. Show-off.';
+        const time = longTime(this.roundMs);
+        const inTime = time ? ` in ${time}` : '';
+        if (this.zoomOuts === 0) return `Got it${inTime} from the tightest crop. Show-off.`;
         const outs = `${this.zoomOuts} zoom-out${this.zoomOuts === 1 ? '' : 's'}`;
         return this.isFullyOut
-          ? `Got it after ${outs}.`
-          : `Got it after ${outs} — that box is all you saw.`;
+          ? `Got it${inTime}, after ${outs}.`
+          : `Got it${inTime}, after ${outs}. That box is all you saw.`;
       }
       if (this.status === 'revealed') return 'Gave up — here it is.';
       if (this.lastWrongTitle) return `Not ${this.lastWrongTitle}. Zoomed out a little.`;
@@ -246,6 +265,11 @@ export default {
   // Same "wait for real data, only act once it's there" pattern the other
   // games use — the library may still be loading at mount.
   watch: {
+    // The clock starts when the poster is actually on screen, not when the
+    // round is dealt: "Focusing…" isn't the player's time.
+    posterReady (ready) {
+      if (ready) this.startClock();
+    },
     zoomablePool: {
       immediate: true,
       handler (pool) {
@@ -254,8 +278,37 @@ export default {
       }
     }
   },
+  mounted () {
+    this.onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        this.pauseClock();
+        this.persistState();
+      } else {
+        this.startClock();
+      }
+    };
+    document.addEventListener('visibilitychange', this.onVisibility);
+  },
+  unmounted () {
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.pauseClock();
+    this.persistState();
+  },
   methods: {
     entryKeyFor: entryKey,
+    startClock () {
+      if (this.status !== 'playing' || !this.posterReady || this.clockStartedAt != null) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      this.clockStartedAt = Date.now();
+    },
+    pauseClock () {
+      if (this.clockStartedAt == null) return;
+      this.spentMs = clockTime(this.spentMs, this.clockStartedAt, Date.now());
+      this.clockStartedAt = null;
+    },
+    currentMs () {
+      return clockTime(this.spentMs, this.clockStartedAt, Date.now());
+    },
     onPosterLoad () {
       this.imageLoaded = true;
     },
@@ -409,19 +462,41 @@ export default {
     },
     giveUp () {
       if (this.status !== 'playing') return;
-      this.recordGameRound({ won: false, zoomOuts: this.zoomOuts, movie: entryKey(this.target) });
+      this.pauseClock();
+      this.recordGameRound(this.roundRecord(false));
       this.status = 'revealed';
       this.persistState(); // no longer 'playing', so this clears the save
     },
+    // A round's time rides along only when it's known, so rounds from
+    // before timing (and resumed old saves) look exactly as they did.
+    roundRecord (won) {
+      const record = { won, zoomOuts: this.zoomOuts, movie: entryKey(this.target) };
+      if (Number.isFinite(this.spentMs)) record.ms = this.spentMs;
+      return record;
+    },
     win () {
+      this.pauseClock();
+      this.roundMs = Number.isFinite(this.spentMs) ? this.spentMs : null;
       this.status = 'won';
       this.lastWrongTitle = null;
       this.recordGameWin();
-      this.recordGameRound({ won: true, zoomOuts: this.zoomOuts, movie: entryKey(this.target) });
-      if (isNewBestScore(this.zoomOuts, this.bestZoomOuts)) {
+      this.recordGameRound(this.roundRecord(true));
+      const best = newBestRound(
+        { zoomOuts: this.zoomOuts, ms: this.roundMs },
+        { zoomOuts: this.bestZoomOuts, ms: this.bestMs }
+      );
+      if (best) {
+        if (best.zoomOuts !== this.bestZoomOuts) {
+          this.$store.dispatch('writeDurably', {
+            path: 'settings/games/posterZoomBestZoomOuts',
+            value: best.zoomOuts
+          });
+        }
+        // Written with the zoom-outs it was set at: a fewer-outs win with no
+        // time clears an older, slower-category time rather than keeping it.
         this.$store.dispatch('writeDurably', {
-          path: 'settings/games/posterZoomBestZoomOuts',
-          value: this.zoomOuts
+          path: 'settings/games/posterZoomBestMs',
+          value: best.ms
         });
       }
       this.persistState(); // no longer 'playing', so this clears the save
@@ -443,6 +518,9 @@ export default {
       this.guessInput = '';
       this.suggestions = [];
       this.lastWrongTitle = null;
+      this.spentMs = 0;
+      this.clockStartedAt = null;
+      this.roundMs = null;
       this.persistState();
 
       const url = this.gamePosterUrl(nextTarget, POSTER_SIZE);
@@ -469,6 +547,8 @@ export default {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
           targetKey: entryKey(this.target),
           zoomIndex: this.zoomIndex,
+          // Time so far, so a round picked up later keeps its clock.
+          ms: this.currentMs(),
           // The focal point is random, so it has to be stored — recomputing
           // it would silently turn a resumed round into a different puzzle.
           origin: this.origin
@@ -497,6 +577,9 @@ export default {
               ? saved.origin
               : { x: 50, y: 50 };
             this.status = 'playing';
+            this.spentMs = Number.isFinite(saved.ms) ? saved.ms : null;
+            this.clockStartedAt = null;
+            this.roundMs = null;
             return;
           }
         }

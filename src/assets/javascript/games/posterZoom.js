@@ -164,3 +164,60 @@ export function entriesWithPosters (entries) {
 export function isNewBestScore (zoomOuts, previousBest) {
   return previousBest == null || zoomOuts < previousBest;
 }
+
+// ---- Round timing (Natalie, 2026-12-24: "a best time ... like the mini
+// crossword ... if it was like you got this one in two seconds it would be
+// much more exciting"). The clock runs from the moment the poster is shown
+// to the right guess, paused whenever the app is in the background.
+
+/**
+ * Time on the clock: what was banked plus the stretch running since
+ * `startedAt` (null when the clock is paused). A null `spentMs` means the
+ * round's time is unknown (a round saved before timing existed), and it
+ * stays unknown.
+ */
+export function clockTime (spentMs, startedAt, now) {
+  if (spentMs == null || !Number.isFinite(spentMs)) return null;
+  const running = startedAt == null ? 0 : Math.max(0, now - startedAt);
+  return Math.max(0, Math.round(spentMs + running));
+}
+
+/** Short form for the poster's corner: "2.4s", "1m 05s". */
+export function shortTime (ms) {
+  if (ms == null || !Number.isFinite(ms)) return null;
+  const tenths = Math.round(ms / 100);
+  if (tenths < 600) return `${(tenths / 10).toFixed(1)}s`;
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
+}
+
+/** Long form for sentences: "2.4 seconds", "1 minute 5 seconds". */
+export function longTime (ms) {
+  if (ms == null || !Number.isFinite(ms)) return null;
+  const tenths = Math.round(ms / 100);
+  if (tenths < 600) {
+    const value = (tenths / 10).toFixed(1);
+    return `${value} second${value === '1.0' ? '' : 's'}`;
+  }
+  const seconds = Math.round(ms / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  const minutePart = `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  return rest ? `${minutePart} ${rest} second${rest === 1 ? '' : 's'}` : minutePart;
+}
+
+/**
+ * Is this win a new best? Fewest zoom-outs first; at equal zoom-outs the
+ * faster time wins, and any time beats a best that has none (a best set
+ * before timing existed). Returns what to write, or null:
+ * { zoomOuts, ms } where either may be unchanged.
+ */
+export function newBestRound ({ zoomOuts, ms }, best = {}) {
+  const bestOuts = best.zoomOuts ?? null;
+  const bestMs = Number.isFinite(best.ms) ? best.ms : null;
+  const hasTime = Number.isFinite(ms);
+  if (bestOuts == null || zoomOuts < bestOuts) return { zoomOuts, ms: hasTime ? ms : null };
+  if (zoomOuts > bestOuts || !hasTime) return null;
+  if (bestMs == null || ms < bestMs) return { zoomOuts, ms };
+  return null;
+}

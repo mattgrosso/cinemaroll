@@ -11,7 +11,11 @@ import {
   pickMostInterestingOrigin,
   pickZoomTarget,
   entriesWithPosters,
-  isNewBestScore
+  isNewBestScore,
+  clockTime,
+  shortTime,
+  longTime,
+  newBestRound
 } from '../../assets/javascript/games/posterZoom.js';
 
 const entry = (id, posterPath = `/p${id}.jpg`) => ({
@@ -241,5 +245,57 @@ describe('cropRectFor', () => {
 
   it('falls back to the centre with no stored origin', () => {
     expect(cropRectFor(0, null, [2, 1])).toEqual({ left: 25, top: 25, width: 50, height: 50 });
+  });
+});
+
+describe('round timing (Natalie: "if it was like you got this one in two seconds")', () => {
+  it('adds the running stretch to what was banked, and stops while paused', () => {
+    expect(clockTime(0, 1000, 3400)).toBe(2400);
+    expect(clockTime(1500, null, 99999)).toBe(1500);
+    expect(clockTime(1500, 1000, 2000)).toBe(2500);
+  });
+
+  it('keeps an unknown time unknown (a round saved before timing)', () => {
+    expect(clockTime(null, 1000, 5000)).toBeNull();
+  });
+
+  it('never runs backwards if the clock jumps', () => {
+    expect(clockTime(500, 5000, 4000)).toBe(500);
+  });
+
+  it('reads as seconds with a tenth, then minutes', () => {
+    expect(shortTime(2400)).toBe('2.4s');
+    expect(shortTime(59940)).toBe('59.9s');
+    expect(shortTime(65000)).toBe('1m 05s');
+    expect(shortTime(null)).toBeNull();
+    expect(longTime(2400)).toBe('2.4 seconds');
+    expect(longTime(1000)).toBe('1.0 second');
+    expect(longTime(65000)).toBe('1 minute 5 seconds');
+    expect(longTime(120000)).toBe('2 minutes');
+  });
+});
+
+describe('newBestRound', () => {
+  it('fewest zoom-outs still comes first, whatever the time', () => {
+    expect(newBestRound({ zoomOuts: 0, ms: 30000 }, { zoomOuts: 1, ms: 2000 })).toEqual({ zoomOuts: 0, ms: 30000 });
+    expect(newBestRound({ zoomOuts: 2, ms: 500 }, { zoomOuts: 1, ms: 9000 })).toBeNull();
+  });
+
+  it('breaks a tie on zoom-outs with the faster time', () => {
+    expect(newBestRound({ zoomOuts: 0, ms: 2000 }, { zoomOuts: 0, ms: 5000 })).toEqual({ zoomOuts: 0, ms: 2000 });
+    expect(newBestRound({ zoomOuts: 0, ms: 6000 }, { zoomOuts: 0, ms: 5000 })).toBeNull();
+  });
+
+  it('gives a timeless old best its first time', () => {
+    expect(newBestRound({ zoomOuts: 0, ms: 4000 }, { zoomOuts: 0, ms: null })).toEqual({ zoomOuts: 0, ms: 4000 });
+  });
+
+  it('a first win is always a best, with or without a time', () => {
+    expect(newBestRound({ zoomOuts: 3, ms: 1200 }, {})).toEqual({ zoomOuts: 3, ms: 1200 });
+    expect(newBestRound({ zoomOuts: 3, ms: null }, {})).toEqual({ zoomOuts: 3, ms: null });
+  });
+
+  it('an untimed win never beats an equal timed best', () => {
+    expect(newBestRound({ zoomOuts: 0, ms: null }, { zoomOuts: 0, ms: 4000 })).toBeNull();
   });
 });

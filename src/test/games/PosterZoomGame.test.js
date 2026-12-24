@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { reactive } from 'vue';
 import { mount } from '@vue/test-utils';
 import PosterZoomGame from '@/components/games/PosterZoomGame.vue';
@@ -568,5 +568,114 @@ describe('PosterZoomGame - round records carry the target movie key', () => {
     const lostKey = targetOf(wrapper).dbKey;
     wrapper.vm.giveUp();
     expect(lastHistoryRecord(dispatch)).toMatchObject({ won: false, movie: lostKey });
+  });
+});
+
+describe('PosterZoomGame - the round clock (Natalie: "a best time")', () => {
+  let now;
+  beforeEach(() => {
+    now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  });
+
+  const showPoster = async (wrapper) => {
+    wrapper.vm.imageLoaded = true;
+    wrapper.vm.originSettled = true;
+    await wrapper.vm.$nextTick();
+  };
+  const setVisibility = (state) => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const writesTo = (dispatch, path) => dispatch.mock.calls.filter(([, p]) => p?.path === path).map(([, p]) => p.value);
+  const lastRecord = (dispatch) => dispatch.mock.calls
+    .filter(([, p]) => p?.path === 'settings/games/history/poster-zoom').map(([, p]) => p.value).pop().slice(-1)[0];
+
+  it('times from the poster showing to the right guess, and says so', async () => {
+    const dispatch = vi.fn();
+    const { wrapper } = factory(tenMovies(), { dispatch });
+    now += 5000; // "Focusing…" doesn't count
+    await showPoster(wrapper);
+    now += 2400;
+    wrapper.vm.submitGuess(targetOf(wrapper));
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('.status-line').text()).toBe('Got it in 2.4 seconds from the tightest crop. Show-off.');
+    expect(lastRecord(dispatch)).toMatchObject({ won: true, zoomOuts: 0, ms: 2400 });
+    expect(writesTo(dispatch, 'settings/games/posterZoomBestMs')).toEqual([2400]);
+  });
+
+  it('pauses while the app is in the background', async () => {
+    const { wrapper, dispatch } = factory(tenMovies());
+    await showPoster(wrapper);
+    now += 1000;
+    setVisibility('hidden');
+    now += 60 * 60 * 1000;
+    setVisibility('visible');
+    now += 500;
+    wrapper.vm.submitGuess(targetOf(wrapper));
+    expect(lastRecord(dispatch).ms).toBe(1500);
+  });
+
+  it('carries the clock into a round picked up later', async () => {
+    const movies = tenMovies();
+    const { wrapper } = factory(movies);
+    await showPoster(wrapper);
+    now += 3000;
+    wrapper.vm.zoomOut();
+    wrapper.unmount();
+
+    const dispatch = vi.fn();
+    const { wrapper: resumed } = factory(movies, { dispatch });
+    now += 10000; // away from the game: not counted
+    await showPoster(resumed);
+    now += 1000;
+    resumed.vm.submitGuess(targetOf(resumed));
+    expect(lastRecord(dispatch).ms).toBe(4000);
+  });
+
+  it('breaks a tie on zoom-outs with time, and never lets a slow win replace a fast one', async () => {
+    const dispatch = vi.fn();
+    const { wrapper } = factory(tenMovies(), {
+      dispatch,
+      settings: { games: { posterZoomBestZoomOuts: 0, posterZoomBestMs: 3000 } }
+    });
+    expect(wrapper.find('.zoom-stat').text()).toBe('0 outs · best 0 · 3.0s');
+    await showPoster(wrapper);
+    now += 8000;
+    wrapper.vm.submitGuess(targetOf(wrapper));
+    expect(writesTo(dispatch, 'settings/games/posterZoomBestMs')).toEqual([]);
+    expect(writesTo(dispatch, 'settings/games/posterZoomBestZoomOuts')).toEqual([]);
+  });
+
+  it('a faster win at the same zoom-outs is the new best', async () => {
+    const dispatch = vi.fn();
+    const { wrapper } = factory(tenMovies(), {
+      dispatch,
+      settings: { games: { posterZoomBestZoomOuts: 0, posterZoomBestMs: 3000 } }
+    });
+    await showPoster(wrapper);
+    now += 1200;
+    wrapper.vm.submitGuess(targetOf(wrapper));
+    expect(writesTo(dispatch, 'settings/games/posterZoomBestMs')).toEqual([1200]);
+  });
+
+  it('an old saved round with no time stays untimed rather than guessing', async () => {
+    const movies = tenMovies();
+    window.localStorage.setItem('cinemaRoll.posterZoom.current', JSON.stringify({
+      targetKey: movies[0].dbKey, zoomIndex: 1, origin: { x: 40, y: 40 }
+    }));
+    const dispatch = vi.fn();
+    const { wrapper } = factory(movies, { dispatch });
+    await showPoster(wrapper);
+    now += 2000;
+    wrapper.vm.submitGuess(targetOf(wrapper));
+    await wrapper.vm.$nextTick();
+    expect(lastRecord(dispatch).ms).toBeUndefined();
+    expect(wrapper.find('.status-line').text()).toBe('Got it, after 1 zoom-out. That box is all you saw.');
   });
 });

@@ -80,6 +80,8 @@ describe('formatRound', () => {
     expect(formatRound('clue-budget', { won: true, saved: 35 })).toBe('won · $35 left');
     expect(formatRound('clue-budget', { won: false })).toBe('broke');
     expect(formatRound('poster-zoom', { won: false })).toBe('gave up');
+    expect(formatRound('poster-zoom', { won: true, zoomOuts: 0, ms: 2400 })).toBe('0 outs · 2.4s');
+    expect(formatRound('poster-zoom', { won: true, zoomOuts: 1 })).toBe('1 out');
     expect(formatRound('stamp', { changes: 1 })).toBe('1 change');
   });
 

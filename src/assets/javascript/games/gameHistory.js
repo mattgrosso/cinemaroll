@@ -10,6 +10,8 @@
 // below); this module never requires specific fields, so a game can evolve
 // its record shape without breaking older entries.
 
+import { shortTime } from './posterZoom.js';
+
 export const HISTORY_CAP = 50;
 
 // Appends one round and trims to the cap. Tolerates a missing/object-shaped
@@ -72,7 +74,9 @@ const SUMMARIES = {
     stat('Rounds', records.length),
     stat('Win rate', pct(count(records, (r) => r.won), records.length)),
     stat('Best (fewest zoom-outs)', min(numbers(records.filter((r) => r.won), 'zoomOuts'))),
-    stat('Average zoom-outs (wins)', round1(avg(numbers(records.filter((r) => r.won), 'zoomOuts'))))
+    stat('Average zoom-outs (wins)', round1(avg(numbers(records.filter((r) => r.won), 'zoomOuts')))),
+    // Rounds from before timing have no `ms`, so this appears once one does.
+    stat('Fastest win', shortTime(min(numbers(records.filter((r) => r.won), 'ms'))))
   ]
 };
 
@@ -106,7 +110,12 @@ const ROUND_LABELS = {
   'clue-budget': (r) => (r.won ? `won · $${r.saved ?? 0} left` : 'broke'),
   trivia: (r) => (r.won ? `won in ${r.facts ?? '?'}` : 'missed'),
   stamp: (r) => `${r.changes ?? 0} change${r.changes === 1 ? '' : 's'}`,
-  'poster-zoom': (r) => (r.won ? `${r.zoomOuts ?? '?'} out${r.zoomOuts === 1 ? '' : 's'}` : 'gave up')
+  'poster-zoom': (r) => {
+    if (!r.won) return 'gave up';
+    const outs = `${r.zoomOuts ?? '?'} out${r.zoomOuts === 1 ? '' : 's'}`;
+    const time = shortTime(r.ms);
+    return time ? `${outs} · ${time}` : outs;
+  }
 };
 
 export function formatRound (gameKey, record) {
