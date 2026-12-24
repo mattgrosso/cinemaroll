@@ -14,6 +14,19 @@
 
       <!-- Inline Content -->
       <div v-else key="form" class="stickiness-container p-3">
+        <!-- The film just scored moved into other stars, and Letterboxd still
+             shows the old ones (report, 2026-12-24). Stays above the next
+             film until it's used or put away. -->
+        <div v-if="letterboxdNote" class="letterboxd-stars-note" role="status">
+          <p class="letterboxd-stars-note-text">
+            {{ letterboxdNote.title }} is now <strong>{{ starsFor(letterboxdNote.newStars) }}</strong><span v-if="letterboxdNote.letterboxdStars">. Letterboxd has {{ starsFor(letterboxdNote.letterboxdStars) }}</span>.
+          </p>
+          <div class="letterboxd-stars-note-actions">
+            <a class="letterboxd-stars-note-open" :href="letterboxdNote.url" target="_blank" rel="noopener" @click="letterboxdNote = null">Update on Letterboxd</a>
+            <button type="button" class="letterboxd-stars-note-dismiss" aria-label="Put this away" @click="letterboxdNote = null"><i class="bi bi-x-lg"></i></button>
+          </div>
+        </div>
+
         <!-- Top section: Centered poster -->
         <div v-if="topStructure(firstStickinessResult).poster_path" class="stickiness-poster text-center mb-3">
           <img
@@ -42,6 +55,9 @@
             <span v-if="ratingWithoutStickiness === ratingWithStickiness">Your rating won't change.</span>
             <span v-else>
               Rating: {{ ratingWithoutStickiness }} → <strong>{{ ratingWithStickiness }}</strong>
+              <span v-if="starsMove" class="stars-change ms-1">
+                · {{ starsFor(starsWithoutStickiness) || 'no stars' }} → <strong>{{ starsFor(starsWithStickiness) }}</strong>
+              </span>
               <span v-if="rankWithoutStickiness !== rankWithStickiness" class="ms-2">
                 (Rank: {{ rankWithoutStickiness }} → {{ rankWithStickiness }})
               </span>
@@ -103,9 +119,16 @@
             <button v-else-if="resultsThatNeedStickiness[1]" type="button" class="btn btn-primary" :disabled="!stickinessRating" @click="addStickinessRating">
               Add Rating and Next
             </button>
-            <button v-else type="button" class="btn btn-primary" :disabled="!stickinessRating" @click="addStickinessRating">
-              Add Rating
-            </button>
+            <template v-else>
+              <!-- The last film: there's no next film to hold the note above,
+                   so the card offers Letterboxd before it closes. -->
+              <button v-if="pendingLetterboxdNote" type="button" class="btn btn-outline-light save-and-letterboxd" @click="addStickinessRating({ openLetterboxd: true })">
+                Add and open Letterboxd
+              </button>
+              <button type="button" class="btn btn-primary" :disabled="!stickinessRating" @click="addStickinessRating">
+                Add Rating
+              </button>
+            </template>
           </div>
         </div>
       </div>
@@ -118,6 +141,9 @@ import { getRating } from "../assets/javascript/GetRating.js";
 import { stickinessCandidates } from "../assets/javascript/stickinessCandidates.js";
 import cloneDeep from 'lodash/cloneDeep';
 import { withoutShorts, includeShortsSetting } from '../assets/javascript/shorts.js';
+import { normalizedRatingToStars } from '../assets/javascript/starRating.js';
+import { starsFor, stickinessStarsNote, letterboxdFilmUrl } from '../assets/javascript/letterboxdFormat.js';
+import { goTo } from '../utils/nativeShell.js';
 
 // The two wordings: the one-week pass, and the six-month look back.
 const STICKINESS_CHOICES = [
@@ -163,7 +189,9 @@ export default {
       stickinessRating: "",
       stickinessChoices: STICKINESS_CHOICES,
       stickinessMenuOpen: false,
-      submittingStickiness: false
+      submittingStickiness: false,
+      // { title, newStars, letterboxdStars, url } for the film just scored.
+      letterboxdNote: null
     }
   },
   watch: {
@@ -180,7 +208,13 @@ export default {
       else document.removeEventListener('pointerdown', this.onOutsidePointer, true);
     },
     showStickinessInline (open) {
-      if (!open) this.stickinessMenuOpen = false;
+      if (!open) {
+        this.stickinessMenuOpen = false;
+        this.letterboxdNote = null;
+      } else if (this.letterboxdLinked) {
+        // The synced diary, so the note knows what Letterboxd shows now.
+        this.$store.dispatch('ensureLetterboxdData');
+      }
     }
   },
   beforeUnmount () {
@@ -277,12 +311,45 @@ export default {
 
       return mostRecentRatingIndex;
     },
+    letterboxdLinked () {
+      const settings = this.$store.state.settings || {};
+      return Boolean(settings.letterboxdConnected && settings.letterboxdUsername);
+    },
+    // Stars are the normalized score halved (starRating.js), the same ones
+    // the Letterboxd log link carries.
+    starsWithoutStickiness () {
+      if (!this.firstStickinessResult) return null;
+      return normalizedRatingToStars(getRating(this.firstStickinessResult)?.normalizedRating);
+    },
+    starsWithStickiness () {
+      if (this.ratingWithStickiness === null || !this.firstStickinessResult) return null;
+      const tempResult = cloneDeep(this.firstStickinessResult);
+      tempResult.ratings[this.mostRecentRatingIndex].stickiness = parseFloat(this.stickinessRating);
+      return normalizedRatingToStars(getRating(tempResult)?.normalizedRating);
+    },
+    starsMove () {
+      return this.starsWithStickiness !== null && this.starsWithStickiness !== this.starsWithoutStickiness;
+    },
+    // What saving this score would leave to tell Letterboxd, or null.
+    pendingLetterboxdNote () {
+      if (!this.firstStickinessResult || this.ratingWithStickiness === null) return null;
+      const movie = this.topStructure(this.firstStickinessResult);
+      const note = stickinessStarsNote({
+        beforeStars: this.starsWithoutStickiness,
+        afterStars: this.starsWithStickiness,
+        diaryNode: this.$store.state.letterboxdReviews?.[movie?.id],
+        connected: this.letterboxdLinked && !this.currentLogIsTVLog
+      });
+      if (!note) return null;
+      return { ...note, title: movie.title, url: letterboxdFilmUrl(movie.id) };
+    },
     showSixMonthMessage () {
       if (!this.firstStickinessResult) return false;
       return this.mostRecentRating(this.firstStickinessResult).userAddedStickiness;
     }
   },
   methods: {
+    starsFor,
     choiceLabel (choice) {
       return this.showSixMonthMessage ? choice.sixMonth : choice.firstPass;
     },
@@ -338,8 +405,10 @@ export default {
 
       return 0;
     },
-    addStickinessRating () {
+    addStickinessRating ({ openLetterboxd = false } = {}) {
       this.submittingStickiness = true;
+      // Worked out before the write moves the queue on to the next film.
+      const note = this.pendingLetterboxdNote;
 
       const ratingIndex = this.mostRecentRatingIndex;
       // Which of the two stickiness passes this is: the one-week prompt the
@@ -412,9 +481,12 @@ export default {
       // the queue is genuinely empty.
       if (this.resultsThatNeedStickiness.length) {
         this.showStickinessInline = true;
+        this.letterboxdNote = note;
       } else {
         this.closeStickinessInline();
       }
+      // The write is already queued durably, so leaving for Letterboxd is safe.
+      if (openLetterboxd && note?.url) goTo(note.url);
     },
     mostRecentRating (media) {
       return getRating(media);
@@ -606,5 +678,73 @@ export default {
   background: #2e2e2e;
   color: #fff;
   font-weight: 700;
+}
+
+/* The Letterboxd note (report, 2026-12-24): #1e1e1e on the panel's #161616,
+   #ddd text (~13:1); the button is Letterboxd's green with near-black type
+   (~11:1). Press states only: this is a phone. */
+.letterboxd-stars-note {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.6rem;
+  background: #1e1e1e;
+  border: 1px solid #3a3a3a;
+  border-radius: 8px;
+  color: #ddd;
+}
+
+.letterboxd-stars-note-text {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.3;
+
+  strong {
+    color: #fff;
+  }
+}
+
+.letterboxd-stars-note-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.letterboxd-stars-note-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 8px;
+  background: #00e054;
+  color: #0b0b0b;
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active {
+    background: #00b845;
+  }
+}
+
+.letterboxd-stars-note-dismiss {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: #ccc;
+  -webkit-tap-highlight-color: transparent;
+
+  &:active {
+    background: #2c2c2c;
+  }
 }
 </style>

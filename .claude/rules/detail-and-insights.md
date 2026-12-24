@@ -698,6 +698,16 @@ grows. A pick or a pointerdown outside (capture-phase document listener, only wh
 closes it. `StickinessInline.test.js` reads the stylesheet for the upward, out-of-flow
 rule. The Rate page's selects still scroll the page; Matt hasn't asked for them to change.
 
+**Stars that move tell Letterboxd (2026-12-24, report: a stickiness score "can push a movie into
+another star (or half star)").** The card's preview adds "★★★★ → ★★★★½" when the normalized stars
+(`normalizedRatingToStars`) move. `stickinessStarsNote` (`letterboxdFormat.js`) decides the rest: a
+linked username, the film in the synced diary (`ensureLetterboxdData` runs when the form opens),
+the stars moved, and the diary's newest stars aren't already the new ones. Then a `.letterboxd-stars-note`
+sits above the NEXT film with "Update on Letterboxd" (the film page by TMDB id, `letterboxdFilmUrl`;
+never the log link, which keeps old stars and adds a viewing). On the last film there's no next film,
+so the card offers "Add and open Letterboxd" instead. Only the scored film is flagged, not others the
+library's min/max shift may move. `StickinessLetterboxd.test.js`.
+
 **Imported viewings are never asked about (2026-11-14).** A viewing still marked
 `importedFrom: 'letterboxd'` is skipped by `ratingNeedsStickiness`, `nextStickinessDueAt`
 and the push digest's own loop (`isImportedViewing` in `stickinessCandidates.js`), so a

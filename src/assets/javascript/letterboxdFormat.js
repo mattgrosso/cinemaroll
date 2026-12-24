@@ -243,3 +243,25 @@ export const relogStarsChange = ({ diaryNode, newStars } = {}) => {
   if (oldStars === null || newStars === null || newStars === undefined) return null;
   return Number(newStars) === oldStars ? null : { newStars: Number(newStars), oldStars };
 };
+
+// Report 2026-12-24: a stickiness score can carry a film into another star
+// or half star, and Letterboxd then shows the old one. Given the stars before
+// and after the score, says whether to suggest updating Letterboxd:
+// { newStars, letterboxdStars } (letterboxdStars null when the diary holds no
+// stars) or null. Only for a linked account and a film already in the synced
+// diary, only when the stars actually moved, and never when the diary already
+// shows the new stars.
+export const stickinessStarsNote = ({ beforeStars, afterStars, diaryNode, connected } = {}) => {
+  if (!connected) return null;
+  if (!diaryNode || !Object.keys(diaryNode).length) return null;
+  if (afterStars === null || afterStars === undefined || !Number.isFinite(Number(afterStars))) return null;
+  const newStars = Number(afterStars);
+  if (beforeStars !== null && beforeStars !== undefined && Number(beforeStars) === newStars) return null;
+  const letterboxdStars = newestDiaryStars(diaryNode);
+  if (letterboxdStars === newStars) return null;
+  return { newStars, letterboxdStars };
+};
+
+// A film's own Letterboxd page by TMDB id (it redirects to the film), so an
+// odd or shared title can't land on the wrong film.
+export const letterboxdFilmUrl = (tmdbId) => (tmdbId ? `https://letterboxd.com/tmdb/${tmdbId}/` : null);

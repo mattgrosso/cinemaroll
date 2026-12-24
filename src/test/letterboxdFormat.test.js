@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   starsFor,
+  stickinessStarsNote,
+  letterboxdFilmUrl,
   stripReviewMarkup,
   watchedDateLabel,
   compactCount,
@@ -236,5 +238,43 @@ describe('relogStarsChange', () => {
     expect(relogStarsChange({ diaryNode: diary, newStars: 4.5 })).toBeNull();
     expect(relogStarsChange({ diaryNode: {}, newStars: 3 })).toBeNull();
     expect(relogStarsChange({ diaryNode: diary, newStars: null })).toBeNull();
+  });
+});
+
+describe('stickinessStarsNote (report 2026-12-24: a stickiness score moved the stars)', () => {
+  const diary = (rating) => ({ r1: { watchedDate: '2026-12-01', rating } });
+
+  it('suggests an update when the stars move up past what Letterboxd shows', () => {
+    expect(stickinessStarsNote({ beforeStars: 4, afterStars: 4.5, diaryNode: diary(4), connected: true }))
+      .toEqual({ newStars: 4.5, letterboxdStars: 4 });
+  });
+
+  it('and when they move down', () => {
+    expect(stickinessStarsNote({ beforeStars: 3.5, afterStars: 3, diaryNode: diary(3.5), connected: true }))
+      .toEqual({ newStars: 3, letterboxdStars: 3.5 });
+  });
+
+  it('stays quiet when the stars did not move', () => {
+    expect(stickinessStarsNote({ beforeStars: 4, afterStars: 4, diaryNode: diary(3), connected: true })).toBeNull();
+  });
+
+  it('stays quiet when Letterboxd already shows the new stars', () => {
+    expect(stickinessStarsNote({ beforeStars: 4, afterStars: 4.5, diaryNode: diary(4.5), connected: true })).toBeNull();
+  });
+
+  it('compares before and after when the diary has no stars', () => {
+    expect(stickinessStarsNote({ beforeStars: 4, afterStars: 4.5, diaryNode: { r1: { watchedDate: '2026-12-01' } }, connected: true }))
+      .toEqual({ newStars: 4.5, letterboxdStars: null });
+  });
+
+  it('says nothing for a film not in the diary, or with no Letterboxd linked', () => {
+    expect(stickinessStarsNote({ beforeStars: 4, afterStars: 4.5, diaryNode: undefined, connected: true })).toBeNull();
+    expect(stickinessStarsNote({ beforeStars: 4, afterStars: 4.5, diaryNode: {}, connected: true })).toBeNull();
+    expect(stickinessStarsNote({ beforeStars: 4, afterStars: 4.5, diaryNode: diary(4), connected: false })).toBeNull();
+  });
+
+  it('links the film by its TMDB id', () => {
+    expect(letterboxdFilmUrl(27205)).toBe('https://letterboxd.com/tmdb/27205/');
+    expect(letterboxdFilmUrl(undefined)).toBeNull();
   });
 });
