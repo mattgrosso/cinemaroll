@@ -4715,8 +4715,25 @@ export default {
       const dailyAwardsYear = settings.dailyAwardsYear;
       const dailyAwardsYearDate = settings.dailyAwardsYearDate;
 
-      // If a specific year is requested for today, bypass the daily limit
-      if (dailyAwardsYear && dailyAwardsYearDate === today) {
+      // Which years are big enough to have awards at all. Reads the user's
+      // own `awardsYearThreshold` — this used to be a hardcoded 10, so
+      // lowering the setting changed the modal and the /awards strip but not
+      // the prompt that offers the work (bug report 2026-08-22, Natalie).
+      const eligibleYears = yearsMeetingAwardsThreshold(
+        this.allEntriesWithFlatKeywordsAdded,
+        settings
+      );
+      const needsInput = (year) => awardsYearNeedsInput(
+        year, settings.personalAwards?.[year], this.allEntriesWithFlatKeywordsAdded
+      );
+
+      // A year already picked today bypasses the daily limit, but only while
+      // it still wants work. Once it was finished, this said "due" while the
+      // card (which asks the same question as below) had no year to show,
+      // and the notice pane stood empty (Sentry, 2026-12-24: awards right
+      // after a Stickiness rating).
+      if (dailyAwardsYear && dailyAwardsYearDate === today &&
+        eligibleYears.includes(Number(dailyAwardsYear)) && needsInput(Number(dailyAwardsYear))) {
         return true;
       }
 
@@ -4753,21 +4770,10 @@ export default {
         return false;
       }
 
-      // Which years are big enough to have awards at all. Reads the user's
-      // own `awardsYearThreshold` — this used to be a hardcoded 10, so
-      // lowering the setting changed the modal and the /awards strip but not
-      // the prompt that offers the work (bug report 2026-08-22, Natalie).
-      const eligibleYears = yearsMeetingAwardsThreshold(
-        this.allEntriesWithFlatKeywordsAdded,
-        settings
-      );
-
       // Check if any eligible years need awards (either new or have new movies)
       // Partial progress counts as needing work; the rule is shared with the
       // card and the icon badge (awardsYearNeedsInput, report 2026-11-27).
-      return eligibleYears.some((year) => awardsYearNeedsInput(
-        year, settings.personalAwards?.[year], this.allEntriesWithFlatKeywordsAdded
-      ));
+      return eligibleYears.some(needsInput);
     },
     sortedByRating () {
       const allMediaSortedByRating = this.$store.getters.allMediaSortedByRating;

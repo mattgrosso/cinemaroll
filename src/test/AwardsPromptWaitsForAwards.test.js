@@ -118,6 +118,28 @@ describe('the awards prompt waits for the awards', () => {
   });
 });
 
+// Sentry, 2026-12-24: on the phone, right after a Stickiness rating, Home
+// moved on to the awards chore, but the card had no year to show and the
+// notice pane stood empty. Home's "a year was picked today" shortcut said due
+// without asking whether that year still wanted work.
+describe("today's picked year counts only while it still wants work", () => {
+  const today = new Date().toDateString();
+
+  it('offers no awards chore when the year picked today is complete', () => {
+    const { wrapper } = mountHome({ personalAwardsPending: false, personalAwards: COMPLETED_1997 });
+    wrapper.vm.$store.state.settings = { ...wrapper.vm.$store.state.settings, dailyAwardsYear: 1997, dailyAwardsYearDate: today };
+    expect(wrapper.vm.shouldShowAwardsModal).toBe(false);
+  });
+
+  it('still offers the year picked today while it is open, past the daily limit', () => {
+    const { wrapper } = mountHome({ personalAwardsPending: false, personalAwards: {} });
+    wrapper.vm.$store.state.settings = {
+      ...wrapper.vm.$store.state.settings, dailyAwardsYear: 1997, dailyAwardsYearDate: today, lastAwardsPromptAt: Date.now()
+    };
+    expect(wrapper.vm.shouldShowAwardsModal).toBe(true);
+  });
+});
+
 describe('the awards notice does not save a pick made before the awards loaded', () => {
   function mountModal () {
     const store = reactive({

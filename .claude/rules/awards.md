@@ -73,6 +73,13 @@ carrying a `movieId`. `PERSONAL_AWARD_CATEGORIES` lives in
   judges years from `settings.personalAwards` at launch must wait the same way.
   Mocked stores without the field read as loaded. `AwardsPromptWaitsForAwards.test.js`.
 
+- **Today's picked year counts only while it wants work (Sentry, 2026-12-24).** Home's
+  `shouldShowAwardsModal` let a `dailyAwardsYear` picked today skip the daily limit with
+  no other check, so a year finished earlier that day still made awards the chore while
+  the card (`pickEligibleAwardsYear`, which does check) had no year: an empty notice pane
+  on the phone. The shortcut now also requires the year to meet the threshold and pass
+  `awardsYearNeedsInput`. `AwardsPromptWaitsForAwards.test.js`.
+
 - **The awards page waits for them too, and saves every pick (2026-10-12).**
   Natalie reopened a half-done 1999 and saw it blank: "none of my progress was
   saved". It was saved; the page read the year when the SETTINGS landed and never

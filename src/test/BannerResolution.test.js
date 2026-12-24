@@ -105,8 +105,11 @@ describe('Home — awards banner wiring', () => {
     // The daily year must reach the picker only via settings, where the
     // completion check applies.
     const movies = [
-      { movie: { id: 1, title: 'M', flatKeywords: [], poster_path: '/p.jpg' }, ratings: [{ calculatedTotal: 9, date: Date.now() }], dbKey: 'k1' }
+      { movie: { id: 1, title: 'M', release_date: '1981-06-15', runtime: 100, flatKeywords: [], poster_path: '/p.jpg' }, ratings: [{ calculatedTotal: 9, date: Date.now() }], dbKey: 'k1' }
     ]
+    // 1981 is today's year and still open, so the card renders (Home offers
+    // a picked year only while it wants work, Sentry 2026-12-24) and its
+    // props can be read.
     const mockStore = {
       state: {
         dbLoaded: true,
@@ -118,9 +121,10 @@ describe('Home — awards banner wiring', () => {
         settings: {
           normalizationTweak: 0.25, tieBreakTweak: 1, includeShorts: false,
           tags: { 'viewing-tags': {} },
+          awardsYearThreshold: 1,
           dailyAwardsYear: 1981,
           dailyAwardsYearDate: new Date().toDateString(),
-          personalAwards: { 1981: { completed: true, lastUpdated: Date.now(), availableMovieIds: [], categories: {} } }
+          personalAwards: { 1981: { categories: { bestPicture: { nominees: [{ movieId: 1 }] } } } }
         },
         bannerUrl: null, bannerRequest: null, filteredResults: [],
         homePageScrollPosition: 0, homePageSearchChips: [], homePageSearchValue: '',
@@ -143,12 +147,7 @@ describe('Home — awards banner wiring', () => {
     })
 
     const awards = wrapper.findComponent(PersonalAwardsModal)
-    if (awards.exists()) {
-      expect(awards.props('selectedYear')).toBeNull()
-    } else {
-      // The banner instance is gated (showAwardsModal); the wiring is still
-      // checkable straight off the vnode template.
-      expect(Home.render?.toString() || '').not.toContain('selectedYear')
-    }
+    expect(awards.exists()).toBe(true)
+    expect(awards.props('selectedYear') ?? null).toBeNull()
   })
 })
