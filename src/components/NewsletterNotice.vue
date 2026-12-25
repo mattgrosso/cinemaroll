@@ -6,12 +6,19 @@
        rainbow button row is documented as fragile (see vue-ui.md, "the extra
        watchlist button broke the rainbow"). Unread, it's here; read, it's
        gone until Friday. -->
-  <div v-if="unread" class="prompt-card" @click="open">
+  <div v-if="unread" class="prompt-card" :class="{ 'prompt-card--art': art }" @click="open">
+    <!-- The issue's own picture behind the words (Matt, 2026-12-25: "sort of
+         a boring box … put a poster in there or some artwork"). Decorative:
+         a picture that fails to load just leaves the plain card. -->
+    <img v-if="art" class="prompt-art" :src="art" alt="" draggable="false" @error="artFailed = true" />
     <span class="prompt-badge prompt-badge-app"><i class="bi bi-envelope-paper-fill"></i></span>
     <span class="prompt-body">
       <span class="prompt-label">This week in film</span>
       <p class="prompt-text">{{ summary }}</p>
-      <a class="prompt-action prompt-action-app" @click.stop="open">Read this week's issue</a>
+      <!-- Short on purpose: "Read this week's issue" broke onto two lines
+           in the Duo's pane (Matt, 2026-12-25). The label above already says
+           which week. -->
+      <a class="prompt-action prompt-action-app newsletter-action" @click.stop="open">Read the issue</a>
     </span>
   </div>
 </template>
@@ -26,6 +33,8 @@
 // card still up on the laptop is the correct, unsurprising behaviour for a
 // newsletter.
 import { NEWSLETTER_READ_KEY as READ_KEY } from '../assets/javascript/newsletterRead.js';
+import { stillUrl } from '../assets/javascript/newsletterStory.js';
+import { posterUrl } from '../assets/javascript/offlinePosterCache.js';
 
 export default {
   name: 'NewsletterNotice',
@@ -34,7 +43,7 @@ export default {
   // then hold).
   emits: ['notice', 'settled'],
   data () {
-    return { lastRead: null };
+    return { lastRead: null, artFailed: false };
   },
   computed: {
     issue () {
@@ -46,6 +55,15 @@ export default {
     unread () {
       if (!this.optedIn || !this.issue?.weekKey) return false;
       return this.issue.weekKey !== this.lastRead;
+    },
+    // The picture for the card: the feature's still first (the summary names
+    // the feature), then any other story's, then the first pick's poster.
+    art () {
+      if (this.artFailed) return null;
+      const i = this.issue || {};
+      const still = [i.feature, i.spotlight, i.boxOffice, i.fromYourLog].map((story) => story?.hero).find(Boolean);
+      if (still) return stillUrl(still, 'w780');
+      return posterUrl((i.picks || []).map((pick) => pick?.posterPath).find(Boolean)) || null;
     },
     noticeSignature () {
       return this.unread ? this.issue.weekKey : null;
@@ -107,3 +125,9 @@ export default {
   }
 };
 </script>
+
+<style>
+.newsletter-action {
+  white-space: nowrap;
+}
+</style>

@@ -25,6 +25,8 @@ const CASES = {
   bugFix: { pv: { ...home('bugFix'), BugResolutionNotice: { computed: { ready: false }, data: { notices: [{ id: 'n1', reportSnippet: 'The tiebreak box isn\'t big enough to do the tiebreak', understood: 'The box was sized for the short notice and never grew when the two posters opened inside it.', fixed: 'The box now measures what is inside it and grows to fit, on the folded and the open screen.', resolvedAt: Date.now() - DAY }] } } }, open: '.home-notices .prompt-action-app' },
   showtimes: { pv: home('showtimes', { showtimesPromptText: '12 new films at your theaters since you last looked.' }) },
   newsletter: { pv: { ...home('newsletter'), NewsletterNotice: { computed: { unread: true, summary: '5 new films worth your time, plus Eternal Sunshine of the Spotless Mind at 25.' } } } },
+  newsletterArt: { pv: { ...home('newsletter'), NewsletterNotice: { computed: { unread: true, summary: 'The General at 100.', art: 'https://image.tmdb.org/t/p/w780/tzGY49kseSE9QAKk47uuDGwnSCu.jpg' } } } },
+  stripNewsletterArt: { pv: { ...home('newsletter', {}, { searchValue: 'zzqqxx' }), NewsletterNotice: { computed: { unread: true, summary: '5 new films worth your time, plus The General at 100.', art: 'https://image.tmdb.org/t/p/w780/tzGY49kseSE9QAKk47uuDGwnSCu.jpg' } } } },
   setup2: { pv: home('setup', { setupList: setup(2), setupDoneCount: 2 }) },
   imported: { pv: home('importedRatings', { importedRatingsText: '1,861 films still carry only their Letterboxd stars.' }) },
   stickiness: { pv: chore('stickiness', {}, { promptNow: Date.now() + 10 * DAY }), open: '.home-notices .prompt-action-stickiness', then: '.stickiness-trigger' },

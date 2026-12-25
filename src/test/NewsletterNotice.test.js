@@ -46,6 +46,31 @@ describe('NewsletterNotice', () => {
     expect(wrapper.text()).not.toMatch(/undefined|null/);
   });
 
+  // Matt, 2026-12-25: "sort of a boring box … put a poster in there".
+  it('puts the issue’s own picture behind the words: the feature’s still first', () => {
+    const { wrapper } = mountNotice({
+      state: { newsletterIssue: issue({ feature: { title: 'The General', turning: 100, hero: '/general.jpg' }, spotlight: { hero: '/other.jpg' } }), newsletterPrefs: { newsletter: true } }
+    });
+    expect(wrapper.find('.prompt-card--art').exists()).toBe(true);
+    expect(wrapper.find('img.prompt-art').attributes('src')).toMatch(/\/w780\/general\.jpg$/);
+  });
+
+  it('falls back to another story’s still, then to the first pick’s poster', () => {
+    const other = mountNotice({ state: { newsletterIssue: issue({ boxOffice: { hero: '/box.jpg' } }), newsletterPrefs: { newsletter: true } } });
+    expect(other.wrapper.find('img.prompt-art').attributes('src')).toMatch(/box\.jpg$/);
+    const poster = mountNotice({ state: { newsletterIssue: issue({ picks: [{ id: 1 }, { id: 2, posterPath: '/pick.jpg' }] }), newsletterPrefs: { newsletter: true } } });
+    expect(poster.wrapper.find('img.prompt-art').attributes('src')).toMatch(/pick\.jpg$/);
+  });
+
+  it('is the plain card when the issue has no picture, or the picture fails to load', async () => {
+    const none = mountNotice({ state: { newsletterIssue: issue(), newsletterPrefs: { newsletter: true } } });
+    expect(none.wrapper.find('.prompt-card--art').exists()).toBe(false);
+    const broken = mountNotice({ state: { newsletterIssue: issue({ feature: { title: 'X', hero: '/gone.jpg' } }), newsletterPrefs: { newsletter: true } } });
+    await broken.wrapper.find('img.prompt-art').trigger('error');
+    expect(broken.wrapper.find('.prompt-card--art').exists()).toBe(false);
+    expect(broken.wrapper.find('.prompt-card').exists()).toBe(true);
+  });
+
   it('stays out of the way for anyone who has not opted in', () => {
     const { wrapper } = mountNotice({
       state: { newsletterIssue: issue(), newsletterPrefs: { newsletter: false } }

@@ -72,6 +72,46 @@
   }
 }
 
+// A card with a picture behind its words (the weekly issue's own still).
+// The picture covers the card; a dark wash over it keeps the words at full
+// contrast, heaviest on the left where they sit.
+.prompt-card--art {
+  overflow: hidden;
+  position: relative;
+
+  > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  > .prompt-art {
+    height: 100%;
+    inset: 0;
+    object-fit: cover;
+    position: absolute;
+    width: 100%;
+    z-index: 0;
+  }
+
+  &::after {
+    background: linear-gradient(90deg, rgba(22, 22, 22, 0.94) 0%, rgba(22, 22, 22, 0.8) 50%, rgba(22, 22, 22, 0.3) 100%);
+    content: '';
+    inset: 0;
+    pointer-events: none;
+    position: absolute;
+    z-index: 0;
+  }
+
+  .prompt-text,
+  .prompt-label {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  }
+
+  .prompt-label {
+    color: #cfcfcf;
+  }
+}
+
 .prompt-badge {
   align-items: center;
   border-radius: 50%;

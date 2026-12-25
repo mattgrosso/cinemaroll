@@ -867,6 +867,25 @@ html.duo .home .home-notices.as-pane .prompt-body > .friend-request-row {
   margin-top: 0.25rem;
 }
 
+/* A card with a picture (the weekly issue): the picture fills the pane, and
+   the wash runs top to bottom, dark behind the label and the words above and
+   behind the action below, with the picture clearest in between. */
+html.duo .home .home-notices.as-pane .prompt-card--art {
+  height: 100%;
+}
+
+html.duo .home .home-notices.as-pane .prompt-card--art::after {
+  background: linear-gradient(180deg, rgba(22, 23, 27, 0.92) 0%, rgba(22, 23, 27, 0.7) 38%, rgba(22, 23, 27, 0.15) 62%, rgba(22, 23, 27, 0.75) 100%);
+}
+
+html.duo .home .home-notices.as-pane .prompt-card--art .prompt-badge {
+  position: absolute;
+}
+
+html.duo .home .home-notices.as-pane .prompt-card--art .prompt-action {
+  margin-top: auto;
+}
+
 /* The X: small and dim in the pane's top right corner, a 40-point tap. */
 html.duo .home .home-notices.as-pane .notice-dismiss {
   align-items: flex-start;
