@@ -104,6 +104,8 @@ Find the films with search_my_films, as many searches as it takes, then call fin
 - The page already shows each film's title, year and score, so a note never repeats them. A note says something else from the rows (seen five times, first watched in a theater, his favourite of the director's) or is left empty; most notes on a plain ranked list are empty. No exclamation marks.
 - The title is his, in the first person when natural ("My bottom 10").`;
 
+const LAST_TURN_NOTE = { role: 'system', content: 'This is your last turn: call finish_list now with what you have.' };
+
 /** Today as Matt's calendar day. */
 const todayIn = (now = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
 
@@ -142,11 +144,15 @@ async function modelTurn (client, messages, { lastTurn = false, now = Date.now()
   const message = await client.messages.create({
     model: MODEL,
     max_tokens: 6000,
-    system: system(todayIn(now)) + (lastTurn ? '\n\nThis is your last turn: call finish_list now with what you have.' : ''),
+    // The system prompt must be the same on every turn: Opus binds its thinking
+    // blocks to it, and a changed one 400s with "Invalid `signature` in `thinking`
+    // block" (Sentry, 2026-12-25). The last-turn note goes in as a
+    // mid-conversation system message after the search results instead.
+    system: system(todayIn(now)),
     tools: [SEARCH_TOOL, FINISH_TOOL],
     // Forced tool choice is refused by this model family; the prompt names the tools and `strict` keeps the shape.
     tool_choice: { type: 'auto' },
-    messages
+    messages: lastTurn && messages.length > 1 ? [...messages, LAST_TURN_NOTE] : messages
   });
   const content = (message.content || []).filter((block) => ['text', 'tool_use', 'thinking', 'redacted_thinking'].includes(block?.type));
   const finish = content.find((block) => block.type === 'tool_use' && block.name === FINISH_TOOL.name);

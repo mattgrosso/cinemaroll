@@ -117,7 +117,14 @@ describe('making a whole list here', () => {
     const made = await makeList(client, { prompt: 'x', rows: library });
     expect(made.error).toBeTruthy();
     expect(client.messages.create).toHaveBeenCalledTimes(MAX_TURNS);
-    expect(client.messages.create.mock.calls[MAX_TURNS - 1][0].system).toContain('last turn');
+    const calls = client.messages.create.mock.calls.map(([params]) => params);
+    // One system prompt for every turn: a changed one invalidates the thinking
+    // blocks of earlier turns and the API refuses the whole request.
+    expect(new Set(calls.map((params) => params.system)).size).toBe(1);
+    expect(calls[0].system).not.toContain('last turn');
+    const last = calls[MAX_TURNS - 1].messages;
+    expect(last.at(-1)).toEqual({ role: 'system', content: expect.stringContaining('last turn') });
+    expect(last.at(-2).content[0].type).toBe('tool_result');
   });
 
   it('tells its owner only the job, the list once done, the error once failed', () => {
