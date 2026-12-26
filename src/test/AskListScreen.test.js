@@ -14,7 +14,8 @@ vi.mock('@/utils/aiRequest.js', () => ({
   describeAiFailure: () => ({ expected: true, reason: 'test' })
 }));
 vi.mock('@/assets/javascript/GetRating.js', () => ({
-  getRating: (entry) => ({ calculatedTotal: entry.score })
+  getRating: (entry) => ({ calculatedTotal: entry.score }),
+  getAllRatings: (entry) => entry.ratings.map(() => ({ calculatedTotal: entry.score }))
 }));
 vi.mock('@/assets/javascript/usageEvents.js', () => ({ trackWhenOnline: vi.fn() }));
 const subscribed = { on: false };
@@ -41,6 +42,8 @@ const mountScreen = (query = { q: 'my bottom 1' }) => mount(AskList, {
       $router: { replace: async (to) => { replaced.push(to); } },
       $store: {
         state: reactive({ dbLoaded: true, settings: { includeShorts: true } }),
+        // His own awards load after the rest of the settings; the screen waits for them before building rows.
+        dispatch: async () => true,
         getters: { allMoviesAsArray: films, overallRankByDbKey: new Map([['a', 1], ['b', 2]]) }
       }
     },
@@ -173,6 +176,27 @@ describe('Ask Claude for a list', () => {
     await flushPromises();
     expect(wrapper.find('[data-testid="list-caveat"]').text()).toContain("can't see your awards");
     expect(wrapper.find('[data-testid="list-cut"]').text()).toContain('the first 1 of 620');
+  });
+
+  // Matt, 2026-12-26: "ask it anything about my entire database": an answer can be a sentence or a table of people.
+  it('shows a plain answer and a table of people, and shares them', async () => {
+    const table = { heading: 'Director', rows: [{ name: 'Steven Spielberg', films: 31, averageScore: 7.42, hours: 70, best: 'Jaws (1975)' }, { name: 'Michael Mann', films: 9, averageScore: 6.9, hours: 20, best: 'Heat (1995)' }] };
+    postToAi
+      .mockResolvedValueOnce(job('done', { list: { ...bottom, answer: 'Spielberg, by a long way.', table, films: [] } }))
+      .mockResolvedValueOnce({ data: { id: 'abcdefghijkl' } });
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="list-answer"]').text()).toBe('Spielberg, by a long way.');
+    const rows = wrapper.findAll('.result-group');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].text()).toContain('Steven Spielberg');
+    expect(rows[0].text()).toContain('31');
+    expect(rows[0].text()).toContain('Best: Jaws (1975)');
+    expect(wrapper.find('.result-empty').exists()).toBe(false);
+    expect(wrapper.find('.result-films').exists()).toBe(false);
+    await wrapper.find('.share-button').trigger('click');
+    await flushPromises();
+    expect(postToAi.mock.calls[1][1]).toMatchObject({ answer: 'Spielberg, by a long way.', table });
   });
 
   it('a list with no films shows why, not "nothing matched"', async () => {

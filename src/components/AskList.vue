@@ -35,11 +35,12 @@
     <section v-if="list && !asking" class="ask-list-result">
       <h2 class="result-title">{{ list.title }}</h2>
       <p v-if="list.intro" class="result-intro">{{ list.intro }}</p>
-      <p v-if="list.caveat" class="result-caveat" data-testid="list-caveat">{{ list.caveat }}</p>
-      <p v-if="list.matched > list.films.length" class="result-caveat" data-testid="list-cut">This shows the first {{ list.films.length.toLocaleString() }} of {{ list.matched.toLocaleString() }} films that fit. Ask for a narrower list to see the rest.</p>
-      <p v-if="!list.films.length && !list.caveat" class="result-empty">Nothing in your films matched that. Try asking another way.</p>
+      <p v-if="list.answer" class="result-answer" data-testid="list-answer">{{ list.answer }}</p>
+      <p v-if="list.caveat" class="result-caveat" data-testid="list-caveat"><i class="bi bi-info-circle" aria-hidden="true"></i> {{ list.caveat }}</p>
+      <p v-if="list.matched > list.films.length" class="result-caveat" data-testid="list-cut"><i class="bi bi-info-circle" aria-hidden="true"></i> This shows the first {{ list.films.length.toLocaleString() }} of {{ list.matched.toLocaleString() }} films that fit. Ask for a narrower list to see the rest.</p>
+      <p v-if="!hasResult && !list.caveat" class="result-empty">Nothing in your films matched that. Try asking another way.</p>
 
-      <div v-if="list.films.length" class="result-share">
+      <div v-if="hasResult" class="result-share">
         <template v-if="!shareUrl">
           <button type="button" class="share-button" :disabled="saving" @click="makeLink">
             <i class="bi bi-link-45deg" aria-hidden="true"></i> {{ saving ? 'Making the link…' : 'Get a link to share' }}
@@ -73,7 +74,28 @@
       </form>
       <p v-if="from" class="result-from">Changed from "{{ from.title || 'your last list' }}"</p>
 
-      <ol class="result-films">
+      <div v-if="list.table" class="result-table" data-testid="list-table">
+        <div class="result-table-head">
+          <span>{{ list.table.heading }}</span>
+          <span>{{ tableCounts }}<template v-if="tableHasScores"> · avg {{ list.table.scoreOn || 'score' }}</template></span>
+        </div>
+        <ol class="result-groups">
+          <li v-for="(group, index) in list.table.rows" :key="group.name" class="result-group">
+            <span class="result-place">{{ index + 1 }}</span>
+            <span class="result-words">
+              <span class="result-name">{{ group.name }}</span>
+              <span v-if="group.best" class="result-note">Best: {{ group.best }}</span>
+            </span>
+            <span class="result-group-numbers">
+              <span class="result-group-count">{{ groupCount(group) }}</span>
+              <span v-if="group.averageScore !== null && group.averageScore !== undefined" class="result-group-score">{{ formatScore(group.averageScore) }}</span>
+            </span>
+          </li>
+        </ol>
+        <p v-if="list.table.matched" class="result-table-more">The first {{ list.table.rows.length }} of {{ list.table.matched.toLocaleString() }}.</p>
+      </div>
+
+      <ol v-if="list.films.length" class="result-films">
         <li v-for="(film, index) in list.films" :key="film.id" class="result-film">
           <router-link :to="`/movie/${film.id}`" class="result-film-link">
             <span class="result-place">{{ index + 1 }}</span>
@@ -167,6 +189,16 @@ export default {
     },
     otherRecent () {
       return this.asking ? [] : this.recent.filter((item) => item.id !== this.jobId);
+    },
+    // Something to show and share: films, a table of people or things, or a plain answer.
+    hasResult () {
+      return Boolean(this.list?.films?.length || this.list?.table?.rows?.length || this.list?.answer);
+    },
+    tableCounts () {
+      return (this.list?.table?.rows || []).some((group) => group.viewings !== undefined && group.viewings !== null) ? 'Viewings' : 'Films';
+    },
+    tableHasScores () {
+      return (this.list?.table?.rows || []).some((group) => group.averageScore !== null && group.averageScore !== undefined);
     }
   },
   mounted () {
@@ -352,13 +384,19 @@ export default {
       }
       if (document.visibilityState !== 'hidden') this.schedulePoll();
     },
+    // A table of years or months counts viewings; of people or genres, films.
+    groupCount (group) {
+      const n = group.viewings ?? group.films;
+      return n.toLocaleString();
+    },
     recentStatus (item) {
+      if (item.status === 'done' && !item.list?.films?.length) return item.list?.table ? `${item.list.table.rows.length} rows` : item.list?.answer ? 'Answered' : '0 films';
       if (item.status === 'done') return `${item.list?.films?.length || 0} films`;
       if (item.status === 'failed') return "Didn't finish";
       return 'Being made';
     },
     async makeLink () {
-      if (!this.list?.films?.length || this.saving) return;
+      if (!this.hasResult || this.saving) return;
       this.saving = true;
       this.shareError = null;
       try {
@@ -367,6 +405,8 @@ export default {
           intro: this.list.intro,
           prompt: this.prompt.trim(),
           total: this.list.total,
+          answer: this.list.answer || '',
+          table: this.list.table || null,
           films: this.list.films.map(({ id, title, year, poster, score, rank, note }) => ({ id, title, year, poster, score, rank, note }))
         });
         if (!data?.id) throw new Error('no id came back');
@@ -551,11 +591,81 @@ export default {
   margin: 0 0 0.9rem;
 }
 
+.result-answer {
+  color: #fff;
+  font-size: 1.1rem;
+  line-height: 1.45;
+  margin: 0 0 0.9rem;
+}
+
 .result-caveat {
-  border-left: 3px solid #f0c674;
+  background: #161616;
+  border: 1px solid #2e2e2e;
+  border-radius: 8px;
   color: #f3dca4;
   margin: 0 0 0.9rem;
-  padding-left: 0.6rem;
+  padding: 0.6rem 0.75rem;
+}
+
+.result-table {
+  margin: 0 0 1.25rem;
+}
+
+.result-table-head {
+  border-bottom: 1px solid #2e2e2e;
+  color: #ccc;
+  display: flex;
+  font-size: 0.8rem;
+  justify-content: space-between;
+  letter-spacing: 0.04em;
+  padding: 0 0 0.35rem;
+  text-transform: uppercase;
+}
+
+.result-groups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.result-group {
+  align-items: center;
+  border-bottom: 1px solid #2e2e2e;
+  display: flex;
+  gap: 0.75rem;
+  min-height: 48px;
+  padding: 0.45rem 0;
+}
+
+.result-group .result-words {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.result-group-numbers {
+  align-items: baseline;
+  display: flex;
+  flex: none;
+  gap: 0.6rem;
+}
+
+.result-group-count {
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.result-group-score {
+  color: #ccc;
+  font-variant-numeric: tabular-nums;
+  min-width: 2.6rem;
+  text-align: right;
+}
+
+.result-table-more {
+  color: #ccc;
+  font-size: 0.85rem;
+  margin: 0.5rem 0 0;
 }
 
 .result-share {

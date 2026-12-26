@@ -19,8 +19,27 @@
         <template v-if="list.by">From {{ list.by }}'s Cinema Roll</template><template v-else>From a Cinema Roll library</template><template v-if="list.total"> of {{ list.total.toLocaleString() }} films</template>
       </p>
       <p v-if="list.intro" class="shared-list-intro">{{ list.intro }}</p>
+      <p v-if="list.answer" class="shared-list-answer">{{ list.answer }}</p>
 
-      <ol class="shared-list-films">
+      <div v-if="list.table && list.table.rows" class="shared-table">
+        <div class="shared-table-head">
+          <span>{{ list.table.heading }}</span>
+          <span>{{ tableCounts }}<template v-if="tableHasScores"> · avg {{ list.table.scoreOn || 'score' }}</template></span>
+        </div>
+        <ol class="shared-groups">
+          <li v-for="(group, index) in list.table.rows" :key="group.name" class="shared-group">
+            <span class="shared-place">{{ index + 1 }}</span>
+            <span class="shared-words">
+              <span class="shared-name">{{ group.name }}</span>
+              <span v-if="group.best" class="shared-note">Best: {{ group.best }}</span>
+            </span>
+            <span class="shared-group-count">{{ (group.viewings ?? group.films).toLocaleString() }}</span>
+            <span v-if="group.averageScore !== null && group.averageScore !== undefined" class="shared-score">{{ formatScore(group.averageScore) }}</span>
+          </li>
+        </ol>
+      </div>
+
+      <ol v-if="list.films.length" class="shared-list-films">
         <li v-for="(film, index) in list.films" :key="`${film.id}-${index}`" class="shared-film">
           <a class="shared-film-link" :href="filmLink(film)" target="_blank" rel="noopener">
             <span class="shared-place">{{ index + 1 }}</span>
@@ -77,6 +96,14 @@ export default {
   },
   beforeUnmount () {
     this.$store.commit('setShowHeader', true);
+  },
+  computed: {
+    tableCounts () {
+      return (this.list?.table?.rows || []).some((group) => group.viewings !== undefined && group.viewings !== null) ? 'Viewings' : 'Films';
+    },
+    tableHasScores () {
+      return (this.list?.table?.rows || []).some((group) => group.averageScore !== null && group.averageScore !== undefined);
+    }
   },
   methods: {
     formatScore,
@@ -140,6 +167,51 @@ export default {
 .shared-list-intro {
   color: #ccc;
   margin: 0 0 0.6rem;
+}
+
+.shared-list-answer {
+  color: #fff;
+  font-size: 1.1rem;
+  line-height: 1.45;
+  margin: 0 0 0.9rem;
+}
+
+.shared-table {
+  margin: 0 0 1.25rem;
+}
+
+.shared-table-head {
+  border-bottom: 1px solid #2e2e2e;
+  color: #ccc;
+  display: flex;
+  font-size: 0.8rem;
+  justify-content: space-between;
+  letter-spacing: 0.04em;
+  padding: 0 0 0.35rem;
+  text-transform: uppercase;
+}
+
+.shared-groups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.shared-group {
+  align-items: center;
+  border-bottom: 1px solid #2e2e2e;
+  color: #eee;
+  display: flex;
+  gap: 0.8rem;
+  min-height: 48px;
+  padding: 0.45rem 0;
+}
+
+.shared-group-count {
+  color: #fff;
+  flex: none;
+  font-size: 1.1rem;
+  font-weight: 700;
 }
 
 .shared-list-films {

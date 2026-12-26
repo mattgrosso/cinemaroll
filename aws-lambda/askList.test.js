@@ -69,6 +69,12 @@ describe('a shared list', () => {
     expect(record.films[0].poster).toBeNull();
   });
 
+  it('keeps an answer and a table, with or without films', () => {
+    const record = sharedListRecord({ title: 'Directors', answer: 'Spielberg.', table: { heading: 'Director', rows: [{ name: 'Steven Spielberg', films: 31, averageScore: 7.42, hours: 70, best: 'Jaws (1975)', sneaky: 'x' }, { films: 2 }] }, films: [] });
+    expect(record).toMatchObject({ answer: 'Spielberg.', films: [], table: { heading: 'Director', rows: [{ name: 'Steven Spielberg', films: 31, averageScore: 7.42, best: 'Jaws (1975)' }] } });
+    expect(previewPage(record, 'abcdefghijkl', { bot: true })).toContain('1. Steven Spielberg');
+  });
+
   it('nothing to share is null', () => {
     expect(sharedListRecord({ films: [] })).toBeNull();
   });

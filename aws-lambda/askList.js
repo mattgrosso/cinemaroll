@@ -470,10 +470,22 @@ function sharedListRecord (body, { by = '', now = Date.now() } = {}) {
     rank: num(film?.rank),
     note: text(film?.note, 160)
   })).filter((film) => film.title);
-  if (!films.length) return null;
+  // Since 2026-12-26 an answer can be a table of people or things, or a plain answer, with or without films.
+  const rows = (Array.isArray(body?.table?.rows) ? body.table.rows : []).slice(0, 100).map((group) => ({
+    name: text(group?.name, 120),
+    films: num(group?.films),
+    ...(group?.viewings !== undefined && group?.viewings !== null && num(group.viewings) !== null ? { viewings: num(group.viewings) } : {}),
+    averageScore: group?.averageScore === null || group?.averageScore === undefined ? null : num(group.averageScore),
+    best: text(group?.best, 200)
+  })).filter((group) => group.name && group.films !== null);
+  const table = rows.length ? { heading: text(body.table.heading, 30) || 'Name', ...(text(body.table.scoreOn, 20) ? { scoreOn: text(body.table.scoreOn, 20) } : {}), rows } : null;
+  const answer = text(body?.answer, 700);
+  if (!films.length && !table && !answer) return null;
   return {
     title: text(body?.title, 80) || 'My list',
     intro: text(body?.intro, 300),
+    ...(answer ? { answer } : {}),
+    ...(table ? { table } : {}),
     prompt: text(body?.prompt, MAX_PROMPT),
     by: text(by, 60),
     total: num(body?.total),
@@ -526,8 +538,10 @@ function previewPage (record, id, { bot = false } = {}) {
   const app = `${SITE}/#/list/${encodeURIComponent(id)}`;
   const films = Array.isArray(record?.films) ? record.films : [];
   const title = record ? record.title || 'My list' : 'Cinema Roll';
-  const first = films.slice(0, 5).map(filmLine).join(', ');
-  const more = films.length > 5 ? `, and ${films.length - 5} more` : '';
+  const groups = Array.isArray(record?.table?.rows) ? record.table.rows : [];
+  // A table's first names stand in when there are no films; a plain answer is the description itself.
+  const first = films.length ? films.slice(0, 5).map(filmLine).join(', ') : groups.length ? groups.slice(0, 5).map((group, i) => `${i + 1}. ${group.name}`).join(', ') : record?.answer || '';
+  const more = films.length > 5 ? `, and ${films.length - 5} more` : !films.length && groups.length > 5 ? `, and ${groups.length - 5} more` : '';
   const from = record?.by ? `From ${record.by}'s Cinema Roll. ` : record ? 'From a Cinema Roll library. ' : '';
   const description = record ? `${from}${first}${more}` : 'A list made with Cinema Roll.';
   const posterFilm = films.find((film) => film.poster);
@@ -559,6 +573,8 @@ ${bot ? '' : `<script>location.replace(${JSON.stringify(app).replace(/</g, '\\u0
 <body>
 <h1>${escapeHtml(title)}</h1>
 ${record?.intro ? `<p>${escapeHtml(record.intro)}</p>` : ''}
+${record?.answer ? `<p>${escapeHtml(record.answer)}</p>` : ''}
+${groups.length ? `<ol>${groups.map((group) => `<li>${escapeHtml(group.name)}</li>`).join('')}</ol>` : ''}
 ${items ? `<ol>${items}</ol>` : ''}
 <p><a href="${escapeHtml(app)}">Open ${record ? 'the list' : 'Cinema Roll'}</a></p>
 </body>
