@@ -495,6 +495,27 @@ function sharedListRecord (body, { by = '', now = Date.now() } = {}) {
   };
 }
 
+// --- The daily allowance (2026-12-26) ----------------------------------------
+// Every turn is a paid Opus call on Matt's key, and anyone signed in can ask.
+// Matt: "limit my friends' options, but not mine, or at least make my limit
+// very high, so we don't ever have a runaway thing that just spends down my
+// whole Claude usage, but doesn't limit me most of the time." So: a friend
+// gets 80 turns a day (an ask is 2 or 3, a hard one up to MAX_TURNS) out of a
+// pool of 400 for all friends together; the owner gets 400 of his own, a
+// ceiling a runaway loop would hit and he never should; the test account
+// (scripts/ask-list-try.mjs) gets 150 of its own. Neither of those two draws
+// on the friends' pool: a morning of testing once used a quarter of it.
+const OWNER_EMAIL = 'mattgrosso@gmail.com';
+const TESTER_UID = 'cinemaroll-tester';
+const ALLOWANCE = { friend: 80, friendsTogether: 400, owner: 400, tester: 150 };
+
+/** { perDay, pool }: this person's turns a day, and whether they also count against the friends' pool. */
+function listAllowance ({ uid = '', email = '' } = {}) {
+  if (uid === TESTER_UID) return { perDay: ALLOWANCE.tester, pool: null };
+  if (email && email.toLowerCase() === OWNER_EMAIL) return { perDay: ALLOWANCE.owner, pool: null };
+  return { perDay: ALLOWANCE.friend, pool: ALLOWANCE.friendsTogether };
+}
+
 // --- Jobs and the preview page ---------------------------------------------
 
 /** What GET-ing a job tells its owner. */
@@ -586,4 +607,4 @@ ${items ? `<ol>${items}</ol>` : ''}
 // iMessage's fetcher calls itself "facebookexternalhit ... Twitterbot".
 const isPreviewBot = (userAgent) => /facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|discordbot|whatsapp|telegrambot|linkedinbot|skypeuripreview|applebot|embedly|pinterest|redditbot|mastodon|googlebot|bingbot/i.test(String(userAgent || ''));
 
-module.exports = { JOB_FINISH_TOOL, JOB_SEARCH_TOOL, COUNT_TOOL, DETAILS_TOOL, tableFrom, MAX_BY_HAND, answerNamed, MODEL, MAX_TURNS, ROWS_REUSE_MS, firstAsk, changePlan, MAX_FILMS, MAX_PROMPT, SEARCH_TOOL, FINISH_TOOL, checkedMessages, modelTurn, askListTurn, makeList, cleanList, sharedListRecord, todayIn, jobAnswer, chunks, previewPage, isPreviewBot };
+module.exports = { listAllowance, ALLOWANCE, JOB_FINISH_TOOL, JOB_SEARCH_TOOL, COUNT_TOOL, DETAILS_TOOL, tableFrom, MAX_BY_HAND, answerNamed, MODEL, MAX_TURNS, ROWS_REUSE_MS, firstAsk, changePlan, MAX_FILMS, MAX_PROMPT, SEARCH_TOOL, FINISH_TOOL, checkedMessages, modelTurn, askListTurn, makeList, cleanList, sharedListRecord, todayIn, jobAnswer, chunks, previewPage, isPreviewBot };

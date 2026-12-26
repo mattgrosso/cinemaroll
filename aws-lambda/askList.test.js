@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { changePlan, firstAsk, ROWS_REUSE_MS, askListTurn, checkedMessages, cleanList, sharedListRecord, SEARCH_TOOL, FINISH_TOOL, MAX_TURNS, makeList, jobAnswer, chunks, previewPage, isPreviewBot } from './askList.js';
+import { listAllowance, changePlan, firstAsk, ROWS_REUSE_MS, askListTurn, checkedMessages, cleanList, sharedListRecord, SEARCH_TOOL, FINISH_TOOL, MAX_TURNS, makeList, jobAnswer, chunks, previewPage, isPreviewBot } from './askList.js';
 
 const search = (id, input = {}) => ({ type: 'tool_use', id, name: 'search_my_films', input });
 
@@ -277,6 +277,18 @@ describe('a shared list\'s preview page', () => {
     expect(isPreviewBot('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0')).toBe(true);
     expect(isPreviewBot('Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)')).toBe(true);
     expect(isPreviewBot('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1')).toBe(false);
+  });
+});
+
+// Matt, 2026-12-26: "limit my friends' options, but not mine, or at least make my limit very high, so we don't
+// ever have a runaway thing".
+describe('the daily allowance', () => {
+  it('a friend draws on the shared pool; the owner and the test account have their own', () => {
+    expect(listAllowance({ uid: 'abc', email: 'friend@example.com' })).toEqual({ perDay: 80, pool: 400 });
+    expect(listAllowance({ uid: 'xyz', email: 'MattGrosso@gmail.com' })).toEqual({ perDay: 400, pool: null });
+    expect(listAllowance({ uid: 'cinemaroll-tester', email: 'cinemaroll-tester@example.com' })).toEqual({ perDay: 150, pool: null });
+    // Nobody named: a friend's limits, never the owner's.
+    expect(listAllowance()).toEqual({ perDay: 80, pool: 400 });
   });
 });
 

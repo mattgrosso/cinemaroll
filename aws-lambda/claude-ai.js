@@ -786,15 +786,15 @@ const archiveReviews = async ({ tmdbIds = [], lookups = 0 } = {}, functionName) 
 // cost more than MAX_TURNS of them). Shared lists live in the reviews table
 // under `list#<id>` (no TTL: a link sent to someone keeps working); the role
 // already holds Get/Put there, so no new table or policy was needed.
-const LIST_TURNS_PER_USER_PER_DAY = 80;
-const LIST_TURNS_EVERYONE_PER_DAY = 400;
+// The numbers and who gets which are askList.listAllowance (tested there).
 const LIST_SHARES_PER_USER_PER_DAY = 40;
 const LIST_ID = /^[A-Za-z0-9_-]{10,24}$/;
 
-const checkListQuota = async (uid) => {
+const checkListQuota = async (uid, email = '') => {
   const day = today();
-  if (!(await countOne(`listturn#u#${uid}#${day}`, LIST_TURNS_PER_USER_PER_DAY))) return 'user';
-  if (!(await countOne(`listturn#all#${day}`, LIST_TURNS_EVERYONE_PER_DAY))) return 'global';
+  const { perDay, pool } = askList.listAllowance({ uid, email });
+  if (!(await countOne(`listturn#u#${uid}#${day}`, perDay))) return 'user';
+  if (pool && !(await countOne(`listturn#all#${day}`, pool))) return 'global';
   return null;
 };
 
@@ -903,7 +903,7 @@ const startListJob = async (body, user, functionName) => {
     if (!rows.length) return response(400, { error: 'No films came with the ask' });
   }
   // The first turn's place under the daily cap; the job counts the rest.
-  const blocked = await checkListQuota(user.sub);
+  const blocked = await checkListQuota(user.sub, user.email);
   if (blocked) return response(429, { error: listQuotaMessage(blocked) });
 
   const id = crypto.randomBytes(12).toString('base64url');
@@ -977,7 +977,7 @@ const runListJob = async (id) => {
       earlier: record.job.earlier ? { asks: record.job.asks, list: record.job.earlier } : null,
       beforeTurn: async (turn) => {
         if (turn === 0) return null;
-        const blocked = await checkListQuota(record.owner);
+        const blocked = await checkListQuota(record.owner, record.email);
         return blocked ? listQuotaMessage(blocked) : null;
       },
       afterTurn: ({ searches, trace }) => save({ searches, trace }).catch(() => {})
@@ -1103,7 +1103,7 @@ exports.handler = async (event, context) => {
     }
 
     if (route.endsWith('/list-ask')) {
-      const blocked = await checkListQuota(user.sub);
+      const blocked = await checkListQuota(user.sub, user.email);
       if (blocked) {
         return response(429, { error: listQuotaMessage(blocked) });
       }

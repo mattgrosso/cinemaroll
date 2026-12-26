@@ -218,7 +218,7 @@ it names a crawler-blocked site, and the dynamic-filtering search picked fewer r
 one Opus turn; the app sends the prompt and the turns so far, and `checkedMessages` (askList.js) allows
 only the model's own blocks and `tool_result`s back (no user text after the ask), at most eight turns
 and 120k characters, so it can't become a general Claude endpoint. Durable cap counted per TURN
-(`listturn#…`: 80 a person a day, 400 overall), shares 40 a person a day. Shared lists are stored in
+(`listturn#…`; since 2026-12-26 `askList.listAllowance`: a friend 80 turns a day out of a pool of 400 for all friends, Matt 400 of his own as a runaway ceiling, the test account 150 of its own, neither drawing on the friends' pool), shares 40 a person a day. Shared lists are stored in
 `cinemaroll-film-reviews` as `list#<id>` with no TTL (the role already had Get/Put there). The GET is
 the ONLY unauthenticated route on this Lambda and is handled before the auth check; the gateway's CORS
 config allows GET for it. The three routes and their invoke permissions were added by hand per the
