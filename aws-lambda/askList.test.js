@@ -129,7 +129,7 @@ describe('making a whole list here', () => {
     expect(made.list.films.find((film) => film.id === 1).note).toBe('the first');
     expect(made.list.matched).toBeUndefined();
     const call = client.messages.create.mock.calls[0][0];
-    expect(call.tools.map((tool) => tool.name)).toEqual(['search_my_films', 'count_my_films', 'film_details', 'finish_list']);
+    expect(call.tools.map((tool) => tool.name)).toEqual(['search_my_films', 'count_my_films', 'film_details', 'all_my_titles', 'finish_list']);
     expect(call.tools.at(-1).input_schema.required).toContain('allFrom');
     // Not strict: a strict tool's fields must come in schema order, which cost searches their dates.
     expect(call.tools[0].strict).toBeUndefined();
@@ -167,7 +167,7 @@ describe('making a whole list here', () => {
   });
 
   // Matt, 2026-12-26: "I really want to be able to just ask it anything about my entire database".
-  const done = (input) => ({ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'T', intro: 'I.', answer: '', films: [], allFrom: '', allCount: 0, tableFrom: '', tableCount: 0, tableHeading: '', caveat: '', ...input } });
+  const done = (input) => ({ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'T', intro: 'I.', answer: '', films: [], allFrom: '', allCount: 0, order: 'given', fromKnowledge: false, tableFrom: '', tableCount: 0, tableHeading: '', caveat: '', ...input } });
   const call = (name, id, input) => ({ type: 'tool_use', id, name, input });
   const shelf = [
     row(1, 'Heat', 9, { directors: ['Michael Mann'], cat: { soundtrack: 7 }, viewings: [{ date: '2024-01-01', medium: 'Theater', tags: [], score: 8.5 }, { date: '2025-02-02', medium: 'Streaming', tags: [], score: 9 }] }),
@@ -205,6 +205,25 @@ describe('making a whole list here', () => {
     expect(byAward.films.map((film) => film.title)).toEqual(['Jaws']);
     expect(byAward.films[0].awards).toEqual(['oscars 1975: WON Best Original Score (John Williams)']);
     expect(made.list.films.map((film) => film.title)).toEqual(['Jaws', 'Collateral', 'Heat']);
+  });
+
+  // Stage 3, Matt on "movies with a twist ending": "go ahead and build that. This seems fun".
+  it('reads every title, picks from its own knowledge, and the list says so', async () => {
+    const client = scripted([call('all_my_titles', 'a', {})], [done({ films: [{ id: 2, note: '' }, { id: 3, note: '' }, { id: 77, note: 'not his' }], order: 'best', fromKnowledge: true })]);
+    const made = await makeList(client, { prompt: 'movies with a twist ending', rows: shelf });
+    const told = JSON.parse(client.messages.create.mock.calls[1][0].messages[2].content[0].content);
+    expect(told).toMatchObject({ total: 3, format: 'id|title|year|his score' });
+    expect(told.titles.split('\n')).toEqual(['3|Jaws|2000|9.5', '1|Heat|2000|9', '2|Collateral|2000|7']);
+    // Sorted by his score for it, and a film he hasn't rated is never added.
+    expect(made.list.films.map((film) => film.title)).toEqual(['Jaws', 'Collateral']);
+    expect(made.list.judged).toBe(true);
+    expect(sharedListRecord({ title: 'T', judged: true, films: made.list.films }).judged).toBe(true);
+    expect(sharedListRecord({ title: 'T', films: made.list.films }).judged).toBeUndefined();
+  });
+
+  it('a list from his records alone is not marked as judgement', async () => {
+    const client = scripted([call('search_my_films', 'a', {})], [done({ allFrom: 's1' })]);
+    expect((await makeList(client, { prompt: 'all', rows: shelf })).list.judged).toBeUndefined();
   });
 
   it('stops when the daily cap refuses a turn', async () => {

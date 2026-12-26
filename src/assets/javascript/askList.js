@@ -4,9 +4,9 @@
 // Pure: the store hands in the entries, their scores and ranks.
 import { studioNamesFor } from './distributors.js';
 import { placeNames } from './places.js';
-import { fold, matches, ROLES, CATEGORIES, filterRows, sortRows, briefRow, searchFilms, countFilms, filmDetails, allFilms, allGroups, libraryOverview, resolveList, resolveAll, answerTurn, cleanRows } from './askListSearch.js';
+import { fold, matches, ROLES, CATEGORIES, filterRows, sortRows, briefRow, searchFilms, countFilms, filmDetails, titleLines, sortPicked, allFilms, allGroups, libraryOverview, resolveList, resolveAll, answerTurn, cleanRows } from './askListSearch.js';
 
-export { fold, matches, ROLES, CATEGORIES, filterRows, sortRows, briefRow, searchFilms, countFilms, filmDetails, allFilms, allGroups, libraryOverview, resolveList, resolveAll, answerTurn, cleanRows };
+export { fold, matches, ROLES, CATEGORIES, filterRows, sortRows, briefRow, searchFilms, countFilms, filmDetails, titleLines, sortPicked, allFilms, allGroups, libraryOverview, resolveList, resolveAll, answerTurn, cleanRows };
 
 const list = (value) => (Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value) : []).filter(Boolean);
 const names = (value) => list(value).map((item) => (typeof item === 'string' ? item : item.name || item.title || item.english_name)).filter(Boolean);

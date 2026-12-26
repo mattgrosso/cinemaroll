@@ -112,6 +112,7 @@ while (job.status === 'queued' || job.status === 'working') {
 const seconds = Math.round((Date.now() - started) / 1000);
 for (const step of job.trace || []) {
   if (step.details) console.log(`  details: ${step.details.join(', ')}`);
+  else if (step.titles != null) console.log(`  titles: ${JSON.stringify(step.asked)} → ${step.titles} read`);
   else if (step.count) console.log(`  ${step.count}: ${JSON.stringify(step.asked)} → ${step.total} films${step.groups != null ? `, ${step.groups} groups (${step.top.join('; ')})` : ''}`);
   else console.log(`  ${step.search}: ${JSON.stringify(step.asked)} → ${step.total} (${step.shown} shown)`);
 }
@@ -123,6 +124,7 @@ const made = job.list;
 console.log(`Done in ${seconds}s, ${job.searches} searches.`);
 console.log(`Title:  ${made.title}`);
 console.log(`Intro:  ${made.intro}`);
+if (made.judged) console.log('Judged: from Claude\'s own knowledge of the films');
 if (made.answer) console.log(`Answer: ${made.answer}`);
 if (made.caveat) console.log(`Caveat: ${made.caveat}`);
 if (made.table) {

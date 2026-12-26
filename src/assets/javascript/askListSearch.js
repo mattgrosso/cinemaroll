@@ -202,6 +202,38 @@ export function fullRow (row) {
   return out;
 }
 
+export const MAX_TITLES = 2000;
+
+/**
+ * all_my_titles, answered: his films as short lines ("id|title|year|score"), every one that fits the
+ * filters, so Claude can pick among them from what it knows about films (2026-12-26: "movies with a twist
+ * ending", which no keyword reliably says). About a dozen tokens a film.
+ */
+export function titleLines (rows, said = {}) {
+  const args = cleanSearch(said);
+  const found = allFilms(rows, args);
+  const offset = Math.min(Math.max(Math.floor(Number(args.offset) || 0), 0), found.length);
+  const page = found.slice(offset, offset + MAX_TITLES);
+  return {
+    total: found.length,
+    ...(offset ? { offset } : {}),
+    ...(offset + page.length < found.length ? { more: found.length - offset - page.length } : {}),
+    format: 'id|title|year|his score',
+    titles: page.map((row) => `${row.id}|${row.title}|${row.year || ''}|${row.score === null || row.score === undefined ? '' : Math.round(row.score * 10) / 10}`).join('\n')
+  };
+}
+
+/** Films Claude picked by hand, put in the order it asked for. */
+export function sortPicked (films, by) {
+  const sorts = {
+    best: (a, b) => (b.score ?? -1) - (a.score ?? -1),
+    worst: (a, b) => (a.score ?? 11) - (b.score ?? 11),
+    newest: (a, b) => (b.year || 0) - (a.year || 0),
+    oldest: (a, b) => (a.year || 9999) - (b.year || 9999)
+  };
+  return sorts[by] ? [...films].sort(sorts[by]) : films;
+}
+
 /** film_details, answered: up to eight films by id. */
 export function filmDetails (rows, ids) {
   const want = new Set((Array.isArray(ids) ? ids : []).map(Number).filter(Number.isFinite).slice(0, 8));

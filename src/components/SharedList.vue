@@ -20,6 +20,7 @@
       </p>
       <p v-if="list.intro" class="shared-list-intro">{{ list.intro }}</p>
       <p v-if="list.answer" class="shared-list-answer">{{ list.answer }}</p>
+      <p v-if="list.judged" class="shared-list-judged">Claude chose these from what it knows about the films. It may have missed some or got one wrong.</p>
 
       <div v-if="list.table && list.table.rows" class="shared-table">
         <div class="shared-table-head">
@@ -167,6 +168,12 @@ export default {
 .shared-list-intro {
   color: #ccc;
   margin: 0 0 0.6rem;
+}
+
+.shared-list-judged {
+  color: #ccc;
+  font-size: 0.9rem;
+  margin: 0 0 0.9rem;
 }
 
 .shared-list-answer {

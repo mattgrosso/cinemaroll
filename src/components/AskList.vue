@@ -36,6 +36,7 @@
       <h2 class="result-title">{{ list.title }}</h2>
       <p v-if="list.intro" class="result-intro">{{ list.intro }}</p>
       <p v-if="list.answer" class="result-answer" data-testid="list-answer">{{ list.answer }}</p>
+      <p v-if="list.judged" class="result-judged" data-testid="list-judged"><i class="bi bi-stars" aria-hidden="true"></i> Claude chose these from what it knows about the films, not from your records. It may have missed some or got one wrong.</p>
       <p v-if="list.caveat" class="result-caveat" data-testid="list-caveat"><i class="bi bi-info-circle" aria-hidden="true"></i> {{ list.caveat }}</p>
       <p v-if="list.matched > list.films.length" class="result-caveat" data-testid="list-cut"><i class="bi bi-info-circle" aria-hidden="true"></i> This shows the first {{ list.films.length.toLocaleString() }} of {{ list.matched.toLocaleString() }} films that fit. Ask for a narrower list to see the rest.</p>
       <p v-if="!hasResult && !list.caveat" class="result-empty">Nothing in your films matched that. Try asking another way.</p>
@@ -407,6 +408,7 @@ export default {
           total: this.list.total,
           answer: this.list.answer || '',
           table: this.list.table || null,
+          judged: this.list.judged === true,
           films: this.list.films.map(({ id, title, year, poster, score, rank, note }) => ({ id, title, year, poster, score, rank, note }))
         });
         if (!data?.id) throw new Error('no id came back');
@@ -596,6 +598,16 @@ export default {
   font-size: 1.1rem;
   line-height: 1.45;
   margin: 0 0 0.9rem;
+}
+
+.result-judged {
+  background: #161616;
+  border: 1px solid #2e2e2e;
+  border-radius: 8px;
+  color: #ccc;
+  font-size: 0.9rem;
+  margin: 0 0 0.9rem;
+  padding: 0.6rem 0.75rem;
 }
 
 .result-caveat {

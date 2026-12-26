@@ -199,6 +199,18 @@ describe('Ask Claude for a list', () => {
     expect(postToAi.mock.calls[1][1]).toMatchObject({ answer: 'Spielberg, by a long way.', table });
   });
 
+  it('says when the films were Claude\'s own judgement, and shares that', async () => {
+    postToAi
+      .mockResolvedValueOnce(job('done', { list: { ...bottom, judged: true } }))
+      .mockResolvedValueOnce({ data: { id: 'abcdefghijkl' } });
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="list-judged"]').text()).toContain('not from your records');
+    await wrapper.find('.share-button').trigger('click');
+    await flushPromises();
+    expect(postToAi.mock.calls[1][1].judged).toBe(true);
+  });
+
   it('a list with no films shows why, not "nothing matched"', async () => {
     postToAi.mockResolvedValueOnce(job('done', { list: { ...bottom, caveat: 'I can only list films, not directors.', films: [] } }));
     const wrapper = mountScreen({ job: 'job1234567890' });
