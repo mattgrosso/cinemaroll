@@ -694,28 +694,30 @@ After saving, stay on the form and advance to the next movie; only collapse the 
 the queue is genuinely empty. Build the `dbEntry` *before* dispatching, since the local
 commit is synchronous and `firstStickinessResult` already points at the next movie.
 
-**The score is a menu that opens UPWARD, never a `<select>` (reports 2026-12-08/09):**
-"when I open the dropdown for the stickiness score … it shifts my screen down." Opening a
-native select on iOS slides up the picker wheel and scrolls the page to keep the control
-above it (screenPin logged the view at 511 of 812 and the page ~300px down). Six rows
-always on show fixed that but made the card so tall every score needed a scroll ("a menu
-that when I click it expands up into the space instead of down"). Now `.stickiness-trigger`
-(44px, "Rate Stickiness" or the chosen score's words) opens `.stickiness-choices` absolutely
-positioned at `bottom: calc(100% + …)` of `.stickiness-menu`, over the poster and text
-(~300px of rows in ~350px of card above the button at 402px wide), so the card never
-grows. A pick or a pointerdown outside (capture-phase document listener, only while open)
-closes it. `StickinessInline.test.js` reads the stylesheet for the upward, out-of-flow
-rule. The Rate page's selects still scroll the page; Matt hasn't asked for them to change.
+**The card (redesigned 2026-12-26, report: "You just choose the stickiness score purely for its
+stickiness … It gets locked in and then [it] should say, oh, that increased your score a little bit").**
+Nothing about the score shows while choosing: no score, stars or rank (the old live "Rating: x → y ·
+Rank" preview is gone, and with it a sort-by-getRating over the whole library). The card is a small
+poster beside the title and the question, then ONE row of six round 0–5 buttons (`.stickiness-scale`,
+44 points each, the chosen one green `#24d776` with near-black type) and the chosen choice's words
+under it in a two-line box so the card never jumps. Never a `<select>` (iOS's picker scrolled the
+page, report 2026-12-08) and no pop-up menu (the 2026-12-09 upward menu went with this redesign:
+the row fits). "Lock it in" saves, then the card shows the result: "Locked in: N", the words from
+`stickinessVerdict.js` (pure: didn't move under 0.005, "nudged … a little" under 0.1, "a bit" under
+0.3, then "a real lift" / "down a fair way"; never a number), then Next film / Done. Matt was asked
+whether the result should also give the new score and rank; built words-only pending his answer.
+On the last film the queue empties with the write, so the card emits `hold` and Home's
+`activeModalType` keeps stickiness in the slot (`stickinessHeld`) until Done; the X still wins.
+`StickinessInline.test.js`, `stickinessVerdict.test.js`, `StickinessPromptClock.test.js`.
 
 **Stars that move tell Letterboxd (2026-12-24, report: a stickiness score "can push a movie into
-another star (or half star)").** The card's preview adds "★★★★ → ★★★★½" when the normalized stars
-(`normalizedRatingToStars`) move. `stickinessStarsNote` (`letterboxdFormat.js`) decides the rest: a
-linked username, the film in the synced diary (`ensureLetterboxdData` runs when the form opens),
-the stars moved, and the diary's newest stars aren't already the new ones. Then a `.letterboxd-stars-note`
-sits above the NEXT film with "Update on Letterboxd" (the film page by TMDB id, `letterboxdFilmUrl`;
-never the log link, which keeps old stars and adds a viewing). On the last film there's no next film,
-so the card offers "Add and open Letterboxd" instead. Only the scored film is flagged, not others the
-library's min/max shift may move. `StickinessLetterboxd.test.js`.
+another star (or half star)").** Since 2026-12-26 this is told only in the locked-in result: "It's
+now ★★★★½; Letterboxd still has ★★★★" with "Update on Letterboxd" (the film page by TMDB id,
+`letterboxdFilmUrl`; never the log link, which keeps old stars and adds a viewing), on the last film
+too. `stickinessStarsNote` (`letterboxdFormat.js`) decides: a linked username, the film in the synced
+diary (`ensureLetterboxdData` runs when the form opens), the stars moved, and the diary's newest stars
+aren't already the new ones. Only the scored film is flagged, not others the library's min/max shift
+may move. `StickinessLetterboxd.test.js`.
 
 **Imported viewings are never asked about (2026-11-14).** A viewing still marked
 `importedFrom: 'letterboxd'` is skipped by `ratingNeedsStickiness`, `nextStickinessDueAt`

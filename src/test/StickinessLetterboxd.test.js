@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { reactive } from 'vue';
 import StickinessInline from '@/components/StickinessInline.vue';
@@ -18,8 +18,6 @@ vi.mock('@/assets/javascript/GetRating.js', () => ({
   }
 }));
 
-const goTo = vi.fn();
-vi.mock('@/utils/nativeShell.js', () => ({ goTo: (href) => goTo(href) }));
 
 function daysAgo (days) {
   return new Date(Date.now() - days * 86400000).toISOString();
@@ -58,71 +56,66 @@ function factory (list, { settings = { letterboxdConnected: true, letterboxdUser
 
 async function openAndPick (wrapper, value) {
   await wrapper.find('.prompt-card').trigger('click');
-  await wrapper.find('.stickiness-trigger').trigger('click');
-  const choice = wrapper.findAll('.stickiness-choice').find((button) => button.find('.stickiness-choice-value').text() === value);
+  const choice = wrapper.findAll('.stickiness-choice').find((button) => button.text() === value);
   await choice.trigger('click');
+}
+
+async function lockIn (wrapper, value) {
+  await openAndPick(wrapper, value);
+  await wrapper.find('.stickiness-lock').trigger('click');
 }
 
 const inDiary = (id, rating = 4) => ({ [id]: { r1: { watchedDate: '2026-11-24', rating } } });
 
+// Since 2026-12-26 the stars are told only AFTER the score is locked in, in
+// the result, beside the words saying which way the score moved.
 describe('Stickiness and Letterboxd stars', () => {
-  beforeEach(() => goTo.mockClear());
-
-  it('shows the stars moving in the preview', async () => {
+  it('shows no stars while choosing', async () => {
     const { wrapper } = factory([entry(1), entry(2)], { diary: inDiary(1) });
     await openAndPick(wrapper, '1');
-    expect(wrapper.find('.stars-change').text()).toContain('★★★★ → ★★★★½');
-  });
-
-  it('keeps a note above the next film linking the scored film on Letterboxd', async () => {
-    const { wrapper } = factory([entry(1), entry(2)], { diary: inDiary(1) });
-    await openAndPick(wrapper, '1');
-    await wrapper.find('.btn-primary').trigger('click');
-
-    const note = wrapper.find('.letterboxd-stars-note');
-    expect(note.exists()).toBe(true);
-    expect(note.text()).toContain('Movie 1 is now ★★★★½');
-    expect(note.text()).toContain('Letterboxd has ★★★★');
-    expect(note.find('a').attributes('href')).toBe('https://letterboxd.com/tmdb/1/');
-    // The form has moved on to the next film.
-    expect(wrapper.text()).toContain('Movie 2');
-
-    await note.find('.letterboxd-stars-note-dismiss').trigger('click');
+    expect(wrapper.text()).not.toContain('★');
     expect(wrapper.find('.letterboxd-stars-note').exists()).toBe(false);
   });
 
-  it('says nothing when the stars do not move', async () => {
+  it('once locked in, says the score went up and links the film on Letterboxd', async () => {
+    const { wrapper, dispatch } = factory([entry(1), entry(2)], { diary: inDiary(1) });
+    await lockIn(wrapper, '1');
+
+    expect(dispatch).toHaveBeenCalledWith('writeDurably', expect.objectContaining({ path: 'movieLog/key-1' }));
+    expect(wrapper.find('.stickiness-verdict-up').exists()).toBe(true);
+    const note = wrapper.find('.letterboxd-stars-note');
+    expect(note.exists()).toBe(true);
+    expect(note.text()).toContain("It's now ★★★★½");
+    expect(note.text()).toContain('Letterboxd still has ★★★★');
+    expect(note.find('a').attributes('href')).toBe('https://letterboxd.com/tmdb/1/');
+
+    await wrapper.find('.stickiness-next').trigger('click');
+    expect(wrapper.find('.letterboxd-stars-note').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Movie 2');
+  });
+
+  it('says nothing about Letterboxd when the stars do not move', async () => {
     const { wrapper } = factory([entry(1), entry(2)], { diary: inDiary(1) });
-    await openAndPick(wrapper, '0');
-    await wrapper.find('.btn-primary').trigger('click');
+    await lockIn(wrapper, '0');
+    expect(wrapper.find('.stickiness-verdict-same').exists()).toBe(true);
     expect(wrapper.find('.letterboxd-stars-note').exists()).toBe(false);
   });
 
   it('says nothing for a film not in the Letterboxd diary, or with no username linked', async () => {
     const notInDiary = factory([entry(1), entry(2)], { diary: {} }).wrapper;
-    await openAndPick(notInDiary, '1');
-    await notInDiary.find('.btn-primary').trigger('click');
+    await lockIn(notInDiary, '1');
     expect(notInDiary.find('.letterboxd-stars-note').exists()).toBe(false);
 
     const unlinked = factory([entry(1), entry(2)], { settings: {}, diary: inDiary(1) }).wrapper;
-    await openAndPick(unlinked, '1');
-    await unlinked.find('.btn-primary').trigger('click');
+    await lockIn(unlinked, '1');
     expect(unlinked.find('.letterboxd-stars-note').exists()).toBe(false);
   });
 
-  it('offers Letterboxd on the last film, since no next film can hold the note', async () => {
-    const { wrapper, dispatch } = factory([entry(1)], { diary: inDiary(1) });
-    await openAndPick(wrapper, '1');
-    const button = wrapper.find('.save-and-letterboxd');
-    expect(button.exists()).toBe(true);
-    await button.trigger('click');
-    expect(dispatch).toHaveBeenCalledWith('writeDurably', expect.objectContaining({ path: 'movieLog/key-1' }));
-    expect(goTo).toHaveBeenCalledWith('https://letterboxd.com/tmdb/1/');
-  });
-
-  it('loads the synced diary when the form opens', async () => {
-    const { wrapper, dispatch } = factory([entry(1), entry(2)], { diary: inDiary(1) });
-    await wrapper.find('.prompt-card').trigger('click');
-    expect(dispatch).toHaveBeenCalledWith('ensureLetterboxdData');
+  it('offers Letterboxd on the last film too, since the result stays up', async () => {
+    const { wrapper } = factory([entry(1)], { diary: inDiary(1) });
+    await lockIn(wrapper, '1');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('.letterboxd-stars-note a').attributes('href')).toBe('https://letterboxd.com/tmdb/1/');
+    expect(wrapper.find('.stickiness-done').exists()).toBe(true);
   });
 });
