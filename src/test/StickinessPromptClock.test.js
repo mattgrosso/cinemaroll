@@ -251,6 +251,29 @@ describe('the stickiness prompt as the clock moves', () => {
     await nextTick();
 
     // What the notification promises: the thing you can actually do.
-    expect(wrapper.find('.stickiness-trigger').exists()).toBe(true);
+    expect(wrapper.find('.stickiness-scale').exists()).toBe(true);
+  });
+});
+
+// Report 2026-12-26: a score locked in on the LAST film empties the queue
+// with the write, but its card has to stay up to say what the score did.
+// StickinessInline emits `hold`; Home keeps stickiness in the slot meanwhile.
+describe('a locked-in result holds the slot', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(MATURES_AT - 60000); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('keeps stickiness as the chore while held, with nothing left in the queue', async () => {
+    const { wrapper } = mountHome({ now: MATURES_AT - 60000 });
+    await nextTick();
+    expect(wrapper.vm.activeModalType).not.toBe('stickiness');
+
+    wrapper.findComponent({ name: 'StickinessInline' }).vm.$emit('hold', true);
+    await nextTick();
+    expect(wrapper.vm.stickinessHeld).toBe(true);
+    expect(wrapper.vm.activeModalType).toBe('stickiness');
+
+    wrapper.findComponent({ name: 'StickinessInline' }).vm.$emit('hold', false);
+    await nextTick();
+    expect(wrapper.vm.activeModalType).not.toBe('stickiness');
   });
 });

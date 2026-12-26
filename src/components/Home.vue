@@ -757,6 +757,7 @@
           :autoOpen="choreOpenIsFor('stickiness')"
           :now="promptNow"
           @stickiness-updated="onStickinessUpdated"
+          @hold="stickinessHeld = $event"
         />
         <TweakInline
           :allEntriesWithFlatKeywordsAdded="allEntriesWithFlatKeywordsAdded"
@@ -2144,6 +2145,8 @@ export default {
   },
   data () {
     return {
+      // StickinessInline's `hold`: a locked-in result is on show.
+      stickinessHeld: false,
       // How many rows of the Duo poster wall the screen holds below the
       // search, and how wide the wall is (measureDuoScreen). A short list
       // grows its posters to fill that (duoMosaic.js).
@@ -4572,6 +4575,11 @@ export default {
       // here agrees with the icon badge.
       const dismissed = (type) => isNoticeDismissed(this.noticeDismissals, type, type, this.promptNow) ||
         chorePausedUntil(this.$store.state.settings, type, this.promptNow) > 0;
+      // A stickiness score just locked in keeps its card up to say what it
+      // did, even when that was the last film in the queue (2026-12-26).
+      if (this.stickinessHeld && !dismissed('stickiness')) {
+        return 'stickiness';
+      }
       if (this.stickinessPromptState === 'forced' && !dismissed('stickiness')) {
         return 'stickiness';
       }

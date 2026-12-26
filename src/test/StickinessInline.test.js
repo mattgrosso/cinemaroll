@@ -1,8 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { reactive } from 'vue';
 import StickinessInline from '@/components/StickinessInline.vue';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 vi.mock('@/assets/javascript/GetRating.js', async () => {
   // Deliberately mirrors the REAL GetRating.js contract, including the bit
@@ -37,7 +36,8 @@ function staleEntry (id, ratedDaysAgo = 30) {
 // makes the queue shrink as you go. The mock mirrors that by applying the
 // write back onto the fixture, so resultsThatNeedStickiness behaves the way
 // it does in the app rather than looking permanently un-rated.
-function factory (entries) {
+function factory (list) {
+  const entries = reactive(list);
   const dispatch = vi.fn((action, dbEntry) => {
     if (action !== 'writeDurably' || !dbEntry?.path?.startsWith('movieLog/')) return;
     const target = entries.find((e) => e.dbKey === dbEntry.path.split('movieLog/')[1]);
@@ -78,83 +78,86 @@ describe('StickinessInline', () => {
     });
   });
 
-  // Report, 2026-12-08: opening the score's native <select> on iOS slid up
-  // the picker wheel and scrolled Home down ~300px. Then six rows always on
-  // show made the card so tall that every score needed a scroll (report,
-  // 2026-12-09: "a menu that when I click it expands up into the space").
-  // Now one button, and its rows float ABOVE it, out of the page's flow.
-  describe('the score menu', () => {
-    async function openForm () {
-      const made = factory([staleEntry(1)]);
+  // Report, 2026-12-08: a native <select> scrolled the page on iOS; then a
+  // menu. Report 2026-12-26: the redesign is one row of six round buttons,
+  // with the chosen one's words under it, and NOTHING about what the score
+  // will do until it is locked in.
+  describe('choosing a score', () => {
+    async function openForm (entries = [staleEntry(1)]) {
+      const made = factory(entries);
       made.wrapper.vm.showStickinessInline = true;
       await made.wrapper.vm.$nextTick();
       return made;
     }
 
-    it('shows one button and no native select until it is tapped', async () => {
+    it('shows six round buttons in a row and no native select', async () => {
       const { wrapper } = await openForm();
 
       expect(wrapper.find('select').exists()).toBe(false);
-      expect(wrapper.findAll('.stickiness-choice')).toHaveLength(0);
-      expect(wrapper.find('.stickiness-trigger').text()).toContain('Rate Stickiness');
+      const buttons = wrapper.findAll('.stickiness-scale .stickiness-choice');
+      expect(buttons.map((b) => b.text())).toEqual(['0', '1', '2', '3', '4', '5']);
+      expect(wrapper.find('.stickiness-choice-words').text()).toBe('Pick a number');
+      expect(wrapper.find('.stickiness-lock').attributes('disabled')).toBeDefined();
     });
 
-    it('opens six rows, and picking one sets the score, closes the menu and names it on the button', async () => {
+    it('picking one lights it and names it, and Lock it in comes alive', async () => {
       const { wrapper } = await openForm();
-      await wrapper.find('.stickiness-trigger').trigger('click');
-
-      const rows = wrapper.findAll('.stickiness-choice');
-      expect(rows).toHaveLength(6);
-      expect(rows[0].text()).toContain('I told people to avoid it');
-
-      await rows[3].trigger('click');
+      await wrapper.findAll('.stickiness-choice')[3].trigger('click');
 
       expect(wrapper.vm.stickinessRating).toBe('3');
-      expect(wrapper.findAll('.stickiness-choice')).toHaveLength(0);
-      expect(wrapper.find('.stickiness-trigger').text()).toContain('I remember it often');
-
-      await wrapper.find('.stickiness-trigger').trigger('click');
       const lit = wrapper.findAll('.stickiness-choice.selected');
       expect(lit).toHaveLength(1);
       expect(lit[0].attributes('aria-checked')).toBe('true');
-      expect(lit[0].text()).toContain('3');
+      expect(wrapper.find('.stickiness-choice-words').text()).toBe('I remember it often');
+      expect(wrapper.find('.stickiness-lock').attributes('disabled')).toBeUndefined();
     });
 
-    it('closes when you tap outside it, but not when you tap inside it', async () => {
-      // Attached, so the document-level listener sees real targets.
-      const host = document.createElement('div');
-      document.body.appendChild(host);
-      const attached = mount(StickinessInline, {
-        attachTo: host,
-        global: { mocks: { $store: { commit: vi.fn(), dispatch: vi.fn(), state: { currentLog: 'movieLog', settings: {} }, getters: { allMoviesAsArray: [staleEntry(1)] } } } },
-        props: { allEntriesWithFlatKeywordsAdded: [staleEntry(1)], showStickinessModal: true, now: Date.now() }
-      });
-      attached.vm.showStickinessInline = true;
-      await attached.vm.$nextTick();
-      await attached.find('.stickiness-trigger').trigger('click');
+    // The point of the report: "You just shouldn't know."
+    it('says nothing about the score, stars or rank while choosing', async () => {
+      const { wrapper } = await openForm();
+      await wrapper.findAll('.stickiness-choice')[5].trigger('click');
 
-      attached.find('.stickiness-choices').element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      await attached.vm.$nextTick();
-      expect(attached.vm.stickinessMenuOpen).toBe(true);
+      const text = wrapper.text();
+      expect(text).not.toMatch(/Rating:|Rank|→|★|won't change/);
+      expect(wrapper.find('.rating-preview').exists()).toBe(false);
+      expect(wrapper.find('.stickiness-verdict').exists()).toBe(false);
+    });
+  });
 
-      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      await attached.vm.$nextTick();
-      expect(attached.vm.stickinessMenuOpen).toBe(false);
-      attached.unmount();
-      host.remove();
+  describe('after locking it in', () => {
+    async function lockIn (entries, value) {
+      const made = factory(entries);
+      made.wrapper.vm.showStickinessInline = true;
+      await made.wrapper.vm.$nextTick();
+      await made.wrapper.findAll('.stickiness-choice')[Number(value)].trigger('click');
+      await made.wrapper.find('.stickiness-lock').trigger('click');
+      return made;
+    }
+
+    it('says in words which way the score moved, then Next film moves on', async () => {
+      const { wrapper } = await lockIn([staleEntry(1), staleEntry(2)], '4');
+
+      expect(wrapper.find('.stickiness-locked').text()).toContain('Movie 1');
+      expect(wrapper.find('.stickiness-verdict').exists()).toBe(true);
+      expect(wrapper.find('.stickiness-choose').exists()).toBe(false);
+      expect(wrapper.emitted('hold')[0]).toEqual([true]);
+
+      await wrapper.find('.stickiness-next').trigger('click');
+      expect(wrapper.find('.stickiness-locked').exists()).toBe(false);
+      expect(wrapper.find('.stickiness-title').text()).toBe('Movie 2');
+      expect(wrapper.emitted('hold').at(-1)).toEqual([false]);
     });
 
-    // jsdom loads no CSS, so the stylesheet is the evidence: the rows sit
-    // out of flow (absolute) and hang from the button's TOP edge (bottom:),
-    // so opening them can't make the card taller or push anything down.
-    it('floats the rows upward, out of the card\'s flow', () => {
-      const source = readFileSync(resolve(__dirname, '../components/StickinessInline.vue'), 'utf8');
-      const rule = source.match(/\n\.stickiness-choices \{([^}]*)\}/);
-      expect(rule).not.toBeNull();
-      expect(rule[1]).toMatch(/position:\s*absolute/);
-      expect(rule[1]).toMatch(/bottom:\s*calc\(100%/);
-      expect(rule[1]).not.toMatch(/\btop:/);
-      expect(source).toMatch(/\n\.stickiness-menu \{\s*position:\s*relative/);
+    // The queue empties with the write; the result must still be on show.
+    it('keeps the result up on the last film until Done', async () => {
+      const { wrapper } = await lockIn([staleEntry(1)], '4');
+      await wrapper.vm.$nextTick();
+
+      expect(wrapper.vm.resultsThatNeedStickiness).toHaveLength(0);
+      expect(wrapper.find('.stickiness-locked').exists()).toBe(true);
+      await wrapper.find('.stickiness-done').trigger('click');
+      expect(wrapper.find('.stickiness-inline').exists()).toBe(false);
+      expect(wrapper.emitted('hold').at(-1)).toEqual([false]);
     });
   });
 
