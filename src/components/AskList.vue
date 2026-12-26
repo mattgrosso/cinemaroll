@@ -2,7 +2,7 @@
   <div class="ask-list-screen">
     <BackLink/>
     <h1 class="ask-list-title">Ask Claude for a list</h1>
-    <p class="ask-list-subtitle">Say what you want from your films, like "my bottom 10" or "every Paul Newman film, best to worst". You get a list you can share as a link, and you don't have to wait here while it's made.</p>
+    <p class="ask-list-subtitle">Ask for a list or ask a question about your films, like "my bottom 10", "which directors have I seen most" or "what won my best actress award in 1984". You can share the answer as a link, and you don't have to wait here while it's made.</p>
 
     <form class="ask-list-form" @submit.prevent="ask">
       <textarea
