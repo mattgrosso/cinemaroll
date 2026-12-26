@@ -21,10 +21,17 @@
     </form>
 
     <div v-if="asking" class="ask-list-working" role="status">
+      <div class="ask-progress-bar" role="progressbar" aria-label="Making your answer" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(barFraction * 100)">
+        <span class="ask-progress-fill" :style="{ width: `${(barFraction * 100).toFixed(1)}%` }"></span>
+      </div>
       <p class="ask-list-status">
         <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-        {{ starting ? 'Sending your ask…' : (searches ? `Looked through your films ${searches} ${searches === 1 ? 'way' : 'ways'}…` : 'Reading your ask…') }}
+        {{ progressNow }}… <span class="ask-progress-time">{{ elapsedSeconds }}s</span>
       </p>
+      <ol v-if="progressSteps.length" class="ask-progress-steps" data-testid="progress-steps">
+        <li v-for="(step, index) in progressSteps" :key="index"><i class="bi bi-check2" aria-hidden="true"></i> {{ step }}</li>
+      </ol>
+      <p v-if="!starting" class="ask-list-leave ask-list-usual">Most answers take 10 to 20 seconds. One that reads all your titles can take a minute.</p>
       <p v-if="!starting" class="ask-list-leave">
         <template v-if="notifyOn">You can leave Cinema Roll or lock your phone. A notification will say when it's ready.</template>
         <template v-else>You can leave Cinema Roll or lock your phone. Your list will be here when you come back. Turn on notifications in Settings to be told when it's ready.</template>
@@ -151,13 +158,16 @@ import { findOtherAwardsForMovie } from '../assets/javascript/otherAwards.js';
 import { withoutShorts, includeShortsSetting } from '../assets/javascript/shorts.js';
 import { formatScore } from '../assets/javascript/formatScore.js';
 import { libraryRows, filmAwards, cleanRows, sharedListUrl } from '../assets/javascript/askList.js';
+import { progressSteps, progressNow, progressFraction } from '../assets/javascript/askListProgress.js';
 import { postToAi, describeAiFailure } from '../utils/aiRequest.js';
 import { trackWhenOnline } from '../assets/javascript/usageEvents.js';
 import { gzipBase64, withRecent, loadRecentLists, saveRecentLists, unfinished, rowsSignature, firstAskOf } from '../utils/askListJobs.js';
 import { deviceSubscribed, closeNotificationsWhere } from '../utils/push.js';
 
 // While the screen is open and in front, how often it asks how the job is going.
-const POLL_MS = 4000;
+const POLL_MS = 2000;
+// How often the progress bar and the seconds are redrawn.
+const TICK_MS = 250;
 // A job still unfinished after this long is given up on by the screen (the
 // server's own limit is well inside it).
 const GIVE_UP_MS = 20 * 60 * 1000;
@@ -171,6 +181,11 @@ export default {
       asking: false,
       starting: false,
       searches: 0,
+      // Progress while it works: every lookup so far, when it began, the clock, and where the bar last stood.
+      trace: [],
+      startedAt: 0,
+      now: Date.now(),
+      barFloor: 0,
       jobId: null,
       list: null,
       from: null,
@@ -191,6 +206,18 @@ export default {
     otherRecent () {
       return this.asking ? [] : this.recent.filter((item) => item.id !== this.jobId);
     },
+    progressSteps () {
+      return progressSteps(this.trace);
+    },
+    progressNow () {
+      return progressNow(this.trace, { starting: this.starting });
+    },
+    elapsedSeconds () {
+      return Math.max(Math.round((this.now - (this.startedAt || this.now)) / 1000), 0);
+    },
+    barFraction () {
+      return progressFraction(this.now - (this.startedAt || this.now), this.trace, this.barFloor);
+    },
     // Something to show and share: films, a table of people or things, or a plain answer.
     hasResult () {
       return Boolean(this.list?.films?.length || this.list?.table?.rows?.length || this.list?.answer);
@@ -203,6 +230,7 @@ export default {
     }
   },
   mounted () {
+    this.tickTimer = setInterval(() => { if (this.asking) this.now = Date.now(); }, TICK_MS);
     this.onVisible = () => { if (document.visibilityState === 'visible' && this.jobId && this.asking) this.poll(); };
     document.addEventListener('visibilitychange', this.onVisible);
     deviceSubscribed().then((on) => { this.notifyOn = Boolean(on); return on; }).catch(() => {});
@@ -214,6 +242,7 @@ export default {
   },
   beforeUnmount () {
     this.gone = true;
+    clearInterval(this.tickTimer);
     clearTimeout(this.pollTimer);
     document.removeEventListener('visibilitychange', this.onVisible);
   },
@@ -240,6 +269,10 @@ export default {
       });
     },
     resetResult () {
+      this.trace = [];
+      this.barFloor = 0;
+      this.startedAt = Date.now();
+      this.now = Date.now();
       this.list = null;
       this.from = null;
       this.error = null;
@@ -325,6 +358,10 @@ export default {
       this.from = job.from || null;
       if (firstAskOf(job) && !this.prompt.trim()) this.prompt = firstAskOf(job);
       this.searches = job.searches || 0;
+      this.barFloor = this.barFraction;
+      this.trace = Array.isArray(job.trace) ? job.trace : [];
+      // A job reopened from earlier began when the server says, not when this screen opened.
+      if (!this.startedAt || (job.createdAt && job.createdAt < this.startedAt - 5000)) this.startedAt = job.createdAt || Date.now();
       this.recent = withRecent(this.recent, job);
       saveRecentLists(this.recent);
       if (job.status === 'done') {
@@ -511,6 +548,39 @@ export default {
   display: flex;
   gap: 0.5rem;
   margin: 1rem 0 0;
+}
+
+.ask-progress-bar {
+  background: #161616;
+  border: 1px solid #2e2e2e;
+  border-radius: 999px;
+  height: 10px;
+  margin: 0 0 0.7rem;
+  overflow: hidden;
+}
+
+.ask-progress-fill {
+  background: #f0f0f0;
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+  transition: width 0.3s linear;
+}
+
+.ask-progress-time {
+  color: #ccc;
+  font-variant-numeric: tabular-nums;
+}
+
+.ask-progress-steps {
+  color: #ccc;
+  font-size: 0.9rem;
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+
+  li { padding: 0.1rem 0; }
+  .bi { color: #8fd694; }
 }
 
 .ask-list-working {

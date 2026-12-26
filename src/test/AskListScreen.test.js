@@ -87,13 +87,13 @@ describe('Ask Claude for a list', () => {
     // The server never learns where a film lives in the account.
     expect(payload.rows[0]).not.toHaveProperty('dbKey');
     expect(replaced).toEqual([{ query: { job: 'job1234567890' } }]);
-    expect(wrapper.find('.ask-list-leave').text()).toContain('You can leave Cinema Roll or lock your phone');
-    expect(wrapper.find('.ask-list-leave').text()).toContain('Turn on notifications');
+    expect(wrapper.find('.ask-list-leave:not(.ask-list-usual)').text()).toContain('You can leave Cinema Roll or lock your phone');
+    expect(wrapper.find('.ask-list-leave:not(.ask-list-usual)').text()).toContain('Turn on notifications');
 
     vi.advanceTimersByTime(4000);
     await flushPromises();
     expect(postToAi.mock.calls[1]).toEqual(['/list-job', { id: 'job1234567890' }]);
-    expect(wrapper.find('.ask-list-status').text()).toContain('2 ways');
+    expect(wrapper.find('[role="progressbar"]').exists()).toBe(true);
 
     vi.advanceTimersByTime(4000);
     await flushPromises();
@@ -104,7 +104,7 @@ describe('Ask Claude for a list', () => {
     expect(rows[0].text()).toContain('1.25');
     expect(rows[0].text()).toContain('the worst');
     expect(rows[0].find('img').attributes('src')).toContain('/m.jpg');
-    expect(wrapper.find('.ask-list-leave').exists()).toBe(false);
+    expect(wrapper.find('.ask-list-leave:not(.ask-list-usual)').exists()).toBe(false);
     // Its notification, if one is still showing, is taken down.
     expect(closed[0]('list-job1234567890')).toBe(true);
     // Nothing shared until asked.
@@ -119,7 +119,7 @@ describe('Ask Claude for a list', () => {
     await flushPromises();
     await wrapper.find('form').trigger('submit');
     await flushPromises();
-    expect(wrapper.find('.ask-list-leave').text()).toContain('A notification will say when it\'s ready');
+    expect(wrapper.find('.ask-list-leave:not(.ask-list-usual)').text()).toContain('A notification will say when it\'s ready');
     wrapper.unmount();
   });
 
@@ -134,11 +134,12 @@ describe('Ask Claude for a list', () => {
 
   it('picks up a list still being made when the screen is opened again', async () => {
     localStorage.setItem('cinemaroll.askLists', JSON.stringify([{ id: 'job1234567890', prompt: 'my bottom 1', status: 'working', createdAt: Date.now() }]));
-    postToAi.mockResolvedValueOnce(job('working', { searches: 1 }));
+    postToAi.mockResolvedValueOnce(job('working', { searches: 1, trace: [{ search: 's1', asked: { order: 'asc' }, total: 2, shown: 1 }] }));
     const wrapper = mountScreen({});
     await flushPromises();
     expect(postToAi.mock.calls[0][0]).toBe('/list-job');
-    expect(wrapper.find('.ask-list-status').text()).toContain('1 way');
+    expect(wrapper.find('.ask-list-status').text()).toContain('Working out the answer');
+    expect(wrapper.find('[data-testid="progress-steps"]').text()).toContain('Searched your films: 2 films');
     wrapper.unmount();
   });
 
@@ -209,6 +210,17 @@ describe('Ask Claude for a list', () => {
     await wrapper.find('.share-button').trigger('click');
     await flushPromises();
     expect(postToAi.mock.calls[1][1].judged).toBe(true);
+  });
+
+  // Matt, 2026-12-26: "a little progress bar as it fills up, or at least ... a clear indication".
+  it('shows a bar, what it is doing, and each lookup so far while the answer is made', async () => {
+    postToAi.mockResolvedValueOnce(job('working', { searches: 2, trace: [{ search: 's1', asked: { keyword: 'twist ending' }, total: 8, shown: 8 }, { titles: 1585, asked: {} }] }));
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    expect(wrapper.find('[role="progressbar"]').exists()).toBe(true);
+    expect(wrapper.find('.ask-list-status').text()).toContain('Choosing the films that fit');
+    expect(wrapper.findAll('[data-testid="progress-steps"] li').map((li) => li.text())).toEqual(['Searched twist ending: 8 films', 'Read 1,585 titles']);
+    wrapper.unmount();
   });
 
   it('a list with no films shows why, not "nothing matched"', async () => {
