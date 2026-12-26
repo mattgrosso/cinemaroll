@@ -35,7 +35,9 @@
     <section v-if="list && !asking" class="ask-list-result">
       <h2 class="result-title">{{ list.title }}</h2>
       <p v-if="list.intro" class="result-intro">{{ list.intro }}</p>
-      <p v-if="!list.films.length" class="result-empty">Nothing in your films matched that. Try asking another way.</p>
+      <p v-if="list.caveat" class="result-caveat" data-testid="list-caveat">{{ list.caveat }}</p>
+      <p v-if="list.matched > list.films.length" class="result-caveat" data-testid="list-cut">This shows the first {{ list.films.length.toLocaleString() }} of {{ list.matched.toLocaleString() }} films that fit. Ask for a narrower list to see the rest.</p>
+      <p v-if="!list.films.length && !list.caveat" class="result-empty">Nothing in your films matched that. Try asking another way.</p>
 
       <div v-if="list.films.length" class="result-share">
         <template v-if="!shareUrl">
@@ -530,6 +532,13 @@ export default {
 .result-empty {
   color: #ccc;
   margin: 0 0 0.9rem;
+}
+
+.result-caveat {
+  border-left: 3px solid #f0c674;
+  color: #f3dca4;
+  margin: 0 0 0.9rem;
+  padding-left: 0.6rem;
 }
 
 .result-share {

@@ -23,16 +23,20 @@
 const search = require('./askListSearch');
 
 const MODEL = 'claude-opus-5-5';
-const MAX_TURNS = 8;
+const MAX_TURNS = 10;
 // What a request may carry. A turn's tool result is at most 60 rows of short
 // text; anything bigger is someone using this as a general Claude endpoint.
 const MAX_PROMPT = 400;
 const MAX_BODY_CHARS = 120000;
-const MAX_FILMS = 100;
+// A list's longest (was 100 until 2026-12-26, when "everything I saw for the first time this year", 339
+// films, came back as a titled list of nothing). Claude names at most ~100 by hand; a longer list is
+// "every film that search matched" (finish_list's allFrom), filled in here.
+const MAX_FILMS = 500;
+const MAX_BY_HAND = 100;
 
 const SEARCH_TOOL = {
   name: 'search_my_films',
-  description: 'Search the films he has rated. Every filter is optional and they combine (AND). Returns matching rows, sorted, with the total that matched. Each row: id, title, year, score (his score out of 10), rank (1 is his favourite), directors, genres, runtime, times watched, last watched, mediums and tags of his viewings. Call it as often as you need.',
+  description: 'Search the films he has rated. Every filter is optional and they combine (AND). Returns the search\'s name ("s1", "s2"...), the total that matched, and a page of matching rows, sorted. Each row: id, title, year, score (his score out of 10), rank (1 is his favourite), directors, genres, runtime, times watched, last watched, first watched when that is another day, mediums and tags of his viewings. Call it as often as you need.',
   strict: true,
   input_schema: {
     type: 'object',
@@ -52,6 +56,7 @@ const SEARCH_TOOL = {
       watchedTo: { type: 'string', description: 'Watched on or before this day, YYYY-MM-DD.' },
       medium: { type: 'string', description: 'How it was watched, e.g. "Theater".' },
       tag: { type: 'string', description: 'A tag he put on a viewing.' },
+      firstWatch: { type: 'boolean', description: 'true: watchedFrom, watchedTo, medium and tag must fit the FIRST time he ever watched the film. "Films I saw for the first time in 2026" is firstWatch true with 2026\'s dates.' },
       minScore: { type: 'number' },
       maxScore: { type: 'number' },
       minRuntime: { type: 'integer', description: 'Minutes.' },
@@ -59,7 +64,8 @@ const SEARCH_TOOL = {
       minWatches: { type: 'integer', description: 'Seen at least this many times.' },
       sortBy: { type: 'string', enum: ['score', 'watched', 'firstWatched', 'released', 'title', 'watches', 'runtime', 'revenue'], description: 'Default score (best first).' },
       order: { type: 'string', enum: ['desc', 'asc'], description: 'asc gives worst, oldest, shortest first.' },
-      limit: { type: 'integer', description: 'Default 25, at most 60.' }
+      limit: { type: 'integer', description: 'Rows in the page. Default 25, at most 100.' },
+      offset: { type: 'integer', description: 'Skip this many rows, to read the next page of the same search.' }
     },
     required: []
   }
@@ -93,16 +99,37 @@ const FINISH_TOOL = {
   }
 };
 
-const system = (today) => `You make lists from one person's own film library in Cinema Roll, an app where he rates every film he watches. He asks in plain words, often by voice ("my bottom 10", "every Paul Newman film best to worst", "what I saw in theaters this year"). Today is ${today}.
+// The finish tool a job gets: the same, plus allFrom, which only the server can fill in.
+const JOB_FINISH_TOOL = {
+  ...FINISH_TOOL,
+  input_schema: {
+    ...FINISH_TOOL.input_schema,
+    properties: {
+      ...FINISH_TOOL.input_schema.properties,
+      allFrom: { type: 'string', description: 'The name of one of your searches ("s3") when the list is EVERY film that search matched, in that search\'s order: all of them are filled in for you, however many, so `films` holds only the few that get a note (or none). Empty string when you are naming the films yourself.' }
+      ,
+      caveat: { type: 'string', description: 'Empty when the list is what he asked for. Otherwise one or two plain sentences, to him, saying what you could not do and why, or what this list leaves out (shown on his page, not on the shared one).' }
+    },
+    required: ['title', 'intro', 'films', 'allFrom', 'caveat']
+  }
+};
+
+const JOB_RULES = `
+- A list of everything that fits ("all the films I saw this year", "every horror film I own") or of more than ${MAX_BY_HAND} films: make ONE search whose filters and sort are the list, then finish with allFrom set to that search's name. You never need to read every row or page through them, and you cannot name more than ${MAX_BY_HAND} films yourself. Up to ${MAX_FILMS} films are filled in; say so in the intro if the search matched more.
+- Use offset only when you really must read past the first page to choose.
+- When his tags include one for a first-time watch (like "New to me"), "never seen before", "new to me" or "first time" means a viewing carrying that tag, not the date of his first logged viewing: he saw many films before he kept this log. Without such a tag, use firstWatch.
+- Be honest about limits. The rows are all you know about his films: not his separate category scores, not awards, not where a film is set, not what each viewing scored, and you can list films only, not people or counts. If the ask needs something you don't have, never fake it or guess: make the closest list you honestly can and say in caveat what it is missing, or, if nothing useful can be made, finish with no films and say why in caveat and what he could ask instead.`;
+
+const system = (today, job = false) => `You make lists from one person's own film library in Cinema Roll, an app where he rates every film he watches. He asks in plain words, often by voice ("my bottom 10", "every Paul Newman film best to worst", "what I saw in theaters this year"). Today is ${today}.
 
 Find the films with search_my_films, as many searches as it takes, then call finish_list once. Never answer in prose and never ask what he meant: if the ask is loose, choose the reading a friend would expect and say it in the intro.
 
 - Only films that came back from a search (or, when he is changing a list, films already on it), by their id. Never add a film from memory.
 - When he is changing a list you made, keep everything he didn't ask to change (its order, its length, its notes) and search only for what the change needs.
-- "Best", "favourite", "top" means his score, highest first; "worst", "bottom", "least favourite" means lowest first. Keep the number he asked for; with no number, use 10, or all of them for a small set (up to ${MAX_FILMS}).
+- "Best", "favourite", "top" means his score, highest first; "worst", "bottom", "least favourite" means lowest first. Keep the number he asked for; with no number, use 10, or all of them for a small set (up to ${MAX_BY_HAND}).
 - A list ordered by something else (date, runtime) says so in the intro.
 - The page already shows each film's title, year and score, so a note never repeats them. A note says something else from the rows (seen five times, first watched in a theater, his favourite of the director's) or is left empty; most notes on a plain ranked list are empty. No exclamation marks.
-- The title is his, in the first person when natural ("My bottom 10").`;
+- The title is his, in the first person when natural ("My bottom 10").${job ? JOB_RULES : ''}`;
 
 const LAST_TURN_NOTE = { role: 'system', content: 'This is your last turn: call finish_list now with what you have.' };
 
@@ -140,23 +167,25 @@ function checkedMessages (body) {
  * be answered with search results), { list } once it has finished, or
  * { error }.
  */
-async function modelTurn (client, messages, { lastTurn = false, now = Date.now() } = {}) {
+async function modelTurn (client, messages, { lastTurn = false, now = Date.now(), job = false } = {}) {
   const message = await client.messages.create({
     model: MODEL,
-    max_tokens: 6000,
+    max_tokens: job ? 16000 : 6000,
     // The system prompt must be the same on every turn: Opus binds its thinking
     // blocks to it, and a changed one 400s with "Invalid `signature` in `thinking`
     // block" (Sentry, 2026-12-25). The last-turn note goes in as a
     // mid-conversation system message after the search results instead.
-    system: system(todayIn(now)),
-    tools: [SEARCH_TOOL, FINISH_TOOL],
+    system: system(todayIn(now), job),
+    tools: [SEARCH_TOOL, job ? JOB_FINISH_TOOL : FINISH_TOOL],
     // Forced tool choice is refused by this model family; the prompt names the tools and `strict` keeps the shape.
     tool_choice: { type: 'auto' },
     messages: lastTurn && messages.length > 1 ? [...messages, LAST_TURN_NOTE] : messages
   });
   const content = (message.content || []).filter((block) => ['text', 'tool_use', 'thinking', 'redacted_thinking'].includes(block?.type));
+  // Out of room mid-answer: a half-written list must never pass for a finished one.
+  if (message.stop_reason === 'max_tokens') return { error: 'That list was too long to write out. Try asking for fewer films.' };
   const finish = content.find((block) => block.type === 'tool_use' && block.name === FINISH_TOOL.name);
-  if (finish) return { list: cleanList(finish.input) };
+  if (finish) return { list: cleanList(finish.input), caveat: typeof finish.input?.caveat === 'string' ? finish.input.caveat.trim().slice(0, 400) : '', allFrom: typeof finish.input?.allFrom === 'string' ? finish.input.allFrom.trim() : '' };
   const searches = content.filter((block) => block.type === 'tool_use' && block.name === SEARCH_TOOL.name);
   if (!searches.length || lastTurn) return { error: 'No list came back. Try asking another way.' };
   return { turn: { role: 'assistant', content } };
@@ -189,28 +218,45 @@ async function makeList (client, { prompt, rows, earlier = null, now = Date.now(
   const overview = JSON.stringify(search.libraryOverview(rows)).slice(0, 4000);
   const messages = [{ role: 'user', content: firstAsk(ask, overview, earlier) }];
   let searches = 0;
+  const asked = new Map(); // "s3" → that search's words, for a list that is all of it
   for (let i = 0; i < MAX_TURNS; i++) {
     const refused = await beforeTurn(i);
     if (refused) return { error: refused };
-    const answer = await modelTurn(client, messages, { lastTurn: i === MAX_TURNS - 1, now });
+    const answer = await modelTurn(client, messages, { lastTurn: i === MAX_TURNS - 1, now, job: true });
     if (answer.list) {
-      const resolved = search.resolveList(rows, answer.list);
+      const whole = asked.get(answer.allFrom);
+      const resolved = whole ? search.resolveAll(rows, whole, answer.list, MAX_FILMS) : search.resolveList(rows, answer.list);
       return {
         list: {
           title: resolved.title,
           intro: resolved.intro,
           total: rows.length,
+          ...(whole && resolved.matched > resolved.films.length ? { matched: resolved.matched } : {}),
+          ...(answer.caveat ? { caveat: answer.caveat } : {}),
           films: resolved.films.map(({ id, title, year, poster, score, rank, note }) => ({ id, title, year, poster, score, rank, note }))
         }
       };
     }
     if (answer.error) return { error: answer.error };
-    const results = search.answerTurn(rows, answer.turn);
+    const results = answerNamed(rows, answer.turn, asked);
     searches += results.content.length;
     messages.push(answer.turn, results);
     await afterTurn({ searches });
   }
   return { error: 'That took too many tries. Try asking more simply.' };
+}
+
+/** A turn's searches answered, each under a name ("s1", "s2"...) finish_list's allFrom can point at. */
+function answerNamed (rows, turn, asked) {
+  return {
+    role: 'user',
+    content: (turn?.content || []).filter((block) => block.type === 'tool_use').map((block) => {
+      const name = `s${asked.size + 1}`;
+      const { limit, offset, ...words } = block.input || {};
+      asked.set(name, words);
+      return { type: 'tool_result', tool_use_id: block.id, content: JSON.stringify({ search: name, ...search.searchFilms(rows, block.input || {}) }) };
+    })
+  };
 }
 
 // --- Changing a list (2026-12-22) -------------------------------------------
@@ -404,4 +450,4 @@ ${items ? `<ol>${items}</ol>` : ''}
 // iMessage's fetcher calls itself "facebookexternalhit ... Twitterbot".
 const isPreviewBot = (userAgent) => /facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|discordbot|whatsapp|telegrambot|linkedinbot|skypeuripreview|applebot|embedly|pinterest|redditbot|mastodon|googlebot|bingbot/i.test(String(userAgent || ''));
 
-module.exports = { MODEL, MAX_TURNS, ROWS_REUSE_MS, firstAsk, changePlan, MAX_FILMS, MAX_PROMPT, SEARCH_TOOL, FINISH_TOOL, checkedMessages, modelTurn, askListTurn, makeList, cleanList, sharedListRecord, todayIn, jobAnswer, chunks, previewPage, isPreviewBot };
+module.exports = { JOB_FINISH_TOOL, MAX_BY_HAND, answerNamed, MODEL, MAX_TURNS, ROWS_REUSE_MS, firstAsk, changePlan, MAX_FILMS, MAX_PROMPT, SEARCH_TOOL, FINISH_TOOL, checkedMessages, modelTurn, askListTurn, makeList, cleanList, sharedListRecord, todayIn, jobAnswer, chunks, previewPage, isPreviewBot };

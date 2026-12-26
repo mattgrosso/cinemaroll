@@ -3,9 +3,9 @@
 // copy of these rows (aws-lambda/askListSearch.js is its generated twin).
 // Pure: the store hands in the entries, their scores and ranks.
 import { studioNamesFor } from './distributors.js';
-import { fold, matches, ROLES, filterRows, sortRows, briefRow, searchFilms, libraryOverview, resolveList, answerTurn, cleanRows } from './askListSearch.js';
+import { fold, matches, ROLES, filterRows, sortRows, briefRow, searchFilms, allFilms, libraryOverview, resolveList, resolveAll, answerTurn, cleanRows } from './askListSearch.js';
 
-export { fold, matches, ROLES, filterRows, sortRows, briefRow, searchFilms, libraryOverview, resolveList, answerTurn, cleanRows };
+export { fold, matches, ROLES, filterRows, sortRows, briefRow, searchFilms, allFilms, libraryOverview, resolveList, resolveAll, answerTurn, cleanRows };
 
 const list = (value) => (Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value) : []).filter(Boolean);
 const names = (value) => list(value).map((item) => (typeof item === 'string' ? item : item.name || item.title || item.english_name)).filter(Boolean);

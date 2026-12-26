@@ -73,8 +73,8 @@ describe('a shared list', () => {
     expect(sharedListRecord({ films: [] })).toBeNull();
   });
 
-  it('cleanList caps at 100 films', () => {
-    expect(cleanList({ films: Array.from({ length: 150 }, (_, i) => ({ id: i, note: '' })) }).films).toHaveLength(100);
+  it('cleanList caps at 500 films', () => {
+    expect(cleanList({ films: Array.from({ length: 650 }, (_, i) => ({ id: i, note: '' })) }).films).toHaveLength(500);
   });
 });
 
@@ -101,8 +101,50 @@ describe('making a whole list here', () => {
     expect(second[0].content).toContain('"films":3');
     expect(second[2].content[0].type).toBe('tool_result');
     expect(JSON.parse(second[2].content[0].content).films.map((f) => f.title)).toEqual(['Movie 43']);
+    expect(JSON.parse(second[2].content[0].content).search).toBe('s1');
     expect(progress).toEqual([{ searches: 1 }]);
     expect(made.list).toEqual({ title: 'My bottom 1', intro: 'Lowest first.', total: 3, films: [{ id: 2, title: 'Movie 43', year: 2000, poster: '/p2.jpg', score: 1.1, rank: 3, note: 'the worst' }] });
+  });
+
+  // Report 2026-12-26: "all the movies that I have watched in 2026 that I have never watched before" found 339
+  // films and came back as a titled list of nothing (100 at most, a page of 60 to read from).
+  it('a list can be every film a search matched, filled in here', async () => {
+    const big = Array.from({ length: 339 }, (_, i) => row(i + 1, `Film ${i + 1}`, 5, { viewings: [{ date: `2026-01-${String((i % 28) + 1).padStart(2, '0')}`, medium: 'Theater', tags: ['New to me'] }] }));
+    const rows = [...big, row(900, 'Old favourite', 9, { viewings: [{ date: '2019-05-05', medium: 'Theater', tags: [] }, { date: '2026-03-03', medium: 'Theater', tags: [] }] })];
+    const words = { tag: 'New to me', watchedFrom: '2026-01-01', watchedTo: '2026-12-31', sortBy: 'firstWatched', order: 'asc' };
+    const client = scripted([search('a', { title: 'nothing' }), search('b', { ...words, limit: 5 })], [{ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'New in 2026', intro: 'All of them.', films: [{ id: 1, note: 'the first' }], allFrom: 's2', caveat: '' } }]);
+    const made = await makeList(client, { prompt: 'everything new to me this year', rows });
+    const told = JSON.parse(client.messages.create.mock.calls[1][0].messages[2].content[1].content);
+    expect(told).toMatchObject({ search: 's2', total: 339 });
+    expect(told.films).toHaveLength(5);
+    expect(made.list.films).toHaveLength(339);
+    expect(made.list.films.some((film) => film.id === 900)).toBe(false);
+    expect(made.list.films.find((film) => film.id === 1).note).toBe('the first');
+    expect(made.list.matched).toBeUndefined();
+    const call = client.messages.create.mock.calls[0][0];
+    expect(call.tools[1].input_schema.required).toContain('allFrom');
+    expect(call.max_tokens).toBeGreaterThanOrEqual(16000);
+  });
+
+  it('says so when more fit than a list holds, and passes on what Claude could not do', async () => {
+    const rows = Array.from({ length: 620 }, (_, i) => row(i + 1, `Film ${i + 1}`, 5));
+    const client = scripted([search('a', {})], [{ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'All', intro: 'Everything.', films: [], allFrom: 's1', caveat: 'I can\'t see your awards.' } }]);
+    const made = await makeList(client, { prompt: 'all', rows });
+    expect(made.list.films).toHaveLength(500);
+    expect(made.list.matched).toBe(620);
+    expect(made.list.caveat).toBe('I can\'t see your awards.');
+  });
+
+  it('a search name Claude made up falls back to the films it named', async () => {
+    const client = scripted([search('a', {})], [{ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'T', intro: '', films: [{ id: 2, note: '' }], allFrom: 's9', caveat: '' } }]);
+    const made = await makeList(client, { prompt: 'x', rows: library });
+    expect(made.list.films.map((film) => film.id)).toEqual([2]);
+  });
+
+  it('an answer cut off for room is an error, never a half list', async () => {
+    const create = vi.fn().mockResolvedValueOnce({ stop_reason: 'max_tokens', content: [finish([{ id: 2, note: '' }])] });
+    const made = await makeList({ messages: { create } }, { prompt: 'x', rows: library });
+    expect(made.error).toMatch(/too long/);
   });
 
   it('stops when the daily cap refuses a turn', async () => {

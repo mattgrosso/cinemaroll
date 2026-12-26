@@ -59,7 +59,10 @@ export function filterRows (rows, q = {}) {
     if ((given(q.minRuntime) || given(q.maxRuntime)) && !within(row.runtime, q.minRuntime, q.maxRuntime)) return false;
     if (given(q.minWatches) && row.viewings.length < q.minWatches) return false;
     if (given(q.watchedFrom) || given(q.watchedTo) || given(q.medium) || given(q.tag)) {
-      const seen = row.viewings.some((v) =>
+      // firstWatch: the dates, medium and tag must fit the FIRST time he saw it ("films I saw for the first time
+      // this year"; report 2026-12-26: without it Claude sliced the year into searches and ran out of turns).
+      const first = firstViewing(row);
+      const seen = (q.firstWatch === true ? (first ? [first] : []) : row.viewings).some((v) =>
         (!given(q.watchedFrom) || (v.date && v.date >= q.watchedFrom)) &&
         (!given(q.watchedTo) || (v.date && v.date <= q.watchedTo)) &&
         (!given(q.medium) || matches(q.medium, v.medium)) &&
@@ -70,8 +73,9 @@ export function filterRows (rows, q = {}) {
   });
 }
 
+const firstViewing = (row) => row.viewings.reduce((best, v) => (v.date && (!best || v.date < best.date) ? v : best), null);
 const lastSeen = (row) => row.viewings.reduce((best, v) => (v.date && v.date > best ? v.date : best), '');
-const firstSeen = (row) => row.viewings.find((v) => v.date)?.date || '';
+const firstSeen = (row) => firstViewing(row)?.date || '';
 // Each sort's natural order is "most first" (title: A first); `asc` flips it.
 const SORTS = {
   score: (a, b) => (b.score ?? -1) - (a.score ?? -1),
@@ -101,6 +105,8 @@ export function briefRow (row) {
   out.watched = row.viewings.length;
   const last = lastSeen(row);
   if (last) out.lastWatched = last;
+  const first = firstSeen(row);
+  if (first && first !== last) out.firstWatched = first;
   const mediums = [...new Set(row.viewings.map((v) => v.medium).filter(Boolean))];
   if (mediums.length) out.mediums = mediums;
   const tags = [...new Set(row.viewings.flatMap((v) => v.tags))];
@@ -110,9 +116,19 @@ export function briefRow (row) {
 
 /** One search_my_films call, answered. */
 export function searchFilms (rows, args = {}) {
-  const found = sortRows(filterRows(rows, args), args.sortBy, args.order);
-  const limit = Math.min(Math.max(Number(args.limit) || 25, 1), 60);
-  return { total: found.length, films: found.slice(0, limit).map(briefRow) };
+  const found = allFilms(rows, args);
+  const limit = Math.min(Math.max(Number(args.limit) || 25, 1), MAX_SEARCH_ROWS);
+  const offset = Math.min(Math.max(Math.floor(Number(args.offset) || 0), 0), found.length);
+  const out = { total: found.length, films: found.slice(offset, offset + limit).map(briefRow) };
+  if (offset) out.offset = offset;
+  return out;
+}
+
+export const MAX_SEARCH_ROWS = 100;
+
+/** Every row a search matches, in its order: what `limit` and `offset` cut a page from. */
+export function allFilms (rows, args = {}) {
+  return sortRows(filterRows(rows, args), args.sortBy, args.order);
 }
 
 /** A little about the library, sent with the ask so Claude knows the words in it. */
@@ -145,6 +161,20 @@ export function resolveList (rows, list) {
     return { id: row.id, dbKey: row.dbKey, title: row.title, year: row.year, poster: row.poster, score: row.score, rank: row.rank, note: pick.note || '' };
   }).filter(Boolean);
   return { title: list?.title || 'My list', intro: list?.intro || '', films };
+}
+
+/**
+ * A list that is EVERY film a search matched, in that search's order (report
+ * 2026-12-26: 339 first-time watches came back as a titled list of nothing,
+ * since Claude sees a page of rows and could name 100 films at most). The
+ * server fills it in from the search's own words; `list.films` only lends its
+ * notes. At most `max` films.
+ */
+export function resolveAll (rows, args, list, max = 500) {
+  const notes = new Map((list?.films || []).map((pick) => [Number(pick.id), pick.note || '']));
+  const found = allFilms(rows, args);
+  const films = found.slice(0, max).map((row) => ({ id: row.id, dbKey: row.dbKey, title: row.title, year: row.year, poster: row.poster, score: row.score, rank: row.rank, note: notes.get(row.id) || '' }));
+  return { title: list?.title || 'My list', intro: list?.intro || '', films, matched: found.length };
 }
 
 /** The tool results for one model turn: every search it asked for, answered. */

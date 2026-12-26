@@ -62,11 +62,30 @@ describe('answering a search', () => {
     expect(filterRows(rows, { minWatches: 2 }).map((r) => r.title)).toEqual(['Cool Hand Luke']);
   });
 
-  it('caps a page at 60 rows and keeps each row short', () => {
+  it('firstWatch holds the dates and tag to the first time he saw it', () => {
+    const seen = (id, title, ratings) => entry(id, title, 5, { ratings });
+    const some = libraryRows([
+      seen(1, 'New this year', [{ date: '2026-02-02T12:00:00', medium: 'Theater', tags: [] }]),
+      seen(2, 'Old friend', [{ date: '2019-01-01T12:00:00', medium: 'Streaming', tags: [] }, { date: '2026-03-03T12:00:00', medium: 'Theater', tags: [] }]),
+      seen(3, 'Last year', [{ date: '2025-06-06T12:00:00', medium: 'Theater', tags: [] }])
+    ], { scoreOf: (e) => e.score });
+    const year = { watchedFrom: '2026-01-01', watchedTo: '2026-12-31' };
+    expect(filterRows(some, year).map((r) => r.title).sort()).toEqual(['New this year', 'Old friend']);
+    expect(filterRows(some, { ...year, firstWatch: true }).map((r) => r.title)).toEqual(['New this year']);
+    const brief = searchFilms(some, { title: 'Old friend' }).films[0];
+    expect(brief).toMatchObject({ firstWatched: '2019-01-01', lastWatched: '2026-03-03' });
+  });
+
+  it('caps a page at 100 rows, reads on with offset, and keeps each row short', () => {
     const many = libraryRows(Array.from({ length: 90 }, (_, i) => entry(100 + i, `Film ${i}`, i / 10)), { scoreOf: (e) => e.score });
     const answer = searchFilms(many, { limit: 500 });
     expect(answer.total).toBe(90);
-    expect(answer.films).toHaveLength(60);
+    expect(answer.films).toHaveLength(90);
+    const more = Array.from({ length: 150 }, (_, i) => ({ ...many[0], id: 5000 + i }));
+    expect(searchFilms(more, { limit: 500 }).films).toHaveLength(100);
+    const next = searchFilms(more, { limit: 100, offset: 100 });
+    expect(next).toMatchObject({ total: 150, offset: 100 });
+    expect(next.films).toHaveLength(50);
     expect(Object.keys(answer.films[0])).not.toContain('cast');
   });
 
