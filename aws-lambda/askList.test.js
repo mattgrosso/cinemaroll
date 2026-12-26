@@ -102,7 +102,8 @@ describe('making a whole list here', () => {
     expect(second[2].content[0].type).toBe('tool_result');
     expect(JSON.parse(second[2].content[0].content).films.map((f) => f.title)).toEqual(['Movie 43']);
     expect(JSON.parse(second[2].content[0].content).search).toBe('s1');
-    expect(progress).toEqual([{ searches: 1 }]);
+    expect(progress).toEqual([{ searches: 1, trace: [{ search: 's1', asked: { sortBy: 'score', order: 'asc', limit: 1 }, total: 3, shown: 1 }] }]);
+    expect(made.allFrom).toBe('');
     expect(made.list).toEqual({ title: 'My bottom 1', intro: 'Lowest first.', total: 3, films: [{ id: 2, title: 'Movie 43', year: 2000, poster: '/p2.jpg', score: 1.1, rank: 3, note: 'the worst' }] });
   });
 

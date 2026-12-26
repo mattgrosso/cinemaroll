@@ -219,6 +219,7 @@ async function makeList (client, { prompt, rows, earlier = null, now = Date.now(
   const messages = [{ role: 'user', content: firstAsk(ask, overview, earlier) }];
   let searches = 0;
   const asked = new Map(); // "s3" → that search's words, for a list that is all of it
+  const trace = []; // every search and how many it found, kept on the job for troubleshooting (ask-list-try prints it)
   for (let i = 0; i < MAX_TURNS; i++) {
     const refused = await beforeTurn(i);
     if (refused) return { error: refused };
@@ -227,6 +228,7 @@ async function makeList (client, { prompt, rows, earlier = null, now = Date.now(
       const whole = asked.get(answer.allFrom);
       const resolved = whole ? search.resolveAll(rows, whole, answer.list, MAX_FILMS) : search.resolveList(rows, answer.list);
       return {
+        allFrom: whole ? answer.allFrom : '',
         list: {
           title: resolved.title,
           intro: resolved.intro,
@@ -238,23 +240,25 @@ async function makeList (client, { prompt, rows, earlier = null, now = Date.now(
       };
     }
     if (answer.error) return { error: answer.error };
-    const results = answerNamed(rows, answer.turn, asked);
+    const results = answerNamed(rows, answer.turn, asked, trace);
     searches += results.content.length;
     messages.push(answer.turn, results);
-    await afterTurn({ searches });
+    await afterTurn({ searches, trace });
   }
   return { error: 'That took too many tries. Try asking more simply.' };
 }
 
 /** A turn's searches answered, each under a name ("s1", "s2"...) finish_list's allFrom can point at. */
-function answerNamed (rows, turn, asked) {
+function answerNamed (rows, turn, asked, trace = null) {
   return {
     role: 'user',
     content: (turn?.content || []).filter((block) => block.type === 'tool_use').map((block) => {
       const name = `s${asked.size + 1}`;
       const { limit, offset, ...words } = block.input || {};
+      const found = search.searchFilms(rows, block.input || {});
       asked.set(name, words);
-      return { type: 'tool_result', tool_use_id: block.id, content: JSON.stringify({ search: name, ...search.searchFilms(rows, block.input || {}) }) };
+      if (trace) trace.push({ search: name, asked: block.input || {}, total: found.total, shown: found.films.length });
+      return { type: 'tool_result', tool_use_id: block.id, content: JSON.stringify({ search: name, ...found }) };
     })
   };
 }
@@ -375,6 +379,7 @@ function jobAnswer (id, record) {
     searches: Number(record?.searches) || 0,
     createdAt: Number(record?.createdAt) || null,
     asks: Array.isArray(record?.asks) ? record.asks : [],
+    trace: Array.isArray(record?.trace) ? record.trace.slice(0, 80) : [],
     from: record?.from ? { id: record.from, title: record.fromTitle || '' } : null,
     list: record?.status === 'done' ? record.list || null : null,
     error: record?.status === 'failed' ? record.error || 'Something went wrong making the list. Try again.' : null

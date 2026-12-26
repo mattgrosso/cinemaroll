@@ -980,9 +980,9 @@ const runListJob = async (id) => {
         const blocked = await checkListQuota(record.owner);
         return blocked ? listQuotaMessage(blocked) : null;
       },
-      afterTurn: ({ searches }) => save({ searches }).catch(() => {})
+      afterTurn: ({ searches, trace }) => save({ searches, trace }).catch(() => {})
     });
-    if (made.list) await save({ status: 'done', list: made.list, finishedAt: Date.now() });
+    if (made.list) await save({ status: 'done', list: made.list, allFrom: made.allFrom || '', finishedAt: Date.now() });
     else await save({ status: 'failed', error: made.error, finishedAt: Date.now() });
   } catch (error) {
     console.error('list job failed:', error?.name, error?.message);

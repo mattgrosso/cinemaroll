@@ -94,6 +94,7 @@ while (job.status === 'queued' || job.status === 'working') {
   job = (await post('/list-job', { id: start.body.id })).body;
 }
 const seconds = Math.round((Date.now() - started) / 1000);
+for (const step of job.trace || []) console.log(`  ${step.search}: ${JSON.stringify(step.asked)} → ${step.total} (${step.shown} shown)`);
 if (job.status !== 'done') {
   console.log(`FAILED after ${seconds}s and ${job.searches} searches: ${job.error}`);
   process.exit(2);
