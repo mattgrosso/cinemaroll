@@ -72,6 +72,12 @@ describe('answering a search', () => {
     const year = { watchedFrom: '2026-01-01', watchedTo: '2026-12-31' };
     expect(filterRows(some, year).map((r) => r.title).sort()).toEqual(['New this year', 'Old friend']);
     expect(filterRows(some, { ...year, firstWatch: true }).map((r) => r.title)).toEqual(['New this year']);
+    // Sorted by when watched under a filter, a film sits at its viewing that fits.
+    const mixed = libraryRows([
+      seen(1, 'Theater in March, home in June', [{ date: '2026-03-03T12:00:00', medium: 'Theater', tags: [] }, { date: '2026-06-06T12:00:00', medium: 'Streaming', tags: [] }]),
+      seen(2, 'Theater in April', [{ date: '2026-04-04T12:00:00', medium: 'Theater', tags: [] }])
+    ], { scoreOf: (e) => e.score });
+    expect(searchFilms(mixed, { medium: 'Theater', sortBy: 'watched', order: 'asc' }).films.map((r) => r.title)).toEqual(['Theater in March, home in June', 'Theater in April']);
     const brief = searchFilms(some, { title: 'Old friend' }).films[0];
     expect(brief).toMatchObject({ firstWatched: '2019-01-01', lastWatched: '2026-03-03' });
   });

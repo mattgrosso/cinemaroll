@@ -166,6 +166,23 @@ describe('Ask Claude for a list', () => {
     expect(wrapper.find('.ask-list-error').text()).toContain("That's all the lists for today");
   });
 
+  // Report 2026-12-26: a list beyond the feature came back as a title over nothing, with no word why.
+  it('says what Claude could not do, and when more films fit than the list holds', async () => {
+    postToAi.mockResolvedValueOnce(job('done', { list: { ...bottom, caveat: "I can't see your awards, so this is by score.", matched: 620, films: [{ id: 1, title: 'Heat', year: 1995, poster: '/h.jpg', score: 9.5, rank: 1, note: '' }] } }));
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="list-caveat"]').text()).toContain("can't see your awards");
+    expect(wrapper.find('[data-testid="list-cut"]').text()).toContain('the first 1 of 620');
+  });
+
+  it('a list with no films shows why, not "nothing matched"', async () => {
+    postToAi.mockResolvedValueOnce(job('done', { list: { ...bottom, caveat: 'I can only list films, not directors.', films: [] } }));
+    const wrapper = mountScreen({ job: 'job1234567890' });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="list-caveat"]').text()).toContain('only list films');
+    expect(wrapper.find('.result-empty').exists()).toBe(false);
+  });
+
   it('makes a plain link only when asked, so a text message can show its preview', async () => {
     postToAi
       .mockResolvedValueOnce(job('done', { list: { ...bottom, films: [{ id: 1, title: 'Heat', year: 1995, poster: '/h.jpg', score: 9.5, rank: 1, note: '' }] } }))

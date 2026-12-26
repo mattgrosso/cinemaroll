@@ -89,8 +89,19 @@ const SORTS = {
   revenue: (a, b) => (b.revenue || 0) - (a.revenue || 0)
 };
 
-function sortRows (rows, by = 'score', order) {
-  const sorted = [...rows].sort(SORTS[by] || SORTS.score);
+/**
+ * `q`: the search's own words. Sorted by "watched" under a date, medium or tag
+ * filter, a film is placed by its latest viewing that FITS the filter, not its
+ * latest of all ("what I saw in a theater this year" put a film by a later
+ * viewing at home).
+ */
+function sortRows (rows, by = 'score', order, q = null) {
+  const narrowed = by === 'watched' && q && (given(q.watchedFrom) || given(q.watchedTo) || given(q.medium) || given(q.tag));
+  const fits = (v) => v.date &&
+    (!given(q.watchedFrom) || v.date >= q.watchedFrom) && (!given(q.watchedTo) || v.date <= q.watchedTo) &&
+    (!given(q.medium) || matches(q.medium, v.medium)) && (!given(q.tag) || has(v.tags, q.tag));
+  const when = (row) => row.viewings.reduce((best, v) => (fits(v) && v.date > best ? v.date : best), '') || lastSeen(row);
+  const sorted = [...rows].sort(narrowed ? (a, b) => when(b).localeCompare(when(a)) : (SORTS[by] || SORTS.score));
   const flip = by === 'title' ? order === 'desc' : order === 'asc';
   return flip ? sorted.reverse() : sorted;
 }
@@ -149,7 +160,7 @@ const MAX_SEARCH_ROWS = 100;
 /** Every row a search matches, in its order: what `limit` and `offset` cut a page from. */
 function allFilms (rows, said = {}) {
   const args = cleanSearch(said);
-  return sortRows(filterRows(rows, args), args.sortBy, args.order);
+  return sortRows(filterRows(rows, args), args.sortBy, args.order, args);
 }
 
 /** A little about the library, sent with the ask so Claude knows the words in it. */

@@ -111,14 +111,15 @@ const JOB_FINISH_TOOL = {
       ...FINISH_TOOL.input_schema.properties,
       allFrom: { type: 'string', description: 'The name of one of your searches ("s3") when the list is EVERY film that search matched, in that search\'s order: all of them are filled in for you, however many, so `films` holds only the few that get a note (or none). Empty string when you are naming the films yourself.' }
       ,
+      allCount: { type: 'integer', description: 'With allFrom: how many films to take from the top of that search. 0 takes every film it matched ("all my horror films"); 10 takes its first ten ("my bottom 10"). 0 when allFrom is empty.' },
       caveat: { type: 'string', description: 'Empty when the list is what he asked for. Otherwise one or two plain sentences, to him, saying what you could not do and why, or what this list leaves out (shown on his page, not on the shared one).' }
     },
-    required: ['title', 'intro', 'films', 'allFrom', 'caveat']
+    required: ['title', 'intro', 'films', 'allFrom', 'allCount', 'caveat']
   }
 };
 
 const JOB_RULES = `
-- A list of everything that fits ("all the films I saw this year", "every horror film I own") or of more than ${MAX_BY_HAND} films: make ONE search whose filters and sort are the list, then finish with allFrom set to that search's name. You never need to read every row or page through them, and you cannot name more than ${MAX_BY_HAND} films yourself. Up to ${MAX_FILMS} films are filled in; say so in the intro if the search matched more.
+- A list of everything that fits ("all the films I saw this year", "every horror film I own") or of more than ${MAX_BY_HAND} films: make ONE search whose filters and sort are the list, then finish with allFrom set to that search's name and allCount 0. (allFrom with a count also works for a plain ranked list, "my bottom 10": allCount 10.) You never need to read every row or page through them, and you cannot name more than ${MAX_BY_HAND} films yourself. Up to ${MAX_FILMS} films are filled in; say so in the intro if the search matched more.
 - Use offset only when you really must read past the first page to choose.
 - When his tags include one for a first-time watch (like "New to me"), "never seen before", "new to me" or "first time" means a viewing carrying that tag, not the date of his first logged viewing: he saw many films before he kept this log. Without such a tag, use firstWatch.
 - Be honest about limits. The rows are all you know about his films: not his separate category scores, not awards, not where a film is set, not what each viewing scored, and you can list films only, not people or counts. If the ask needs something you don't have, never fake it or guess: make the closest list you honestly can and say in caveat what it is missing, or, if nothing useful can be made, finish with no films and say why in caveat and what he could ask instead.`;
@@ -188,7 +189,7 @@ async function modelTurn (client, messages, { lastTurn = false, now = Date.now()
   // Out of room mid-answer: a half-written list must never pass for a finished one.
   if (message.stop_reason === 'max_tokens') return { error: 'That list was too long to write out. Try asking for fewer films.' };
   const finish = content.find((block) => block.type === 'tool_use' && block.name === FINISH_TOOL.name);
-  if (finish) return { list: cleanList(finish.input), caveat: typeof finish.input?.caveat === 'string' ? finish.input.caveat.trim().slice(0, 400) : '', allFrom: typeof finish.input?.allFrom === 'string' ? finish.input.allFrom.trim() : '' };
+  if (finish) return { list: cleanList(finish.input), allCount: Number.isInteger(finish.input?.allCount) && finish.input.allCount > 0 ? finish.input.allCount : 0, caveat: typeof finish.input?.caveat === 'string' ? finish.input.caveat.trim().slice(0, 400) : '', allFrom: typeof finish.input?.allFrom === 'string' ? finish.input.allFrom.trim() : '' };
   const searches = content.filter((block) => block.type === 'tool_use' && block.name === SEARCH_TOOL.name);
   if (!searches.length || lastTurn) return { error: 'No list came back. Try asking another way.' };
   return { turn: { role: 'assistant', content } };
@@ -229,14 +230,14 @@ async function makeList (client, { prompt, rows, earlier = null, now = Date.now(
     const answer = await modelTurn(client, messages, { lastTurn: i === MAX_TURNS - 1, now, job: true });
     if (answer.list) {
       const whole = asked.get(answer.allFrom);
-      const resolved = whole ? search.resolveAll(rows, whole, answer.list, MAX_FILMS) : search.resolveList(rows, answer.list);
+      const resolved = whole ? search.resolveAll(rows, whole, answer.list, Math.min(answer.allCount || MAX_FILMS, MAX_FILMS)) : search.resolveList(rows, answer.list);
       return {
         allFrom: whole ? answer.allFrom : '',
         list: {
           title: resolved.title,
           intro: resolved.intro,
           total: rows.length,
-          ...(whole && resolved.matched > resolved.films.length ? { matched: resolved.matched } : {}),
+          ...(whole && !answer.allCount && resolved.matched > resolved.films.length ? { matched: resolved.matched } : {}),
           ...(answer.caveat ? { caveat: answer.caveat } : {}),
           films: resolved.films.map(({ id, title, year, poster, score, rank, note }) => ({ id, title, year, poster, score, rank, note }))
         }

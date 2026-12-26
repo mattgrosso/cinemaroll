@@ -113,7 +113,7 @@ describe('making a whole list here', () => {
     const big = Array.from({ length: 339 }, (_, i) => row(i + 1, `Film ${i + 1}`, 5, { viewings: [{ date: `2026-01-${String((i % 28) + 1).padStart(2, '0')}`, medium: 'Theater', tags: ['New to me'] }] }));
     const rows = [...big, row(900, 'Old favourite', 9, { viewings: [{ date: '2019-05-05', medium: 'Theater', tags: [] }, { date: '2026-03-03', medium: 'Theater', tags: [] }] })];
     const words = { tag: 'New to me', watchedFrom: '2026-01-01', watchedTo: '2026-12-31', sortBy: 'firstWatched', order: 'asc' };
-    const client = scripted([search('a', { title: 'nothing' }), search('b', { ...words, limit: 5 })], [{ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'New in 2026', intro: 'All of them.', films: [{ id: 1, note: 'the first' }], allFrom: 's2', caveat: '' } }]);
+    const client = scripted([search('a', { title: 'nothing' }), search('b', { ...words, limit: 5 })], [{ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'New in 2026', intro: 'All of them.', films: [{ id: 1, note: 'the first' }], allFrom: 's2', allCount: 0, caveat: '' } }]);
     const made = await makeList(client, { prompt: 'everything new to me this year', rows });
     const told = JSON.parse(client.messages.create.mock.calls[1][0].messages[2].content[1].content);
     expect(told).toMatchObject({ search: 's2', total: 339 });
@@ -129,11 +129,19 @@ describe('making a whole list here', () => {
 
   it('says so when more fit than a list holds, and passes on what Claude could not do', async () => {
     const rows = Array.from({ length: 620 }, (_, i) => row(i + 1, `Film ${i + 1}`, 5));
-    const client = scripted([search('a', {})], [{ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'All', intro: 'Everything.', films: [], allFrom: 's1', caveat: 'I can\'t see your awards.' } }]);
+    const client = scripted([search('a', {})], [{ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'All', intro: 'Everything.', films: [], allFrom: 's1', allCount: 0, caveat: 'I can\'t see your awards.' } }]);
     const made = await makeList(client, { prompt: 'all', rows });
     expect(made.list.films).toHaveLength(500);
     expect(made.list.matched).toBe(620);
     expect(made.list.caveat).toBe('I can\'t see your awards.');
+  });
+
+  // First live run of "my bottom 10": the search asked for 10 rows, allFrom named it, and 500 films came back.
+  it('allFrom with a count takes that many from the top of the search', async () => {
+    const client = scripted([search('a', { sortBy: 'score', order: 'asc', limit: 2 })], [{ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'My bottom 2', intro: '', films: [], allFrom: 's1', allCount: 2, caveat: '' } }]);
+    const made = await makeList(client, { prompt: 'my bottom 2', rows: library });
+    expect(made.list.films.map((film) => film.title)).toEqual(['Movie 43', 'Mid']);
+    expect(made.list.matched).toBeUndefined();
   });
 
   it('a search name Claude made up falls back to the films it named', async () => {
