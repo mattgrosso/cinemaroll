@@ -459,6 +459,19 @@ never reaches a preview fetcher): CloudFront's `/list/*` behavior sends it to th
 `location.replace`s a person to `#/list/<id>` (`SharedList.vue`, public, no sign-in, no database read,
 reads `GET /shared-list/<id>`). Preview fetchers (`isPreviewBot`; iMessage calls itself
 facebookexternalhit/Twitterbot) get no redirect. Old `#/list/<id>` links work as before.
+**Long lists, honesty, and how to test it (2026-12-26;** Matt's "all the movies I watched in 2026 that I had never
+watched before" failed, then came back as a title over no films; "I didn't know what limitations there were").
+`finish_list` (jobs only, `JOB_FINISH_TOOL`) has `allFrom` + `allCount`: the list is the top N, or all (0), of a
+named search ("s1", "s2"…, `answerNamed`), filled in by the server (`resolveAll`, 500 films at most; Claude names 100
+by hand at most). `caveat` is Claude telling him what was beyond it; the page shows it, and "the first 500 of N"
+(`list.matched`). **The search tool is NOT strict**: a strict tool's fields must be written in schema order, so a
+search that began with `tag` could not add the watched dates before it, and nine searches went on the tag alone
+(`cleanSearch` checks the words instead). Searches page (`offset`, 100 rows), `firstWatch` holds dates to the first
+viewing, and "never seen before" means his "New to me" tag. Every job keeps `trace` (each search and its count).
+**`npx vite-node scripts/ask-list-try.mjs "<ask>"`** puts a real ask to the deployed Lambda as the tester over
+Matt's real library and prints the trace and the list: use it for any change here. Still to build (Matt: "ask it
+anything about my entire database"): category scores, per-viewing scores, awards, budget, places, counting and
+people answers, and Claude's own film knowledge over the title list.
 The old `/share/<account>/<key>` page (ShareDBResults, `sharedDBSearches`) was removed 2026-12-21: Matt
 "never really liked" it, and its links carried the email-derived account key. Old `sharedDBSearches`
 data still sits in some friends' accounts, left alone. Voice (Matt's Apps) is later.
