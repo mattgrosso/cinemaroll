@@ -37,7 +37,10 @@ const MAX_BY_HAND = 100;
 const SEARCH_TOOL = {
   name: 'search_my_films',
   description: 'Search the films he has rated. Every filter is optional and they combine (AND). Returns the search\'s name ("s1", "s2"...), the total that matched, and a page of matching rows, sorted. Each row: id, title, year, score (his score out of 10), rank (1 is his favourite), directors, genres, runtime, times watched, last watched, first watched when that is another day, mediums and tags of his viewings. Call it as often as you need.',
-  strict: true,
+  // NOT strict (2026-12-26): a strict tool's fields must be written in the schema's order, so a search that
+  // began with "tag" could no longer add the watched dates listed before it. Matt's "new to me in 2026" ask
+  // spent nine searches on the tag alone that way, and the Dec 24 try ran out of turns. cleanSearch
+  // (askListSearch.js) checks what arrives instead.
   input_schema: {
     type: 'object',
     additionalProperties: false,

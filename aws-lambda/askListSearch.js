@@ -115,8 +115,27 @@ function briefRow (row) {
   return out;
 }
 
+const TEXT_FIELDS = ['title', 'person', 'role', 'genre', 'keyword', 'country', 'language', 'company', 'watchedFrom', 'watchedTo', 'medium', 'tag', 'sortBy', 'order'];
+const NUMBER_FIELDS = ['releaseYearFrom', 'releaseYearTo', 'minScore', 'maxScore', 'minRuntime', 'maxRuntime', 'minWatches', 'limit', 'offset'];
+
+/**
+ * A search's words, checked: the tool isn't strict (a strict tool's fields
+ * must come in the schema's order, which cost searches their dates), so a
+ * number sent as text is made a number and anything unknown or empty is
+ * dropped.
+ */
+function cleanSearch (args) {
+  const out = {};
+  if (!args || typeof args !== 'object') return out;
+  TEXT_FIELDS.forEach((key) => { if (typeof args[key] === 'string' && args[key].trim()) out[key] = args[key].trim().slice(0, 200); });
+  NUMBER_FIELDS.forEach((key) => { if (given(args[key]) && Number.isFinite(Number(args[key]))) out[key] = Number(args[key]); });
+  if (args.firstWatch === true || args.firstWatch === 'true') out.firstWatch = true;
+  return out;
+}
+
 /** One search_my_films call, answered. */
-function searchFilms (rows, args = {}) {
+function searchFilms (rows, said = {}) {
+  const args = cleanSearch(said);
   const found = allFilms(rows, args);
   const limit = Math.min(Math.max(Number(args.limit) || 25, 1), MAX_SEARCH_ROWS);
   const offset = Math.min(Math.max(Math.floor(Number(args.offset) || 0), 0), found.length);
@@ -128,7 +147,8 @@ function searchFilms (rows, args = {}) {
 const MAX_SEARCH_ROWS = 100;
 
 /** Every row a search matches, in its order: what `limit` and `offset` cut a page from. */
-function allFilms (rows, args = {}) {
+function allFilms (rows, said = {}) {
+  const args = cleanSearch(said);
   return sortRows(filterRows(rows, args), args.sortBy, args.order);
 }
 
@@ -227,4 +247,4 @@ function cleanRows (rows) {
   }));
 }
 
-module.exports = { matches, filterRows, sortRows, briefRow, searchFilms, allFilms, libraryOverview, resolveList, resolveAll, answerTurn, cleanRows, fold, ROLES, MAX_SEARCH_ROWS };
+module.exports = { matches, filterRows, sortRows, briefRow, cleanSearch, searchFilms, allFilms, libraryOverview, resolveList, resolveAll, answerTurn, cleanRows, fold, ROLES, MAX_SEARCH_ROWS };

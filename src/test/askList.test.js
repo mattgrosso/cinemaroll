@@ -76,6 +76,11 @@ describe('answering a search', () => {
     expect(brief).toMatchObject({ firstWatched: '2019-01-01', lastWatched: '2026-03-03' });
   });
 
+  it('takes a search as it comes: numbers sent as text, junk dropped', () => {
+    expect(searchFilms(rows, { minScore: '9', limit: '5', nonsense: { a: 1 }, title: 7 }).films.map((r) => r.title)).toEqual(['Heat']);
+    expect(searchFilms(rows, null).total).toBe(rows.length);
+  });
+
   it('caps a page at 100 rows, reads on with offset, and keeps each row short', () => {
     const many = libraryRows(Array.from({ length: 90 }, (_, i) => entry(100 + i, `Film ${i}`, i / 10)), { scoreOf: (e) => e.score });
     const answer = searchFilms(many, { limit: 500 });
