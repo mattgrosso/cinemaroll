@@ -20,7 +20,10 @@ import { loadEnvLocal } from './loadEnvLocal.mjs';
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
-import { libraryRows, cleanRows } from '../src/assets/javascript/askList.js';
+import { libraryRows, filmAwards, cleanRows } from '../src/assets/javascript/askList.js';
+import { collectAwardEntries } from '../src/assets/javascript/awardStats.js';
+import { awardCategoryNameMap } from '../src/assets/javascript/personalAwardsCategories.js';
+import { findOtherAwardsForMovie } from '../src/assets/javascript/otherAwards.js';
 
 loadEnvLocal();
 
@@ -51,8 +54,8 @@ const db = getDatabase();
 
 const WEIGHTS = { love: 2.8, overall: 2, story: 1.25, direction: 1.1, imagery: 0.9, stickiness: 1.9, performance: 0.7, soundtrack: 0.3 };
 const list = (value) => (Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value) : []).filter(Boolean);
-const scoreOf = (entry) => {
-  const latest = [...list(entry.ratings)].sort((a, b) => new Date(b?.date ?? 0) - new Date(a?.date ?? 0))[0];
+const scoreOf = (entry) => ratingScore([...list(entry.ratings)].sort((a, b) => new Date(b?.date ?? 0) - new Date(a?.date ?? 0))[0]);
+const ratingScore = (latest) => {
   if (!latest) return null;
   let stickiness = latest.stickiness;
   if ((!stickiness || stickiness > 5) && stickiness !== 0) stickiness = parseFloat(latest.impression) || 1;
@@ -64,7 +67,20 @@ const scoreOf = (entry) => {
 const entries = Object.entries((await db.ref(`${sourceKey}/movieLog`).get()).val() || {}).map(([dbKey, value]) => ({ dbKey, ...value }));
 const ranked = [...entries].sort((a, b) => (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1));
 const ranks = new Map(ranked.map((entry, i) => [entry.dbKey, i + 1]));
-const rows = cleanRows(libraryRows(entries, { scoreOf, rankOf: (entry) => ranks.get(entry.dbKey) }));
+const [personalAwards, awardsName] = await Promise.all([db.ref(`${sourceKey}/personalAwards`).get(), db.ref(`${sourceKey}/settings/personalAwardName`).get()]).then((snaps) => snaps.map((snap) => snap.val()));
+const academy = JSON.parse(readFileSync(new URL('../public/data/academy-awards.json', import.meta.url), 'utf8'));
+const awards = filmAwards(entries, { academy, mine: collectAwardEntries(personalAwards || {}, entries), categoryNames: awardCategoryNameMap(personalAwards || {}), awardsName: awardsName || '', otherOf: findOtherAwardsForMovie });
+const rows = cleanRows(libraryRows(entries, {
+  scoreOf,
+  rankOf: (entry) => ranks.get(entry.dbKey),
+  viewingScoresOf: (entry) => (Array.isArray(entry.ratings) ? entry.ratings : Object.values(entry.ratings || {})).map(ratingScore),
+  awardsOf: (entry) => awards.get(Number(entry.movie.id)) || []
+}));
+if (args.includes('--rows')) {
+  const json = JSON.stringify(rows);
+  console.log(`rows: ${(json.length / 1e6).toFixed(2)} MB, ${(gzipSync(Buffer.from(json)).length / 1e6).toFixed(2)} MB gzipped; films with awards ${rows.filter((r) => r.awards.length).length}, places ${rows.filter((r) => r.setIn.length || r.filmedIn.length).length}`);
+  process.exit(0);
+}
 console.log(`${rows.length} films from the library.`);
 
 const exchanged = await (await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${env.VUE_APP_GOOGLE_API_KEY}`, {
@@ -94,7 +110,11 @@ while (job.status === 'queued' || job.status === 'working') {
   job = (await post('/list-job', { id: start.body.id })).body;
 }
 const seconds = Math.round((Date.now() - started) / 1000);
-for (const step of job.trace || []) console.log(`  ${step.search}: ${JSON.stringify(step.asked)} → ${step.total} (${step.shown} shown)`);
+for (const step of job.trace || []) {
+  if (step.details) console.log(`  details: ${step.details.join(', ')}`);
+  else if (step.count) console.log(`  ${step.count}: ${JSON.stringify(step.asked)} → ${step.total} films${step.groups != null ? `, ${step.groups} groups (${step.top.join('; ')})` : ''}`);
+  else console.log(`  ${step.search}: ${JSON.stringify(step.asked)} → ${step.total} (${step.shown} shown)`);
+}
 if (job.status !== 'done') {
   console.log(`FAILED after ${seconds}s and ${job.searches} searches: ${job.error}`);
   process.exit(2);
@@ -103,7 +123,12 @@ const made = job.list;
 console.log(`Done in ${seconds}s, ${job.searches} searches.`);
 console.log(`Title:  ${made.title}`);
 console.log(`Intro:  ${made.intro}`);
+if (made.answer) console.log(`Answer: ${made.answer}`);
 if (made.caveat) console.log(`Caveat: ${made.caveat}`);
+if (made.table) {
+  console.log(`Table:  ${made.table.heading}, ${made.table.rows.length} rows${made.table.matched ? ` of ${made.table.matched}` : ''}`);
+  made.table.rows.slice(0, show ? 100 : 8).forEach((r, i) => console.log(`  ${String(i + 1).padStart(3)}. ${r.name}: ${r.viewings != null ? `${r.viewings} viewings, ` : ''}${r.films} films, avg ${r.averageScore}, ${r.hours} h, best ${r.best}`));
+}
 if (made.matched) console.log(`Cut:    ${made.films.length} of ${made.matched}`);
 console.log(`Films:  ${made.films.length} (${made.films.filter((film) => !film.poster).length} without a poster, ${made.films.filter((film) => film.note).length} with a note)`);
 const line = (film, i) => `  ${String(i + 1).padStart(3)}. ${film.title} (${film.year}) ${film.score ?? ''}${film.note ? `: ${film.note}` : ''}`;

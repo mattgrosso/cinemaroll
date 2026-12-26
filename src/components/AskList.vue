@@ -121,10 +121,13 @@
 // #/ask-list?job=<id>. The last few lists stay on this device. Sharing is a
 // separate, deliberate tap: only then is the list saved under a random id.
 import BackLink from './games/BackLink.vue';
-import { getRating } from '../assets/javascript/GetRating.js';
+import { getRating, getAllRatings } from '../assets/javascript/GetRating.js';
+import { collectAwardEntries } from '../assets/javascript/awardStats.js';
+import { awardCategoryNameMap } from '../assets/javascript/personalAwardsCategories.js';
+import { findOtherAwardsForMovie } from '../assets/javascript/otherAwards.js';
 import { withoutShorts, includeShortsSetting } from '../assets/javascript/shorts.js';
 import { formatScore } from '../assets/javascript/formatScore.js';
-import { libraryRows, cleanRows, sharedListUrl } from '../assets/javascript/askList.js';
+import { libraryRows, filmAwards, cleanRows, sharedListUrl } from '../assets/javascript/askList.js';
 import { postToAi, describeAiFailure } from '../utils/aiRequest.js';
 import { trackWhenOnline } from '../assets/javascript/usageEvents.js';
 import { gzipBase64, withRecent, loadRecentLists, saveRecentLists, unfinished, rowsSignature, firstAskOf } from '../utils/askListJobs.js';
@@ -186,9 +189,21 @@ export default {
     rows () {
       const entries = withoutShorts(this.$store.getters.allMoviesAsArray, includeShortsSetting(this.$store.state));
       const ranks = this.$store.getters.overallRankByDbKey;
+      // Everything the app knows about a film goes along (Matt, 2026-12-26: "ask it anything about my entire
+      // database"): what each viewing scored, the category scores, places, budget, and its awards.
+      const personalAwards = this.$store.state.settings?.personalAwards || {};
+      const awards = filmAwards(entries, {
+        academy: this.$store.state.allAcademyAwards || [],
+        mine: collectAwardEntries(personalAwards, entries),
+        categoryNames: awardCategoryNameMap(personalAwards),
+        awardsName: this.$store.state.settings?.personalAwardName || '',
+        otherOf: findOtherAwardsForMovie
+      });
       return libraryRows(entries, {
         scoreOf: (entry) => getRating(entry)?.calculatedTotal,
-        rankOf: (entry) => ranks.get(entry.dbKey)
+        rankOf: (entry) => ranks.get(entry.dbKey),
+        viewingScoresOf: (entry) => (getAllRatings(entry) || []).map((rating) => rating?.calculatedTotal),
+        awardsOf: (entry) => awards.get(Number(entry.movie.id)) || []
       });
     },
     resetResult () {
@@ -234,6 +249,8 @@ export default {
     },
     async startJob (ask) {
       try {
+        // His own awards arrive after the rest of the settings; wait for them so they go with the rows.
+        await this.$store.dispatch('ensurePersonalAwards').catch(() => {});
         const rows = cleanRows(this.rows());
         const json = JSON.stringify(rows);
         const rowsSig = rowsSignature(json);

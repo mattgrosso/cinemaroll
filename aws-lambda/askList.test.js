@@ -123,7 +123,11 @@ describe('making a whole list here', () => {
     expect(made.list.films.find((film) => film.id === 1).note).toBe('the first');
     expect(made.list.matched).toBeUndefined();
     const call = client.messages.create.mock.calls[0][0];
-    expect(call.tools[1].input_schema.required).toContain('allFrom');
+    expect(call.tools.map((tool) => tool.name)).toEqual(['search_my_films', 'count_my_films', 'film_details', 'finish_list']);
+    expect(call.tools.at(-1).input_schema.required).toContain('allFrom');
+    // Not strict: a strict tool's fields must come in schema order, which cost searches their dates.
+    expect(call.tools[0].strict).toBeUndefined();
+    expect(call.tools[1].strict).toBeUndefined();
     expect(call.max_tokens).toBeGreaterThanOrEqual(16000);
   });
 
@@ -154,6 +158,47 @@ describe('making a whole list here', () => {
     const create = vi.fn().mockResolvedValueOnce({ stop_reason: 'max_tokens', content: [finish([{ id: 2, note: '' }])] });
     const made = await makeList({ messages: { create } }, { prompt: 'x', rows: library });
     expect(made.error).toMatch(/too long/);
+  });
+
+  // Matt, 2026-12-26: "I really want to be able to just ask it anything about my entire database".
+  const done = (input) => ({ type: 'tool_use', id: 'f', name: 'finish_list', input: { title: 'T', intro: 'I.', answer: '', films: [], allFrom: '', allCount: 0, tableFrom: '', tableCount: 0, tableHeading: '', caveat: '', ...input } });
+  const call = (name, id, input) => ({ type: 'tool_use', id, name, input });
+  const shelf = [
+    row(1, 'Heat', 9, { directors: ['Michael Mann'], cat: { soundtrack: 7 }, viewings: [{ date: '2024-01-01', medium: 'Theater', tags: [], score: 8.5 }, { date: '2025-02-02', medium: 'Streaming', tags: [], score: 9 }] }),
+    row(2, 'Collateral', 7, { directors: ['Michael Mann'], cat: { soundtrack: 9 } }),
+    row(3, 'Jaws', 9.5, { directors: ['Steven Spielberg'], cat: { soundtrack: 10 }, awards: [{ by: 'oscars', year: 1975, category: 'Best Original Score', won: true, who: ['John Williams'] }] })
+  ];
+
+  it('a question about people is a table, filled in here from the count Claude named', async () => {
+    const client = scripted([call('count_my_films', 'a', { groupBy: 'director', limit: 5 })], [done({ title: 'Directors I\'ve seen most', tableFrom: 'c1', tableHeading: 'Director' })]);
+    const made = await makeList(client, { prompt: 'which directors have I seen most', rows: shelf });
+    const told = JSON.parse(client.messages.create.mock.calls[1][0].messages[2].content[0].content);
+    expect(told).toMatchObject({ count: 'c1', all: { films: 3 }, totalGroups: 2 });
+    expect(told.groups[0]).toMatchObject({ name: 'Michael Mann', films: 2, averageScore: 8, best: 'Heat (2000)' });
+    expect(made.list.table).toEqual({ heading: 'Director', rows: [
+      { name: 'Michael Mann', films: 2, averageScore: 8, hours: 3.3, best: 'Heat (2000)' },
+      { name: 'Steven Spielberg', films: 1, averageScore: 9.5, hours: 1.7, best: 'Jaws (2000)' }
+    ] });
+    expect(made.list.films).toEqual([]);
+  });
+
+  it('a plain question gets a plain answer, and a film\'s details show each viewing\'s own score', async () => {
+    const client = scripted([call('search_my_films', 'a', { title: 'Heat' })], [call('film_details', 'b', { ids: [1] })], [done({ answer: 'You first saw Heat on January 1, 2024 and gave it 8.5.', films: [{ id: 1, note: '' }] })]);
+    const made = await makeList(client, { prompt: 'when did I first see Heat', rows: shelf });
+    const details = JSON.parse(client.messages.create.mock.calls[2][0].messages[4].content[0].content);
+    expect(details.films[0].viewings).toEqual([{ date: '2024-01-01', medium: 'Theater', tags: [], score: 8.5 }, { date: '2025-02-02', medium: 'Streaming', tags: [], score: 9 }]);
+    expect(made.list.answer).toBe('You first saw Heat on January 1, 2024 and gave it 8.5.');
+    expect(made.list.films.map((film) => film.title)).toEqual(['Heat']);
+  });
+
+  it('searches by a category score and by awards, and shows what it asked about', async () => {
+    const client = scripted([call('search_my_films', 'a', { scoreOn: 'soundtrack' }), call('search_my_films', 'b', { award: 'oscars', awardResult: 'won', awardCategory: 'score' })], [done({ allFrom: 's1' })]);
+    const made = await makeList(client, { prompt: 'best soundtracks', rows: shelf });
+    const [bySound, byAward] = client.messages.create.mock.calls[1][0].messages[2].content.map((block) => JSON.parse(block.content));
+    expect(bySound.films.map((film) => [film.title, film.soundtrack])).toEqual([['Jaws', 10], ['Collateral', 9], ['Heat', 7]]);
+    expect(byAward.films.map((film) => film.title)).toEqual(['Jaws']);
+    expect(byAward.films[0].awards).toEqual(['oscars 1975: WON Best Original Score (John Williams)']);
+    expect(made.list.films.map((film) => film.title)).toEqual(['Jaws', 'Collateral', 'Heat']);
   });
 
   it('stops when the daily cap refuses a turn', async () => {

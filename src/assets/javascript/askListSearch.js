@@ -42,6 +42,23 @@ const people = (row, role) => {
 };
 const has = (values, said) => (values || []).some((value) => matches(said, value));
 const given = (value) => value !== undefined && value !== null && value !== '';
+export const CATEGORIES = ['love', 'overall', 'story', 'direction', 'imagery', 'performance', 'soundtrack', 'stickiness'];
+export const AWARD_GIVERS = ['oscars', 'mine', 'golden globes', 'bafta', 'cannes', 'venice'];
+
+/** The score a search means: his total, or one of his categories (`scoreOn`). */
+const scoreFor = (row, q) => (q && CATEGORIES.includes(q.scoreOn) ? (row.cat ? row.cat[q.scoreOn] ?? null : null) : row.score);
+
+/** The film's awards that fit the search's award words (all of them on the SAME award). */
+export function awardsThatFit (row, q = {}) {
+  return (row.awards || []).filter((award) =>
+    (!given(q.award) || q.award === 'any' || award.by === q.award) &&
+    (!given(q.awardResult) || q.awardResult === 'any' || (q.awardResult === 'won') === Boolean(award.won)) &&
+    (!given(q.awardCategory) || matches(q.awardCategory, award.category)) &&
+    (!given(q.awardPerson) || has(award.who, q.awardPerson)) &&
+    (!given(q.awardYear) || award.year === q.awardYear));
+}
+const asksAwards = (q) => ['award', 'awardResult', 'awardCategory', 'awardPerson', 'awardYear'].some((key) => given(q[key]));
+
 const within = (value, from, to) => value !== null && value !== undefined && (!given(from) || value >= from) && (!given(to) || value <= to);
 
 /** The rows that fit the search (every field optional; the tool's schema). */
@@ -55,7 +72,16 @@ export function filterRows (rows, q = {}) {
     if (given(q.language) && !has(row.languages, q.language)) return false;
     if (given(q.company) && !has(row.companies, q.company)) return false;
     if ((given(q.releaseYearFrom) || given(q.releaseYearTo)) && !within(row.year, q.releaseYearFrom, q.releaseYearTo)) return false;
-    if ((given(q.minScore) || given(q.maxScore)) && !within(row.score, q.minScore, q.maxScore)) return false;
+    if ((given(q.minScore) || given(q.maxScore)) && !within(scoreFor(row, q), q.minScore, q.maxScore)) return false;
+    if (CATEGORIES.includes(q.scoreOn) && scoreFor(row, q) === null) return false;
+    if ((given(q.minBudget) || given(q.maxBudget)) && !within(row.budget || null, q.minBudget, q.maxBudget)) return false;
+    if ((given(q.minRevenue) || given(q.maxRevenue)) && !within(row.revenue || null, q.minRevenue, q.maxRevenue)) return false;
+    if (given(q.setIn) && !has(row.setIn, q.setIn)) return false;
+    if (given(q.filmedIn) && !has(row.filmedIn, q.filmedIn)) return false;
+    if ((given(q.storyYearFrom) || given(q.storyYearTo)) && !(row.periods || []).some((p) =>
+      (!given(q.storyYearTo) || (p.start ?? p.end) <= q.storyYearTo) && (!given(q.storyYearFrom) || (p.end ?? p.start) >= q.storyYearFrom))) return false;
+    if (asksAwards(q) && !awardsThatFit(row, q).length) return false;
+    if (given(q.maxWatches) && row.viewings.length > q.maxWatches) return false;
     if ((given(q.minRuntime) || given(q.maxRuntime)) && !within(row.runtime, q.minRuntime, q.maxRuntime)) return false;
     if (given(q.minWatches) && row.viewings.length < q.minWatches) return false;
     if (given(q.watchedFrom) || given(q.watchedTo) || given(q.medium) || given(q.tag)) {
@@ -85,7 +111,8 @@ const SORTS = {
   title: (a, b) => fold(a.title).localeCompare(fold(b.title)),
   watches: (a, b) => b.viewings.length - a.viewings.length,
   runtime: (a, b) => (b.runtime || 0) - (a.runtime || 0),
-  revenue: (a, b) => (b.revenue || 0) - (a.revenue || 0)
+  revenue: (a, b) => (b.revenue || 0) - (a.revenue || 0),
+  budget: (a, b) => (b.budget || 0) - (a.budget || 0)
 };
 
 /**
@@ -100,15 +127,24 @@ export function sortRows (rows, by = 'score', order, q = null) {
     (!given(q.watchedFrom) || v.date >= q.watchedFrom) && (!given(q.watchedTo) || v.date <= q.watchedTo) &&
     (!given(q.medium) || matches(q.medium, v.medium)) && (!given(q.tag) || has(v.tags, q.tag));
   const when = (row) => row.viewings.reduce((best, v) => (fits(v) && v.date > best ? v.date : best), '') || lastSeen(row);
-  const sorted = [...rows].sort(narrowed ? (a, b) => when(b).localeCompare(when(a)) : (SORTS[by] || SORTS.score));
+  const onCategory = (by === 'score' || !SORTS[by]) && q && CATEGORIES.includes(q.scoreOn);
+  const awardCount = (row) => awardsThatFit(row, q || {}).length;
+  const compare = narrowed ? (a, b) => when(b).localeCompare(when(a))
+    : by === 'awards' ? (a, b) => awardCount(b) - awardCount(a) || SORTS.score(a, b)
+      // A category score ties often (whole numbers), so his total breaks the tie.
+      : onCategory ? (a, b) => (scoreFor(b, q) ?? -1) - (scoreFor(a, q) ?? -1) || SORTS.score(a, b)
+        : (SORTS[by] || SORTS.score);
+  const sorted = [...rows].sort(compare);
   const flip = by === 'title' ? order === 'desc' : order === 'asc';
   return flip ? sorted.reverse() : sorted;
 }
 
 const round2 = (value) => (Number.isFinite(value) ? Math.round(value * 100) / 100 : null);
 
-/** A row as Claude reads it: short, nothing it doesn't need. */
-export function briefRow (row) {
+const awardLine = (award) => `${award.by === 'mine' ? (award.as || 'his own awards') : award.by} ${award.year || ''}: ${award.won ? 'WON' : 'nominated'} ${award.category}${(award.who || []).length ? ` (${award.who.join(', ')})` : ''}`.replace(/\s+/g, ' ');
+
+/** A row as Claude reads it: short, nothing it doesn't need. What the search asked about rides along. */
+export function briefRow (row, q = {}) {
   const out = { id: row.id, title: row.title, year: row.year, score: round2(row.score), rank: row.rank };
   if (row.directors.length) out.directors = row.directors.slice(0, 3);
   if (row.genres.length) out.genres = row.genres.slice(0, 4);
@@ -122,11 +158,41 @@ export function briefRow (row) {
   if (mediums.length) out.mediums = mediums;
   const tags = [...new Set(row.viewings.flatMap((v) => v.tags))];
   if (tags.length) out.tags = tags.slice(0, 6);
+  if (CATEGORIES.includes(q.scoreOn) && row.cat) out[q.scoreOn] = row.cat[q.scoreOn];
+  if (asksAwards(q) || q.sortBy === 'awards') out.awards = awardsThatFit(row, q).slice(0, 12).map(awardLine);
+  if ((given(q.setIn) || given(q.storyYearFrom) || given(q.storyYearTo)) && (row.setIn || []).length) out.setIn = row.setIn.slice(0, 6);
+  if (given(q.storyYearFrom) || given(q.storyYearTo)) out.storyYears = (row.periods || []).slice(0, 3).map((p) => (p.start === p.end || p.end == null ? `${p.start}` : `${p.start}-${p.end}`));
+  if (given(q.filmedIn) && (row.filmedIn || []).length) out.filmedIn = row.filmedIn.slice(0, 6);
+  if ((given(q.minBudget) || given(q.maxBudget) || q.sortBy === 'budget') && row.budget) out.budget = row.budget;
+  if ((given(q.minRevenue) || given(q.maxRevenue) || q.sortBy === 'revenue') && row.revenue) out.revenue = row.revenue;
   return out;
 }
 
-const TEXT_FIELDS = ['title', 'person', 'role', 'genre', 'keyword', 'country', 'language', 'company', 'watchedFrom', 'watchedTo', 'medium', 'tag', 'sortBy', 'order'];
-const NUMBER_FIELDS = ['releaseYearFrom', 'releaseYearTo', 'minScore', 'maxScore', 'minRuntime', 'maxRuntime', 'minWatches', 'limit', 'offset'];
+/** Everything about one film, for film_details: every viewing with its own scores, the people, places and awards. */
+export function fullRow (row) {
+  const jobs = Object.fromEntries(Object.entries(ROLES).map(([role, names]) => [role, [...new Set(row.crew.filter((p) => names.includes(p.job)).map((p) => p.name))].slice(0, 6)]).filter(([, names]) => names.length));
+  const out = {
+    id: row.id, title: row.title, released: row.released || row.year, runtime: row.runtime, score: round2(row.score), rank: row.rank,
+    viewings: row.viewings.map((v) => ({ date: v.date, medium: v.medium, tags: v.tags, ...(v.score != null ? { score: round2(v.score) } : {}), ...(v.cat ? v.cat : {}) })),
+    cast: row.cast.slice(0, 15), crew: jobs, genres: row.genres, keywords: row.keywords.slice(0, 25), countries: row.countries, languages: row.languages, companies: row.companies.slice(0, 6)
+  };
+  if (row.budget) out.budget = row.budget;
+  if (row.revenue) out.revenue = row.revenue;
+  if ((row.setIn || []).length) out.setIn = row.setIn;
+  if ((row.filmedIn || []).length) out.filmedIn = row.filmedIn;
+  if ((row.periods || []).length) out.storyYears = row.periods;
+  if ((row.awards || []).length) out.awards = row.awards.map(awardLine);
+  return out;
+}
+
+/** film_details, answered: up to eight films by id. */
+export function filmDetails (rows, ids) {
+  const want = new Set((Array.isArray(ids) ? ids : []).map(Number).filter(Number.isFinite).slice(0, 8));
+  return { films: rows.filter((row) => want.has(row.id)).map(fullRow) };
+}
+
+const TEXT_FIELDS = ['title', 'person', 'role', 'genre', 'keyword', 'country', 'language', 'company', 'watchedFrom', 'watchedTo', 'medium', 'tag', 'sortBy', 'order', 'scoreOn', 'award', 'awardResult', 'awardCategory', 'awardPerson', 'setIn', 'filmedIn', 'groupBy'];
+const NUMBER_FIELDS = ['releaseYearFrom', 'releaseYearTo', 'minScore', 'maxScore', 'minRuntime', 'maxRuntime', 'minWatches', 'maxWatches', 'limit', 'offset', 'minBudget', 'maxBudget', 'minRevenue', 'maxRevenue', 'storyYearFrom', 'storyYearTo', 'awardYear', 'minFilms'];
 
 /**
  * A search's words, checked: the tool isn't strict (a strict tool's fields
@@ -140,6 +206,7 @@ export function cleanSearch (args) {
   TEXT_FIELDS.forEach((key) => { if (typeof args[key] === 'string' && args[key].trim()) out[key] = args[key].trim().slice(0, 200); });
   NUMBER_FIELDS.forEach((key) => { if (given(args[key]) && Number.isFinite(Number(args[key]))) out[key] = Number(args[key]); });
   if (args.firstWatch === true || args.firstWatch === 'true') out.firstWatch = true;
+  ['scoreOn', 'award', 'awardResult'].forEach((key) => { if (out[key]) out[key] = out[key].toLowerCase(); });
   return out;
 }
 
@@ -149,7 +216,7 @@ export function searchFilms (rows, said = {}) {
   const found = allFilms(rows, args);
   const limit = Math.min(Math.max(Number(args.limit) || 25, 1), MAX_SEARCH_ROWS);
   const offset = Math.min(Math.max(Math.floor(Number(args.offset) || 0), 0), found.length);
-  const out = { total: found.length, films: found.slice(offset, offset + limit).map(briefRow) };
+  const out = { total: found.length, films: found.slice(offset, offset + limit).map((row) => briefRow(row, args)) };
   if (offset) out.offset = offset;
   return out;
 }
@@ -160,6 +227,121 @@ export const MAX_SEARCH_ROWS = 100;
 export function allFilms (rows, said = {}) {
   const args = cleanSearch(said);
   return sortRows(filterRows(rows, args), args.sortBy, args.order, args);
+}
+
+// --- Counting (2026-12-26, Matt: "ask it anything about my entire database") ---
+// "Which directors have I seen most", "how many films did I watch each year",
+// "my average score by decade": the same filters as a search, then the films
+// (or, for the viewing kinds, the viewings) put into groups and measured.
+
+const decade = (year) => (year ? `${Math.floor(year / 10) * 10}s` : null);
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const weekday = (day) => WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
+const crewOf = (role) => (row) => row.crew.filter((p) => ROLES[role].includes(p.job)).map((p) => p.name);
+
+/** What each film belongs to, per kind of group. */
+const FILM_GROUPS = {
+  director: (row) => row.directors.length ? row.directors : crewOf('director')(row),
+  cast: (row) => row.cast,
+  writer: crewOf('writer'),
+  composer: crewOf('composer'),
+  cinematographer: crewOf('cinematographer'),
+  editor: crewOf('editor'),
+  producer: crewOf('producer'),
+  genre: (row) => row.genres,
+  keyword: (row) => row.keywords,
+  country: (row) => row.countries,
+  language: (row) => row.languages,
+  company: (row) => row.companies,
+  releaseYear: (row) => (row.year ? [String(row.year)] : []),
+  releaseDecade: (row) => (row.year ? [decade(row.year)] : []),
+  firstWatchYear: (row) => (firstSeen(row) ? [firstSeen(row).slice(0, 4)] : []),
+  setIn: (row) => row.setIn || [],
+  filmedIn: (row) => row.filmedIn || [],
+  timesWatched: (row) => [String(row.viewings.length)],
+  scoreBand: (row, q) => (scoreFor(row, q) === null ? [] : [`${Math.floor(Math.min(scoreFor(row, q), 9.9999))}-${Math.floor(Math.min(scoreFor(row, q), 9.9999)) + 1}`]),
+  awardCategory: (row, q) => awardsThatFit(row, q).map((award) => award.category),
+  awardPerson: (row, q) => awardsThatFit(row, q).flatMap((award) => award.who || []),
+  awardYear: (row, q) => awardsThatFit(row, q).map((award) => String(award.year)),
+  awardGiver: (row, q) => awardsThatFit(row, q).map((award) => (award.by === 'mine' ? award.as || 'his own awards' : award.by))
+};
+/** What each VIEWING belongs to: these groups count viewings, and a film once per group. */
+const VIEWING_GROUPS = {
+  watchYear: (v) => (v.date ? [v.date.slice(0, 4)] : []),
+  watchMonth: (v) => (v.date ? [v.date.slice(0, 7)] : []),
+  watchMonthOfYear: (v) => (v.date ? [v.date.slice(5, 7)] : []),
+  watchWeekday: (v) => (v.date ? [weekday(v.date)] : []),
+  medium: (v) => (v.medium ? [v.medium] : []),
+  tag: (v) => v.tags || []
+};
+export const GROUPS = [...Object.keys(FILM_GROUPS), ...Object.keys(VIEWING_GROUPS)];
+
+const viewingFits = (v, q) =>
+  (!given(q.watchedFrom) || (v.date && v.date >= q.watchedFrom)) && (!given(q.watchedTo) || (v.date && v.date <= q.watchedTo)) &&
+  (!given(q.medium) || matches(q.medium, v.medium)) && (!given(q.tag) || has(v.tags, q.tag));
+
+const measure = (rows, q, viewings = null) => {
+  const scores = rows.map((row) => scoreFor(row, q)).filter((value) => value !== null && value !== undefined);
+  const best = [...rows].sort((a, b) => (scoreFor(b, q) ?? -1) - (scoreFor(a, q) ?? -1))[0];
+  const out = { films: rows.length };
+  if (viewings !== null) out.viewings = viewings;
+  out.averageScore = scores.length ? round2(scores.reduce((sum, value) => sum + value, 0) / scores.length) : null;
+  out.hours = Math.round(rows.reduce((sum, row) => sum + (row.runtime || 0), 0) / 6) / 10;
+  if (best) out.best = `${best.title}${best.year ? ` (${best.year})` : ''}`;
+  return out;
+};
+
+const GROUP_SORTS = {
+  films: (a, b) => b.films - a.films || (b.averageScore ?? -1) - (a.averageScore ?? -1) || a.name.localeCompare(b.name),
+  viewings: (a, b) => (b.viewings ?? b.films) - (a.viewings ?? a.films) || a.name.localeCompare(b.name),
+  averageScore: (a, b) => (b.averageScore ?? -1) - (a.averageScore ?? -1) || b.films - a.films,
+  hours: (a, b) => b.hours - a.hours,
+  name: (a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })
+};
+
+/** Every group a count makes, measured and sorted (what a table is filled from). */
+export function allGroups (rows, said = {}) {
+  const q = cleanSearch(said);
+  const found = filterRows(rows, q);
+  const byFilm = FILM_GROUPS[q.groupBy];
+  const byViewing = VIEWING_GROUPS[q.groupBy];
+  if (!byFilm && !byViewing) return { q, found, groups: null };
+  const members = new Map(); // name → { rows: Set, viewings }
+  const add = (name, row, viewing) => {
+    if (!name) return;
+    const group = members.get(name) || members.set(name, { rows: new Set(), viewings: 0 }).get(name);
+    group.rows.add(row);
+    if (viewing) group.viewings += 1;
+  };
+  found.forEach((row) => {
+    if (byFilm) [...new Set(byFilm(row, q))].forEach((name) => add(name, row, false));
+    else row.viewings.filter((v) => viewingFits(v, q)).forEach((v) => byViewing(v).forEach((name) => add(name, row, true)));
+  });
+  const minFilms = Math.max(Number(q.minFilms) || 1, 1);
+  const groups = [...members.entries()]
+    .filter(([, group]) => group.rows.size >= minFilms)
+    .map(([name, group]) => ({ name, ...measure([...group.rows], q, byViewing ? group.viewings : null) }));
+  // Dates read forwards unless he asks otherwise; everything else is biggest first.
+  const dated = ['releaseYear', 'releaseDecade', 'firstWatchYear', 'watchYear', 'watchMonth', 'watchMonthOfYear', 'awardYear'].includes(q.groupBy);
+  const by = GROUP_SORTS[q.sortBy] ? q.sortBy : dated ? 'name' : byViewing ? 'viewings' : 'films';
+  groups.sort(GROUP_SORTS[by]);
+  const flip = by === 'name' ? q.order === 'desc' : q.order === 'asc';
+  if (flip) groups.reverse();
+  return { q, found, groups };
+}
+
+export const MAX_GROUP_ROWS = 100;
+
+/** One count_my_films call, answered: the whole set measured, and its groups when it asked for them. */
+export function countFilms (rows, said = {}) {
+  const { q, found, groups } = allGroups(rows, said);
+  const viewings = found.reduce((sum, row) => sum + row.viewings.filter((v) => viewingFits(v, q)).length, 0);
+  const out = { all: measure(found, q, viewings) };
+  if (given(q.groupBy) && !groups) return { ...out, error: `groupBy must be one of: ${GROUPS.join(', ')}` };
+  if (!groups) return out;
+  const limit = Math.min(Math.max(Number(q.limit) || 20, 1), MAX_GROUP_ROWS);
+  const offset = Math.min(Math.max(Math.floor(Number(q.offset) || 0), 0), groups.length);
+  return { ...out, groupedBy: q.groupBy, totalGroups: groups.length, ...(offset ? { offset } : {}), groups: groups.slice(offset, offset + limit) };
 }
 
 /** A little about the library, sent with the ask so Claude knows the words in it. */
@@ -176,7 +358,18 @@ export function libraryOverview (rows) {
     releasedTo: years.length ? Math.max(...years) : null,
     mediums: count((row) => row.viewings.map((v) => v.medium).filter(Boolean)).slice(0, 12),
     tags: count((row) => row.viewings.flatMap((v) => v.tags)).slice(0, 40),
-    genres: count((row) => row.genres).slice(0, 25)
+    genres: count((row) => row.genres).slice(0, 25),
+    // What this copy of the library carries, so Claude never promises what isn't there (an app still open
+    // on an older version sends rows without these).
+    has: {
+      categoryScores: rows.some((row) => row.cat),
+      scoreOfEachViewing: rows.some((row) => row.viewings.some((v) => v.score != null)),
+      budgets: rows.filter((row) => row.budget).length,
+      filmsWithPlaces: rows.filter((row) => (row.setIn || []).length || (row.filmedIn || []).length).length,
+      filmsWithStoryYears: rows.filter((row) => (row.periods || []).length).length,
+      awards: Object.fromEntries(AWARD_GIVERS.map((by) => [by, rows.filter((row) => (row.awards || []).some((award) => award.by === by)).length]).filter(([, n]) => n))
+    },
+    hisOwnAwardsAreCalled: rows.flatMap((row) => row.awards || []).find((award) => award.by === 'mine' && award.as)?.as || null
   };
 }
 
@@ -222,6 +415,12 @@ export function answerTurn (rows, turn) {
 
 const strings = (value, max = 400) => (Array.isArray(value) ? value : []).filter((item) => typeof item === 'string' && item).slice(0, max).map((item) => item.slice(0, 200));
 const number = (value) => (Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : null);
+const cleanCat = (cat) => {
+  if (!cat || typeof cat !== 'object') return null;
+  const out = {};
+  CATEGORIES.forEach((name) => { if (number(cat[name]) !== null) out[name] = number(cat[name]); });
+  return Object.keys(out).length ? out : null;
+};
 const shortText = (value, max = 300) => (typeof value === 'string' && value ? value.slice(0, max) : null);
 
 /**
@@ -244,7 +443,22 @@ export function cleanRows (rows) {
     viewings: (Array.isArray(row.viewings) ? row.viewings : []).filter(Boolean).slice(0, 200).map((v) => ({
       date: shortText(v.date, 10),
       medium: shortText(v.medium, 60),
-      tags: strings(v.tags, 30)
+      tags: strings(v.tags, 30),
+      ...(number(v.score) !== null ? { score: number(v.score) } : {}),
+      ...(cleanCat(v.cat) ? { cat: cleanCat(v.cat) } : {})
+    })),
+    ...(cleanCat(row.cat) ? { cat: cleanCat(row.cat) } : {}),
+    budget: number(row.budget),
+    setIn: strings(row.setIn, 12),
+    filmedIn: strings(row.filmedIn, 12),
+    periods: (Array.isArray(row.periods) ? row.periods : []).filter((p) => p && number(p.start) !== null).slice(0, 5).map((p) => ({ name: shortText(p.name, 80), start: number(p.start), end: number(p.end) })),
+    awards: (Array.isArray(row.awards) ? row.awards : []).filter((award) => award && AWARD_GIVERS.includes(award.by) && typeof award.category === 'string').slice(0, 60).map((award) => ({
+      by: award.by,
+      ...(award.by === 'mine' && shortText(award.as, 60) ? { as: shortText(award.as, 60) } : {}),
+      year: number(award.year),
+      category: award.category.slice(0, 80),
+      won: award.won === true,
+      who: strings(award.who, 6)
     })),
     directors: strings(row.directors, 10),
     cast: strings(row.cast),

@@ -3,7 +3,7 @@
 // The device half answers Claude's searches from the library; these pin that
 // the answers are the right films in the right order.
 import { describe, it, expect } from 'vitest';
-import { libraryRows, searchFilms, filterRows, libraryOverview, resolveList, answerTurn, sharedListUrl, matches, cleanRows } from '@/assets/javascript/askList.js';
+import { libraryRows, filmAwards, searchFilms, countFilms, filterRows, libraryOverview, resolveList, answerTurn, sharedListUrl, matches, cleanRows } from '@/assets/javascript/askList.js';
 
 const entry = (id, title, score, { year = 1990, director = 'Someone', cast = [], genres = ['Drama'], ratings = [{ date: '2024-05-15', medium: 'Streaming', tags: [] }], runtime = 100 } = {}) => ({
   dbKey: `k-${id}`,
@@ -85,6 +85,68 @@ describe('answering a search', () => {
   it('takes a search as it comes: numbers sent as text, junk dropped', () => {
     expect(searchFilms(rows, { minScore: '9', limit: '5', nonsense: { a: 1 }, title: 7 }).films.map((r) => r.title)).toEqual(['Heat']);
     expect(searchFilms(rows, null).total).toBe(rows.length);
+  });
+
+  // Matt, 2026-12-26: "I really want to be able to just ask it anything about my entire database".
+  describe('the whole database', () => {
+    const film = (id, title, extra = {}) => ({ dbKey: `k${id}`, score: 5, movie: { id, title, release_date: '1995-06-01', runtime: 120, budget: 1000000, crew: [{ job: 'Director', name: 'Someone' }], cast: [{ name: 'An Actor' }], genres: [{ name: 'Drama' }], locations: [{ name: 'Paris', type: 'narrative' }, { name: 'Prague', type: 'filming' }], periods: [{ name: 'the war', start: 1942, end: 1944 }] }, ratings: [{ date: '2023-03-03T12:00:00', medium: 'Theater', tags: [], love: '6', soundtrack: '4', stickiness: 2 }, { date: '2025-05-05T12:00:00', medium: 'Streaming', tags: [], love: '9', soundtrack: '8', stickiness: 4 }], ...extra });
+    const entries = [film(1, 'One'), film(2, 'Two', { ratings: [{ date: '2025-01-01T12:00:00', medium: 'Theater', tags: [], love: '3', soundtrack: '10' }] })];
+    const awards = filmAwards(entries, {
+      academy: [{ tmdb: '1', year: 1995, category: 'Best Picture', isWinner: '1', names: [{ name: 'A Producer' }] }, { tmdb: '999', year: 1995, category: 'Best Picture', isWinner: '0', names: [] }],
+      mine: {
+        wins: [{ year: 1995, categoryKey: 'bestActress', expanded: { name: 'Jane Doe', movieId: 2, movie: { id: 2 } } }],
+        nominations: [{ year: 1995, categoryKey: 'bestActress', expanded: { name: 'Jane Doe', movieId: 2, movie: { id: 2 } } }, { year: 1995, categoryKey: 'custom-needle-drop', expanded: { movie: { id: 1 } } }]
+      },
+      categoryNames: { bestActress: 'Best Actress' },
+      awardsName: 'The Groskers',
+      otherOf: (movie) => (movie.id === 1 ? { wins: [{ ceremony: 'Golden Globe Awards', category: 'Best Drama', year: 1995 }], nominations: [] } : { wins: [], nominations: [] })
+    });
+    const full = cleanRows(libraryRows(entries, { scoreOf: (e) => e.score, viewingScoresOf: (e) => e.ratings.map((r) => Number(r.love)), awardsOf: (e) => awards.get(e.movie.id) || [] }));
+
+    it('a row carries each viewing\'s scores, places, story years, money and awards', () => {
+      expect(full[0].viewings[0]).toEqual({ date: '2023-03-03', medium: 'Theater', tags: [], score: 6, cat: { love: 6, soundtrack: 4, stickiness: 2 } });
+      // The film's category scores are its latest viewing's.
+      expect(full[0].cat).toEqual({ love: 9, soundtrack: 8, stickiness: 4 });
+      expect(full[0]).toMatchObject({ budget: 1000000, setIn: ['Paris'], filmedIn: ['Prague'], periods: [{ name: 'the war', start: 1942, end: 1944 }] });
+      expect(full[0].awards).toEqual([
+        { by: 'oscars', year: 1995, category: 'Best Picture', won: true, who: ['A Producer'] },
+        { by: 'mine', as: 'The Groskers', year: 1995, category: 'needle-drop', won: false, who: [] },
+        { by: 'golden globes', year: 1995, category: 'Best Drama', won: true, who: [] }
+      ]);
+      // A winner is stored among the nominees too: one award, not two.
+      expect(full[1].awards).toEqual([{ by: 'mine', as: 'The Groskers', year: 1995, category: 'Best Actress', won: true, who: ['Jane Doe'] }]);
+    });
+
+    it('filters on them', () => {
+      const titles = (q) => filterRows(full, q).map((r) => r.title);
+      expect(titles({ scoreOn: 'soundtrack', minScore: 9 })).toEqual(['Two']);
+      expect(titles({ award: 'mine', awardResult: 'won' })).toEqual(['Two']);
+      expect(titles({ award: 'mine', awardResult: 'nominated' })).toEqual(['One']);
+      expect(titles({ awardPerson: 'jane doe' })).toEqual(['Two']);
+      expect(titles({ award: 'oscars', awardCategory: 'picture' })).toEqual(['One']);
+      expect(titles({ setIn: 'paris' })).toEqual(['One', 'Two']);
+      expect(titles({ storyYearFrom: 1950 })).toEqual([]);
+      expect(titles({ storyYearFrom: 1940, storyYearTo: 1943 })).toEqual(['One', 'Two']);
+      expect(titles({ maxWatches: 1 })).toEqual(['Two']);
+      expect(titles({ minBudget: 2000000 })).toEqual([]);
+    });
+
+    it('counts films in groups, and viewings for the viewing kinds', () => {
+      expect(countFilms(full, {}).all).toMatchObject({ films: 2, viewings: 3, averageScore: 5, hours: 4 });
+      const byYear = countFilms(full, { groupBy: 'watchYear' });
+      expect(byYear.groups.map((g) => [g.name, g.films, g.viewings])).toEqual([['2023', 1, 1], ['2025', 2, 2]]);
+      const theater = countFilms(full, { groupBy: 'watchYear', medium: 'Theater' });
+      expect(theater.groups.map((g) => [g.name, g.viewings])).toEqual([['2023', 1], ['2025', 1]]);
+      expect(countFilms(full, { groupBy: 'awardGiver' }).groups.map((g) => g.name).sort()).toEqual(['The Groskers', 'golden globes', 'oscars']);
+      expect(countFilms(full, { groupBy: 'director', minFilms: 2 }).groups).toEqual([{ name: 'Someone', films: 2, averageScore: 5, hours: 4, best: 'One (1995)' }]);
+      expect(countFilms(full, { groupBy: 'nonsense' }).error).toMatch(/groupBy/);
+    });
+
+    it('says what the copy carries, so nothing is promised that isn\'t there', () => {
+      expect(libraryOverview(full)).toMatchObject({ has: { categoryScores: true, scoreOfEachViewing: true, budgets: 2, filmsWithPlaces: 2, awards: { oscars: 1, mine: 2, 'golden globes': 1 } }, hisOwnAwardsAreCalled: 'The Groskers' });
+      // Rows from an app still on the old version carry none of it.
+      expect(libraryOverview(rows).has).toMatchObject({ categoryScores: false, scoreOfEachViewing: false, awards: {} });
+    });
   });
 
   it('caps a page at 100 rows, reads on with offset, and keeps each row short', () => {

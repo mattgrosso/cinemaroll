@@ -74,6 +74,63 @@ const SEARCH_TOOL = {
   }
 };
 
+// --- What a job's Claude can ask (2026-12-26, Matt: "I really want to be able to just ask it anything about
+// my entire database"). The one-turn route keeps the plain tools above; a job gets these.
+const MORE_FILTERS = {
+  scoreOn: { type: 'string', enum: ['total', ...search.CATEGORIES], description: 'Which of his scores minScore, maxScore and sortBy "score" mean: his total (default) or one category he rates every film on (0 to 10; stickiness 0 to 5). "Best soundtracks" is scoreOn soundtrack.' },
+  maxWatches: { type: 'integer', description: 'Seen at most this many times.' },
+  award: { type: 'string', enum: ['any', ...search.AWARD_GIVERS], description: 'Films with an award from this giver. "mine" is the awards HE gives each year (the overview says what he calls them). The award fields all describe the SAME award.' },
+  awardResult: { type: 'string', enum: ['any', 'won', 'nominated'], description: 'nominated means nominated and did not win.' },
+  awardCategory: { type: 'string', description: 'Words from the category, e.g. "picture", "actress", "score".' },
+  awardPerson: { type: 'string', description: 'The person the award names.' },
+  awardYear: { type: 'integer', description: 'The awards year (the films\' year).' },
+  setIn: { type: 'string', description: 'A place the story is set, e.g. "Paris", "New York City".' },
+  filmedIn: { type: 'string', description: 'A place it was shot.' },
+  storyYearFrom: { type: 'integer', description: 'The story takes place in or after this year.' },
+  storyYearTo: { type: 'integer' },
+  minBudget: { type: 'integer', description: 'US dollars.' },
+  maxBudget: { type: 'integer' },
+  minRevenue: { type: 'integer', description: 'Worldwide box office, US dollars.' },
+  maxRevenue: { type: 'integer' }
+};
+const { sortBy: PLAIN_SORT, order: PLAIN_ORDER, limit: PLAIN_LIMIT, offset: PLAIN_OFFSET, ...FILTERS } = { ...SEARCH_TOOL.input_schema.properties, ...MORE_FILTERS };
+
+const JOB_SEARCH_TOOL = {
+  name: SEARCH_TOOL.name,
+  description: `${SEARCH_TOOL.description} When a search asks about a category score, awards, places, story years or money, each row also shows that.`,
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: { ...FILTERS, sortBy: { type: 'string', enum: [...PLAIN_SORT.enum, 'budget', 'awards'], description: 'Default score (best first; the scoreOn category when set). awards: most matching awards first.' }, order: PLAIN_ORDER, limit: PLAIN_LIMIT, offset: PLAIN_OFFSET },
+    required: []
+  }
+};
+
+const COUNT_TOOL = {
+  name: 'count_my_films',
+  description: 'Count and measure his films, for questions about numbers or about people and things rather than films ("which directors have I seen most", "how many films did I watch each year", "my average score by decade", "how many hours of horror have I watched"). Takes the same filters as search_my_films. Returns the count\'s name ("c1", "c2"...), `all` (films, viewings, average score, hours and best film of everything that fits), and with groupBy the groups, each with its name, films, average score, hours and best film. The viewing kinds (watchYear, watchMonth, watchMonthOfYear, watchWeekday, medium, tag) also give viewings, counting each time he watched.',
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      ...FILTERS,
+      groupBy: { type: 'string', enum: search.GROUPS, description: 'What to group by. cast is actors; awardCategory, awardPerson, awardYear and awardGiver group the awards that fit the award filters; timesWatched and scoreBand group films by how often seen and by score.' },
+      minFilms: { type: 'integer', description: 'Leave out groups with fewer films than this ("directors I have seen at least 5 films by, by average score").' },
+      sortBy: { type: 'string', enum: ['films', 'viewings', 'averageScore', 'hours', 'name'], description: 'Default: most films (or viewings) first; dates in order.' },
+      order: PLAIN_ORDER,
+      limit: { type: 'integer', description: 'Groups in the page. Default 20, at most 100.' },
+      offset: { type: 'integer' }
+    },
+    required: []
+  }
+};
+
+const DETAILS_TOOL = {
+  name: 'film_details',
+  description: 'Everything he has on up to eight films, by id: every viewing with its date, medium, tags, the score he gave that time and each category score, the cast and crew, genres, keywords, places, story years, money and awards. For questions about one film or a few ("when did I first see Jaws and what did I give it each time").',
+  input_schema: { type: 'object', additionalProperties: false, properties: { ids: { type: 'array', items: { type: 'integer' }, description: 'Film ids from search rows, at most eight.' } }, required: ['ids'] }
+};
+
 const FINISH_TOOL = {
   name: 'finish_list',
   description: 'Hand over the finished list. Call it once, last.',
@@ -104,17 +161,25 @@ const FINISH_TOOL = {
 
 // The finish tool a job gets: the same, plus allFrom, which only the server can fill in.
 const JOB_FINISH_TOOL = {
-  ...FINISH_TOOL,
+  name: FINISH_TOOL.name,
+  description: 'Hand over the finished answer: a list of films, a table of people or things with numbers, a plain answer to a question, or any of them together. Call it once, last.',
+  strict: true,
   input_schema: {
-    ...FINISH_TOOL.input_schema,
+    type: 'object',
+    additionalProperties: false,
     properties: {
-      ...FINISH_TOOL.input_schema.properties,
-      allFrom: { type: 'string', description: 'The name of one of your searches ("s3") when the list is EVERY film that search matched, in that search\'s order: all of them are filled in for you, however many, so `films` holds only the few that get a note (or none). Empty string when you are naming the films yourself.' }
-      ,
+      title: { type: 'string', description: 'The title, under 60 characters, e.g. "My bottom 10", "Directors I\'ve seen most".' },
+      intro: { type: 'string', description: 'One plain sentence under 30 words saying what this is and how it is ordered.' },
+      answer: { type: 'string', description: 'When he asked a QUESTION ("how many...", "which year...", "when did I first see..."), the answer itself in plain sentences, under 80 words, numbers from the tool results only. Empty for a plain list.' },
+      films: FINISH_TOOL.input_schema.properties.films,
+      allFrom: { type: 'string', description: 'The name of one of your searches ("s3") when the list is that search\'s films in its order: they are filled in for you, however many, so `films` holds only the few that get a note (or none). Empty string when you are naming the films yourself or there is no film list.' },
       allCount: { type: 'integer', description: 'With allFrom: how many films to take from the top of that search. 0 takes every film it matched ("all my horror films"); 10 takes its first ten ("my bottom 10"). 0 when allFrom is empty.' },
-      caveat: { type: 'string', description: 'Empty when the list is what he asked for. Otherwise one or two plain sentences, to him, saying what you could not do and why, or what this list leaves out (shown on his page, not on the shared one).' }
+      tableFrom: { type: 'string', description: 'The name of one of your counts ("c2") when the answer is its groups as a ranked table (directors, years, genres, actors...), in that count\'s order. Empty string for no table.' },
+      tableCount: { type: 'integer', description: 'With tableFrom: how many groups to show from the top. 0 shows all of them (up to 100).' },
+      tableHeading: { type: 'string', description: 'With tableFrom: what the groups are, one or two words, e.g. "Director", "Year", "Actor". Else empty.' },
+      caveat: { type: 'string', description: 'Empty when this is what he asked for. Otherwise one or two plain sentences, to him, saying what you could not do and why, or what this leaves out (shown on his page, not on the shared one).' }
     },
-    required: ['title', 'intro', 'films', 'allFrom', 'allCount', 'caveat']
+    required: ['title', 'intro', 'answer', 'films', 'allFrom', 'allCount', 'tableFrom', 'tableCount', 'tableHeading', 'caveat']
   }
 };
 
@@ -122,11 +187,14 @@ const JOB_RULES = `
 - A list of everything that fits ("all the films I saw this year", "every horror film I own") or of more than ${MAX_BY_HAND} films: make ONE search whose filters and sort are the list, then finish with allFrom set to that search's name and allCount 0. (allFrom with a count also works for a plain ranked list, "my bottom 10": allCount 10.) You never need to read every row or page through them, and you cannot name more than ${MAX_BY_HAND} films yourself. Up to ${MAX_FILMS} films are filled in; say so in the intro if the search matched more.
 - Use offset only when you really must read past the first page to choose.
 - When his tags include one for a first-time watch (like "New to me"), "never seen before", "new to me" or "first time" means a viewing carrying that tag, not the date of his first logged viewing: he saw many films before he kept this log. Without such a tag, use firstWatch.
-- Be honest about limits. The rows are all you know about his films: not his separate category scores, not awards, not where a film is set, not what each viewing scored, and you can list films only, not people or counts. If the ask needs something you don't have, never fake it or guess: make the closest list you honestly can and say in caveat what it is missing, or, if nothing useful can be made, finish with no films and say why in caveat and what he could ask instead.`;
+- Questions about numbers, or about people and things rather than films, go to count_my_films: never count rows yourself, and never work out an average or a total by hand. A ranking of people or things ("directors I've seen most", "my best years") is a table: finish with tableFrom. A single fact ("how many films did I see in 2024?") is an answer: say it in answer, and add the films or table behind it when that helps.
+- Questions about one film or a few (when he saw it, what he gave it each time, who was in it) go to film_details, answered in answer with the film in films.
+- His score for a film is its total; scoreOn switches a search or a count to one of the categories he scores (love, overall, story, direction, imagery, performance, soundtrack, stickiness).
+- "About the library" lists what this copy carries under "has". Be honest about limits: if the ask needs something that isn't there (has says no awards, say; or it needs something no tool offers, like streaming services, critics' ratings or films he hasn't logged), never fake it or guess. Give the closest honest answer and say in caveat what it is missing, or, if nothing useful can be made, finish empty and say why in caveat and what he could ask instead.`;
 
-const system = (today, job = false) => `You make lists from one person's own film library in Cinema Roll, an app where he rates every film he watches. He asks in plain words, often by voice ("my bottom 10", "every Paul Newman film best to worst", "what I saw in theaters this year"). Today is ${today}.
+const system = (today, job = false) => `You ${job ? 'answer questions and make lists' : 'make lists'} from one person's own film library in Cinema Roll, an app where he rates every film he watches. He asks in plain words, often by voice ("my bottom 10", "every Paul Newman film best to worst", "what I saw in theaters this year"${job ? ', "which directors have I seen most", "how many films did I watch in 2024"' : ''}). Today is ${today}.
 
-Find the films with search_my_films, as many searches as it takes, then call finish_list once. Never answer in prose and never ask what he meant: if the ask is loose, choose the reading a friend would expect and say it in the intro.
+${job ? 'Use search_my_films, count_my_films and film_details, as many calls as it takes' : 'Find the films with search_my_films, as many searches as it takes'}, then call finish_list once. Never answer in prose and never ask what he meant: if the ask is loose, choose the reading a friend would expect and say it in the intro.
 
 - Only films that came back from a search (or, when he is changing a list, films already on it), by their id. Never add a film from memory.
 - When he is changing a list you made, keep everything he didn't ask to change (its order, its length, its notes) and search only for what the change needs.
@@ -180,7 +248,7 @@ async function modelTurn (client, messages, { lastTurn = false, now = Date.now()
     // block" (Sentry, 2026-12-25). The last-turn note goes in as a
     // mid-conversation system message after the search results instead.
     system: system(todayIn(now), job),
-    tools: [SEARCH_TOOL, job ? JOB_FINISH_TOOL : FINISH_TOOL],
+    tools: job ? [JOB_SEARCH_TOOL, COUNT_TOOL, DETAILS_TOOL, JOB_FINISH_TOOL] : [SEARCH_TOOL, FINISH_TOOL],
     // Forced tool choice is refused by this model family; the prompt names the tools and `strict` keeps the shape.
     tool_choice: { type: 'auto' },
     messages: lastTurn && messages.length > 1 ? [...messages, LAST_TURN_NOTE] : messages
@@ -189,8 +257,9 @@ async function modelTurn (client, messages, { lastTurn = false, now = Date.now()
   // Out of room mid-answer: a half-written list must never pass for a finished one.
   if (message.stop_reason === 'max_tokens') return { error: 'That list was too long to write out. Try asking for fewer films.' };
   const finish = content.find((block) => block.type === 'tool_use' && block.name === FINISH_TOOL.name);
-  if (finish) return { list: cleanList(finish.input), allCount: Number.isInteger(finish.input?.allCount) && finish.input.allCount > 0 ? finish.input.allCount : 0, caveat: typeof finish.input?.caveat === 'string' ? finish.input.caveat.trim().slice(0, 400) : '', allFrom: typeof finish.input?.allFrom === 'string' ? finish.input.allFrom.trim() : '' };
-  const searches = content.filter((block) => block.type === 'tool_use' && block.name === SEARCH_TOOL.name);
+  if (finish) return { list: cleanList(finish.input), ...tableAsked(finish.input), answer: typeof finish.input?.answer === 'string' ? finish.input.answer.trim().slice(0, 700) : '', allCount: Number.isInteger(finish.input?.allCount) && finish.input.allCount > 0 ? finish.input.allCount : 0, caveat: typeof finish.input?.caveat === 'string' ? finish.input.caveat.trim().slice(0, 400) : '', allFrom: typeof finish.input?.allFrom === 'string' ? finish.input.allFrom.trim() : '' };
+  const asks = job ? [SEARCH_TOOL.name, COUNT_TOOL.name, DETAILS_TOOL.name] : [SEARCH_TOOL.name];
+  const searches = content.filter((block) => block.type === 'tool_use' && asks.includes(block.name));
   if (!searches.length || lastTurn) return { error: 'No list came back. Try asking another way.' };
   return { turn: { role: 'assistant', content } };
 }
@@ -229,14 +298,18 @@ async function makeList (client, { prompt, rows, earlier = null, now = Date.now(
     if (refused) return { error: refused };
     const answer = await modelTurn(client, messages, { lastTurn: i === MAX_TURNS - 1, now, job: true });
     if (answer.list) {
-      const whole = asked.get(answer.allFrom);
+      const whole = /^s\d+$/.test(answer.allFrom) ? asked.get(answer.allFrom) : null;
       const resolved = whole ? search.resolveAll(rows, whole, answer.list, Math.min(answer.allCount || MAX_FILMS, MAX_FILMS)) : search.resolveList(rows, answer.list);
+      const counted = /^c\d+$/.test(answer.tableFrom) ? asked.get(answer.tableFrom) : null;
+      const table = counted ? tableFrom(rows, counted, answer) : null;
       return {
         allFrom: whole ? answer.allFrom : '',
         list: {
           title: resolved.title,
           intro: resolved.intro,
           total: rows.length,
+          ...(answer.answer ? { answer: answer.answer } : {}),
+          ...(table ? { table } : {}),
           ...(whole && !answer.allCount && resolved.matched > resolved.films.length ? { matched: resolved.matched } : {}),
           ...(answer.caveat ? { caveat: answer.caveat } : {}),
           films: resolved.films.map(({ id, title, year, poster, score, rank, note }) => ({ id, title, year, poster, score, rank, note }))
@@ -252,18 +325,55 @@ async function makeList (client, { prompt, rows, earlier = null, now = Date.now(
   return { error: 'That took too many tries. Try asking more simply.' };
 }
 
-/** A turn's searches answered, each under a name ("s1", "s2"...) finish_list's allFrom can point at. */
+/**
+ * A turn's calls answered. Searches are named "s1", "s2"... and counts "c1", "c2"..., so finish_list can
+ * say "all of s3" or "the table is c2" and the films or groups are filled in here, never copied out by Claude.
+ */
 function answerNamed (rows, turn, asked, trace = null) {
+  const next = (letter) => `${letter}${[...asked.keys()].filter((name) => name.startsWith(letter)).length + 1}`;
   return {
     role: 'user',
     content: (turn?.content || []).filter((block) => block.type === 'tool_use').map((block) => {
-      const name = `s${asked.size + 1}`;
-      const { limit, offset, ...words } = block.input || {};
-      const found = search.searchFilms(rows, block.input || {});
+      const said = block.input || {};
+      const reply = (content) => ({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(content) });
+      if (block.name === DETAILS_TOOL.name) {
+        const found = search.filmDetails(rows, said.ids);
+        if (trace) trace.push({ details: found.films.map((film) => film.title) });
+        return reply(found);
+      }
+      const { limit, offset, ...words } = said;
+      if (block.name === COUNT_TOOL.name) {
+        const name = next('c');
+        const found = search.countFilms(rows, said);
+        asked.set(name, words);
+        if (trace) trace.push({ count: name, asked: said, total: found.all.films, groups: found.totalGroups ?? null, top: (found.groups || []).slice(0, 3).map((group) => `${group.name} ${group.viewings ?? group.films}`) });
+        return reply({ count: name, ...found });
+      }
+      const name = next('s');
+      const found = search.searchFilms(rows, said);
       asked.set(name, words);
-      if (trace) trace.push({ search: name, asked: block.input || {}, total: found.total, shown: found.films.length });
-      return { type: 'tool_result', tool_use_id: block.id, content: JSON.stringify({ search: name, ...found }) };
+      if (trace) trace.push({ search: name, asked: said, total: found.total, shown: found.films.length });
+      return reply({ search: name, ...found });
     })
+  };
+}
+
+const tableAsked = (input) => ({
+  tableFrom: typeof input?.tableFrom === 'string' ? input.tableFrom.trim() : '',
+  tableCount: Number.isInteger(input?.tableCount) && input.tableCount > 0 ? input.tableCount : 0,
+  tableHeading: typeof input?.tableHeading === 'string' ? input.tableHeading.trim().slice(0, 30) : ''
+});
+
+/** A count's groups as the table the page shows: worked out again here, so every number is the library's. */
+function tableFrom (rows, words, { tableCount = 0, tableHeading = '' } = {}) {
+  const { q, groups } = search.allGroups(rows, words);
+  if (!groups || !groups.length) return null;
+  const shown = groups.slice(0, Math.min(tableCount || search.MAX_GROUP_ROWS, search.MAX_GROUP_ROWS));
+  return {
+    heading: tableHeading || 'Name',
+    ...(search.CATEGORIES.includes(q.scoreOn) ? { scoreOn: q.scoreOn } : {}),
+    ...(groups.length > shown.length && !tableCount ? { matched: groups.length } : {}),
+    rows: shown.map(({ name, films, viewings, averageScore, hours, best }) => ({ name, films, ...(viewings != null ? { viewings } : {}), averageScore, hours, best: best || '' }))
   };
 }
 
@@ -459,4 +569,4 @@ ${items ? `<ol>${items}</ol>` : ''}
 // iMessage's fetcher calls itself "facebookexternalhit ... Twitterbot".
 const isPreviewBot = (userAgent) => /facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|discordbot|whatsapp|telegrambot|linkedinbot|skypeuripreview|applebot|embedly|pinterest|redditbot|mastodon|googlebot|bingbot/i.test(String(userAgent || ''));
 
-module.exports = { JOB_FINISH_TOOL, MAX_BY_HAND, answerNamed, MODEL, MAX_TURNS, ROWS_REUSE_MS, firstAsk, changePlan, MAX_FILMS, MAX_PROMPT, SEARCH_TOOL, FINISH_TOOL, checkedMessages, modelTurn, askListTurn, makeList, cleanList, sharedListRecord, todayIn, jobAnswer, chunks, previewPage, isPreviewBot };
+module.exports = { JOB_FINISH_TOOL, JOB_SEARCH_TOOL, COUNT_TOOL, DETAILS_TOOL, tableFrom, MAX_BY_HAND, answerNamed, MODEL, MAX_TURNS, ROWS_REUSE_MS, firstAsk, changePlan, MAX_FILMS, MAX_PROMPT, SEARCH_TOOL, FINISH_TOOL, checkedMessages, modelTurn, askListTurn, makeList, cleanList, sharedListRecord, todayIn, jobAnswer, chunks, previewPage, isPreviewBot };
