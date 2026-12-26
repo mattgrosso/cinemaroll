@@ -469,9 +469,18 @@ search that began with `tag` could not add the watched dates before it, and nine
 (`cleanSearch` checks the words instead). Searches page (`offset`, 100 rows), `firstWatch` holds dates to the first
 viewing, and "never seen before" means his "New to me" tag. Every job keeps `trace` (each search and its count).
 **`npx vite-node scripts/ask-list-try.mjs "<ask>"`** puts a real ask to the deployed Lambda as the tester over
-Matt's real library and prints the trace and the list: use it for any change here. Still to build (Matt: "ask it
-anything about my entire database"): category scores, per-viewing scores, awards, budget, places, counting and
-people answers, and Claude's own film knowledge over the title list.
+Matt's real library and prints the trace and the list: use it for any change here (`--rows` prints the upload's size).
+**Ask it anything (same day, 1.174.0;** Matt: "I really want to be able to just ask it anything about my entire
+database"). Rows also carry each viewing's own score and category scores (`cat`), budget, `setIn` / `filmedIn`,
+story years and `awards` (`filmAwards` in askList.js: Oscars from the academy file, his own from
+`collectAwardEntries`, Globes/BAFTA/Cannes/Venice from otherAwards; ~1.7 MB gzipped for 1,585 films). A job's Claude
+has `search_my_films` with those filters (`scoreOn`, `award*`, `setIn`, `rescored`…), `count_my_films` (groups of
+films or viewings, measured: `allGroups` / `countFilms`), `film_details`, and a finish that can be a plain `answer`,
+a `table` filled in from a named count (`tableFrom` "c2", `tableFrom()` in askList.js), films, or all three; the
+page and the shared page draw each. `libraryOverview.has` says what a copy carries, so an app still open on an
+older version gets an honest "I can't see awards". A new kind of data: add it in `libraryRows`, `cleanRows`,
+a filter in `filterRows` + `cleanSearch`'s field lists, the tool's schema, and say it in `has`. Still to build:
+Claude's own film knowledge over the title list ("based on a true story" beyond the keyword).
 The old `/share/<account>/<key>` page (ShareDBResults, `sharedDBSearches`) was removed 2026-12-21: Matt
 "never really liked" it, and its links carried the email-derived account key. Old `sharedDBSearches`
 data still sits in some friends' accounts, left alone. Voice (Matt's Apps) is later.

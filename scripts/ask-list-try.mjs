@@ -103,7 +103,7 @@ if (start.status !== 200 || !start.body.id) {
   console.error('The ask was refused:', start.status, start.body.error || start.body);
   process.exit(1);
 }
-console.log(`Asked: "${prompt}"`);
+console.log(`Asked: "${prompt}" (job ${start.body.id})`);
 let job = start.body;
 while (job.status === 'queued' || job.status === 'working') {
   await new Promise((resolve) => setTimeout(resolve, 4000));

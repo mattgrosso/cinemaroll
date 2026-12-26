@@ -128,11 +128,15 @@ describe('answering a search', () => {
       expect(titles({ storyYearFrom: 1950 })).toEqual([]);
       expect(titles({ storyYearFrom: 1940, storyYearTo: 1943 })).toEqual(['One', 'Two']);
       expect(titles({ maxWatches: 1 })).toEqual(['Two']);
+      // His score rose from 6 to 9 between the two viewings of One.
+      expect(titles({ rescored: 'higher' })).toEqual(['One']);
+      expect(titles({ rescored: 'lower' })).toEqual([]);
+      expect(searchFilms(full, { rescored: 'any', sortBy: 'scoreChange' }).films[0]).toMatchObject({ firstScore: 6, latestScore: 9, scoreChange: 3 });
       expect(titles({ minBudget: 2000000 })).toEqual([]);
     });
 
     it('counts films in groups, and viewings for the viewing kinds', () => {
-      expect(countFilms(full, {}).all).toMatchObject({ films: 2, viewings: 3, averageScore: 5, hours: 4 });
+      expect(countFilms(full, {}).all).toMatchObject({ films: 2, viewings: 3, averageScore: 5, hours: 4, hoursCountingEveryViewing: 6 });
       const byYear = countFilms(full, { groupBy: 'watchYear' });
       expect(byYear.groups.map((g) => [g.name, g.films, g.viewings])).toEqual([['2023', 1, 1], ['2025', 2, 2]]);
       const theater = countFilms(full, { groupBy: 'watchYear', medium: 'Theater' });

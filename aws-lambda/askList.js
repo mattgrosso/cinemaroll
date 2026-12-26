@@ -79,6 +79,7 @@ const SEARCH_TOOL = {
 const MORE_FILTERS = {
   scoreOn: { type: 'string', enum: ['total', ...search.CATEGORIES], description: 'Which of his scores minScore, maxScore and sortBy "score" mean: his total (default) or one category he rates every film on (0 to 10; stickiness 0 to 5). "Best soundtracks" is scoreOn soundtrack.' },
   maxWatches: { type: 'integer', description: 'Seen at most this many times.' },
+  rescored: { type: 'string', enum: ['higher', 'lower', 'any'], description: 'Films he has scored on more than one viewing, where the latest score is higher (or lower) than the first. Rows then show firstScore, latestScore and scoreChange; sortBy scoreChange puts the biggest rise first.' },
   award: { type: 'string', enum: ['any', ...search.AWARD_GIVERS], description: 'Films with an award from this giver. "mine" is the awards HE gives each year (the overview says what he calls them). The award fields all describe the SAME award.' },
   awardResult: { type: 'string', enum: ['any', 'won', 'nominated'], description: 'nominated means nominated and did not win.' },
   awardCategory: { type: 'string', description: 'Words from the category, e.g. "picture", "actress", "score".' },
@@ -101,14 +102,14 @@ const JOB_SEARCH_TOOL = {
   input_schema: {
     type: 'object',
     additionalProperties: false,
-    properties: { ...FILTERS, sortBy: { type: 'string', enum: [...PLAIN_SORT.enum, 'budget', 'awards'], description: 'Default score (best first; the scoreOn category when set). awards: most matching awards first.' }, order: PLAIN_ORDER, limit: PLAIN_LIMIT, offset: PLAIN_OFFSET },
+    properties: { ...FILTERS, sortBy: { type: 'string', enum: [...PLAIN_SORT.enum, 'budget', 'awards', 'scoreChange'], description: 'Default score (best first; the scoreOn category when set). awards: most matching awards first. scoreChange: biggest rise between first and latest viewing first.' }, order: PLAIN_ORDER, limit: PLAIN_LIMIT, offset: PLAIN_OFFSET },
     required: []
   }
 };
 
 const COUNT_TOOL = {
   name: 'count_my_films',
-  description: 'Count and measure his films, for questions about numbers or about people and things rather than films ("which directors have I seen most", "how many films did I watch each year", "my average score by decade", "how many hours of horror have I watched"). Takes the same filters as search_my_films. Returns the count\'s name ("c1", "c2"...), `all` (films, viewings, average score, hours and best film of everything that fits), and with groupBy the groups, each with its name, films, average score, hours and best film. The viewing kinds (watchYear, watchMonth, watchMonthOfYear, watchWeekday, medium, tag) also give viewings, counting each time he watched.',
+  description: 'Count and measure his films, for questions about numbers or about people and things rather than films ("which directors have I seen most", "how many films did I watch each year", "my average score by decade", "how many hours of horror have I watched"). Takes the same filters as search_my_films. Returns the count\'s name ("c1", "c2"...), `all` (films, viewings, average score, hours with each film once, hoursCountingEveryViewing, and best film of everything that fits), and with groupBy the groups, each with its name, films, average score, hours and best film. The viewing kinds (watchYear, watchMonth, watchMonthOfYear, watchWeekday, medium, tag) also give viewings, counting each time he watched.',
   input_schema: {
     type: 'object',
     additionalProperties: false,

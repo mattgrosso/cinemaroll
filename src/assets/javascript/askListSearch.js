@@ -59,6 +59,13 @@ export function awardsThatFit (row, q = {}) {
 }
 const asksAwards = (q) => ['award', 'awardResult', 'awardCategory', 'awardPerson', 'awardYear'].some((key) => given(q[key]));
 
+/** How his score moved between his first scored viewing and his latest: null when seen (or scored) once. */
+export function scoreChange (row) {
+  const scored = row.viewings.filter((v) => v.date && v.score != null);
+  if (scored.length < 2) return null;
+  return { first: scored[0].score, latest: scored[scored.length - 1].score, change: scored[scored.length - 1].score - scored[0].score };
+}
+
 const within = (value, from, to) => value !== null && value !== undefined && (!given(from) || value >= from) && (!given(to) || value <= to);
 
 /** The rows that fit the search (every field optional; the tool's schema). */
@@ -82,6 +89,10 @@ export function filterRows (rows, q = {}) {
       (!given(q.storyYearTo) || (p.start ?? p.end) <= q.storyYearTo) && (!given(q.storyYearFrom) || (p.end ?? p.start) >= q.storyYearFrom))) return false;
     if (asksAwards(q) && !awardsThatFit(row, q).length) return false;
     if (given(q.maxWatches) && row.viewings.length > q.maxWatches) return false;
+    if (q.rescored === 'higher' || q.rescored === 'lower' || q.rescored === 'any') {
+      const moved = scoreChange(row);
+      if (!moved || (q.rescored === 'higher' && !(moved.change > 0)) || (q.rescored === 'lower' && !(moved.change < 0))) return false;
+    }
     if ((given(q.minRuntime) || given(q.maxRuntime)) && !within(row.runtime, q.minRuntime, q.maxRuntime)) return false;
     if (given(q.minWatches) && row.viewings.length < q.minWatches) return false;
     if (given(q.watchedFrom) || given(q.watchedTo) || given(q.medium) || given(q.tag)) {
@@ -112,7 +123,9 @@ const SORTS = {
   watches: (a, b) => b.viewings.length - a.viewings.length,
   runtime: (a, b) => (b.runtime || 0) - (a.runtime || 0),
   revenue: (a, b) => (b.revenue || 0) - (a.revenue || 0),
-  budget: (a, b) => (b.budget || 0) - (a.budget || 0)
+  budget: (a, b) => (b.budget || 0) - (a.budget || 0),
+  // Biggest rise first; `asc` gives the biggest fall first.
+  scoreChange: (a, b) => (scoreChange(b)?.change ?? -Infinity) - (scoreChange(a)?.change ?? -Infinity)
 };
 
 /**
@@ -163,6 +176,10 @@ export function briefRow (row, q = {}) {
   if ((given(q.setIn) || given(q.storyYearFrom) || given(q.storyYearTo)) && (row.setIn || []).length) out.setIn = row.setIn.slice(0, 6);
   if (given(q.storyYearFrom) || given(q.storyYearTo)) out.storyYears = (row.periods || []).slice(0, 3).map((p) => (p.start === p.end || p.end == null ? `${p.start}` : `${p.start}-${p.end}`));
   if (given(q.filmedIn) && (row.filmedIn || []).length) out.filmedIn = row.filmedIn.slice(0, 6);
+  if (given(q.rescored) || q.sortBy === 'scoreChange') {
+    const moved = scoreChange(row);
+    if (moved) Object.assign(out, { firstScore: round2(moved.first), latestScore: round2(moved.latest), scoreChange: round2(moved.change) });
+  }
   if ((given(q.minBudget) || given(q.maxBudget) || q.sortBy === 'budget') && row.budget) out.budget = row.budget;
   if ((given(q.minRevenue) || given(q.maxRevenue) || q.sortBy === 'revenue') && row.revenue) out.revenue = row.revenue;
   return out;
@@ -191,7 +208,7 @@ export function filmDetails (rows, ids) {
   return { films: rows.filter((row) => want.has(row.id)).map(fullRow) };
 }
 
-const TEXT_FIELDS = ['title', 'person', 'role', 'genre', 'keyword', 'country', 'language', 'company', 'watchedFrom', 'watchedTo', 'medium', 'tag', 'sortBy', 'order', 'scoreOn', 'award', 'awardResult', 'awardCategory', 'awardPerson', 'setIn', 'filmedIn', 'groupBy'];
+const TEXT_FIELDS = ['title', 'person', 'role', 'genre', 'keyword', 'country', 'language', 'company', 'watchedFrom', 'watchedTo', 'medium', 'tag', 'sortBy', 'order', 'scoreOn', 'award', 'awardResult', 'awardCategory', 'awardPerson', 'setIn', 'filmedIn', 'groupBy', 'rescored'];
 const NUMBER_FIELDS = ['releaseYearFrom', 'releaseYearTo', 'minScore', 'maxScore', 'minRuntime', 'maxRuntime', 'minWatches', 'maxWatches', 'limit', 'offset', 'minBudget', 'maxBudget', 'minRevenue', 'maxRevenue', 'storyYearFrom', 'storyYearTo', 'awardYear', 'minFilms'];
 
 /**
@@ -206,7 +223,7 @@ export function cleanSearch (args) {
   TEXT_FIELDS.forEach((key) => { if (typeof args[key] === 'string' && args[key].trim()) out[key] = args[key].trim().slice(0, 200); });
   NUMBER_FIELDS.forEach((key) => { if (given(args[key]) && Number.isFinite(Number(args[key]))) out[key] = Number(args[key]); });
   if (args.firstWatch === true || args.firstWatch === 'true') out.firstWatch = true;
-  ['scoreOn', 'award', 'awardResult'].forEach((key) => { if (out[key]) out[key] = out[key].toLowerCase(); });
+  ['scoreOn', 'award', 'awardResult', 'rescored'].forEach((key) => { if (out[key]) out[key] = out[key].toLowerCase(); });
   return out;
 }
 
@@ -280,13 +297,14 @@ const viewingFits = (v, q) =>
   (!given(q.watchedFrom) || (v.date && v.date >= q.watchedFrom)) && (!given(q.watchedTo) || (v.date && v.date <= q.watchedTo)) &&
   (!given(q.medium) || matches(q.medium, v.medium)) && (!given(q.tag) || has(v.tags, q.tag));
 
-const measure = (rows, q, viewings = null) => {
+const measure = (rows, q, viewings = null, minutes = null) => {
   const scores = rows.map((row) => scoreFor(row, q)).filter((value) => value !== null && value !== undefined);
   const best = [...rows].sort((a, b) => (scoreFor(b, q) ?? -1) - (scoreFor(a, q) ?? -1))[0];
   const out = { films: rows.length };
   if (viewings !== null) out.viewings = viewings;
   out.averageScore = scores.length ? round2(scores.reduce((sum, value) => sum + value, 0) / scores.length) : null;
-  out.hours = Math.round(rows.reduce((sum, row) => sum + (row.runtime || 0), 0) / 6) / 10;
+  // Counting viewings, the hours count each time he watched; counting films, each film once.
+  out.hours = Math.round((minutes ?? rows.reduce((sum, row) => sum + (row.runtime || 0), 0)) / 6) / 10;
   if (best) out.best = `${best.title}${best.year ? ` (${best.year})` : ''}`;
   return out;
 };
@@ -306,12 +324,12 @@ export function allGroups (rows, said = {}) {
   const byFilm = FILM_GROUPS[q.groupBy];
   const byViewing = VIEWING_GROUPS[q.groupBy];
   if (!byFilm && !byViewing) return { q, found, groups: null };
-  const members = new Map(); // name → { rows: Set, viewings }
+  const members = new Map(); // name → { rows: Set, viewings, minutes }
   const add = (name, row, viewing) => {
     if (!name) return;
-    const group = members.get(name) || members.set(name, { rows: new Set(), viewings: 0 }).get(name);
+    const group = members.get(name) || members.set(name, { rows: new Set(), viewings: 0, minutes: 0 }).get(name);
     group.rows.add(row);
-    if (viewing) group.viewings += 1;
+    if (viewing) { group.viewings += 1; group.minutes += row.runtime || 0; }
   };
   found.forEach((row) => {
     if (byFilm) [...new Set(byFilm(row, q))].forEach((name) => add(name, row, false));
@@ -320,7 +338,7 @@ export function allGroups (rows, said = {}) {
   const minFilms = Math.max(Number(q.minFilms) || 1, 1);
   const groups = [...members.entries()]
     .filter(([, group]) => group.rows.size >= minFilms)
-    .map(([name, group]) => ({ name, ...measure([...group.rows], q, byViewing ? group.viewings : null) }));
+    .map(([name, group]) => ({ name, ...measure([...group.rows], q, byViewing ? group.viewings : null, byViewing ? group.minutes : null) }));
   // Dates read forwards unless he asks otherwise; everything else is biggest first.
   const dated = ['releaseYear', 'releaseDecade', 'firstWatchYear', 'watchYear', 'watchMonth', 'watchMonthOfYear', 'awardYear'].includes(q.groupBy);
   const by = GROUP_SORTS[q.sortBy] ? q.sortBy : dated ? 'name' : byViewing ? 'viewings' : 'films';
@@ -335,8 +353,9 @@ export const MAX_GROUP_ROWS = 100;
 /** One count_my_films call, answered: the whole set measured, and its groups when it asked for them. */
 export function countFilms (rows, said = {}) {
   const { q, found, groups } = allGroups(rows, said);
-  const viewings = found.reduce((sum, row) => sum + row.viewings.filter((v) => viewingFits(v, q)).length, 0);
-  const out = { all: measure(found, q, viewings) };
+  const times = (row) => row.viewings.filter((v) => viewingFits(v, q)).length;
+  const viewings = found.reduce((sum, row) => sum + times(row), 0);
+  const out = { all: { ...measure(found, q, viewings), hoursCountingEveryViewing: Math.round(found.reduce((sum, row) => sum + times(row) * (row.runtime || 0), 0) / 6) / 10 } };
   if (given(q.groupBy) && !groups) return { ...out, error: `groupBy must be one of: ${GROUPS.join(', ')}` };
   if (!groups) return out;
   const limit = Math.min(Math.max(Number(q.limit) || 20, 1), MAX_GROUP_ROWS);
