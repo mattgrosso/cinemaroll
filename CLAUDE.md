@@ -479,8 +479,13 @@ films or viewings, measured: `allGroups` / `countFilms`), `film_details`, and a 
 a `table` filled in from a named count (`tableFrom` "c2", `tableFrom()` in askList.js), films, or all three; the
 page and the shared page draw each. `libraryOverview.has` says what a copy carries, so an app still open on an
 older version gets an honest "I can't see awards". A new kind of data: add it in `libraryRows`, `cleanRows`,
-a filter in `filterRows` + `cleanSearch`'s field lists, the tool's schema, and say it in `has`. Still to build:
-Claude's own film knowledge over the title list ("based on a true story" beyond the keyword).
+a filter in `filterRows` + `cleanSearch`'s field lists, the tool's schema, and say it in `has`.
+**Its own film knowledge (1.175.0, same day;** Matt on "movies with a twist ending": "go ahead and build that. This
+seems fun"). `all_my_titles` gives every film that fits the filters as a line "id|title|year|score" (`titleLines`,
+~20k tokens for the whole library); Claude picks the ones it is confident about, finish's `order` has the server sort
+them by his score (`sortPicked`), and `fromKnowledge` marks the list `judged`: the page and the shared page say
+"Claude chose these from what it knows about the films". Records first, knowledge when no field can answer; it never
+adds a film he hasn't rated (ids not in the rows are dropped, as ever).
 The old `/share/<account>/<key>` page (ShareDBResults, `sharedDBSearches`) was removed 2026-12-21: Matt
 "never really liked" it, and its links carried the email-derived account key. Old `sharedDBSearches`
 data still sits in some friends' accounts, left alone. Voice (Matt's Apps) is later.
