@@ -12,10 +12,11 @@
 //   7.5 and up   a 2x2 tile
 //   below, or unrated   one cell
 //
-// Films keep their order: each goes into the lowest free spot, leftmost
-// first. A tile that doesn't fit the gap in front of it is shrunk to fit
-// rather than leaving a hole, so now and then a high score gets a smaller
-// poster than it earned; nothing ever gets a bigger one.
+// Films keep their order, read left to right and then down: each takes the
+// first free cell after the film before it (see place). A tile that doesn't
+// fit there is shrunk to fit rather than leaving a hole or jumping ahead, so
+// now and then a high score gets a smaller poster than it earned; nothing
+// ever gets a bigger one.
 
 export const WALLS = {
   open: { cols: 6, top: 3 },
@@ -105,10 +106,6 @@ export function paneBox (pane, width, mode = 'open', cols = wallCols(mode)) {
 export const TOP_SCORE = 9;
 export const BIG_SCORE = 7.5;
 
-// How far above the lowest free spot a tile may sit to keep its full size.
-// Past this the gap below would wait too long for small posters to fill it.
-const REACH = 2;
-
 export function wantedSize (score, mode) {
   const n = parseFloat(score);
   if (!(n >= BIG_SCORE)) return 1;
@@ -154,49 +151,40 @@ export function screenRows ({ width, height, mode, cols = wallCols(mode) }) {
   return Math.max(1, Math.floor((height + WALL_LINE) / (row + WALL_LINE) + 0.4));
 }
 
+// Films are laid in READING order (report 2026-12-26: "the poster scaling and
+// stacking makes the order of the list very confusing. Making the order
+// discernible should be a higher priority"). Each film takes the first free
+// cell after the film before it, left to right and then down, and is shrunk to
+// the largest square that fits there. The old packing sent a big tile to the
+// lowest flat stretch (up to two rows down) and let the small films after it
+// fill the gaps above and to its left, so a later film often came first.
+// The price: a high score that comes up at the end of a row gets a smaller
+// poster than it earned.
 function place (sizes, cols, complete, reserve = null) {
-  const heights = Array(cols).fill(0);
-  if (reserve) for (let c = Math.max(0, cols - reserve.cols); c < cols; c++) heights[c] = reserve.rows;
+  const taken = [];
+  const free = (r, c) => c < cols && !(taken[r] && taken[r][c]);
+  const take = (r, c) => { (taken[r] = taken[r] || Array(cols).fill(false))[c] = true; };
+  if (reserve) for (let r = 0; r < reserve.rows; r++) for (let c = Math.max(0, cols - reserve.cols); c < cols; c++) take(r, c);
   const out = [];
   // Only a long wall is levelled. A short list (one group of a search, say
   // the twenty films someone directed) is ALL "last rows", and levelling it
   // would flatten every poster to the smallest size.
   const levelFrom = complete && sizes.length > cols * 8 ? sizes.length - cols : Infinity;
+  let row = 0;
+  let col = 0;
   sizes.forEach((size, index) => {
-    let span = index >= levelFrom ? 1 : size;
-    const lowest = Math.min(...heights);
-    // A flat stretch wide enough, as low as possible and then leftmost.
-    const flatAt = (wide) => {
-      let found = -1;
-      for (let c = 0; c + wide <= cols; c++) {
-        const h = heights[c];
-        if (h > lowest + REACH) continue;
-        let flat = true;
-        for (let d = 1; d < wide; d++) if (heights[c + d] !== h) { flat = false; break; }
-        if (flat && (found < 0 || h < heights[found])) found = c;
-      }
-      return found;
+    while (!free(row, col)) {
+      col++;
+      if (col >= cols) { col = 0; row++; }
+    }
+    const fits = (span) => {
+      for (let r = row; r < row + span; r++) for (let c = col; c < col + span; c++) if (!free(r, c)) return false;
+      return true;
     };
-    let at = flatAt(span);
-    // A top score with no room for the biggest tile takes the 2x2 before
-    // being shrunk into whatever gap is in front of it. Moulin Rouge at 9.02
-    // came fourth in a row of four on the folded Duo, where the only gap was
-    // one cell, and got the smallest poster on the screen (Matt, 2026-12-14:
-    // "a really highly rated movie, but its poster is small here").
-    if (at < 0 && span > 2) {
-      at = flatAt(2);
-      if (at >= 0) span = 2;
-    }
-    if (at < 0) {
-      // No room at full size: fill the lowest gap, as wide as it allows.
-      at = heights.indexOf(lowest);
-      let gap = 1;
-      while (at + gap < cols && heights[at + gap] === lowest) gap++;
-      span = Math.min(span, gap);
-    }
-    out.push({ col: at + 1, row: heights[at] + 1, span });
-    const top = heights[at] + span;
-    for (let d = 0; d < span; d++) heights[at + d] = top;
+    let span = Math.min(index >= levelFrom ? 1 : size, cols - col);
+    while (span > 1 && !fits(span)) span--;
+    out.push({ col: col + 1, row: row + 1, span });
+    for (let r = row; r < row + span; r++) for (let c = col; c < col + span; c++) take(r, c);
   });
   return out;
 }

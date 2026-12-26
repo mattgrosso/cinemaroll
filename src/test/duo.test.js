@@ -212,6 +212,34 @@ describe('the Duo poster wall: a better score, a bigger poster', () => {
   }
 });
 
+// Report 2026-12-26 (Matt, the open Duo upright, the 64 films of 2026 best
+// first): "the poster scaling and stacking makes the order of the list very
+// confusing. Making the order discernible should be a higher priority." Each
+// film's corner now comes after the one before it, read left to right, then down.
+describe('the wall reads in order (report 2026-12-26)', () => {
+  const after = (a, b) => b.row > a.row || (b.row === a.row && b.col > a.col);
+  it('every film starts after the film before it, open, folded, wide, with or without a pane', () => {
+    for (const [mode, cols] of [['open', 6], ['folded', 4], ['open', 9]]) {
+      for (const pane of [null, ...PANES[mode].filter((p) => p.cols <= cols)]) {
+        for (const count of [5, 12, 64, 200]) for (const seed of [1, 7, 64]) {
+          const wall = mosaicLayout(scores(count, seed), mode, true, 0, pane, cols);
+          wall.forEach((tile, i) => {
+            if (i) expect(after(wall[i - 1], tile), `${mode} ${cols} across, ${count} films, film ${i + 1} at row ${tile.row} col ${tile.col} after row ${wall[i - 1].row} col ${wall[i - 1].col}`).toBe(true);
+          });
+        }
+      }
+    }
+  });
+  it('a big poster never sends the films after it into the gaps above it', () => {
+    // Old packing: five films filled row 1 to column 5, the 2x2 (film 6)
+    // dropped to row 2 at the left, and film 7 went up into the cell left at
+    // the end of row 1, ahead of it. Now film 6 takes that cell, shrunk.
+    const wall = mosaicLayout([6, 6, 6, 6, 6, 8, 6, 6], 'open', false);
+    expect(wall[5]).toEqual({ col: 6, row: 1, span: 1 });
+    expect(wall[6]).toEqual({ col: 1, row: 2, span: 1 });
+  });
+});
+
 describe('Home\'s notice is a pane in the wall, the posters flowing round it (2026-12-10)', () => {
   it('every pane size: no poster in the pane\'s cells, no overlaps, and no holes below it', () => {
     for (const mode of ['open', 'folded']) for (const pane of PANES[mode]) {
@@ -248,14 +276,14 @@ describe('Home\'s notice is a pane in the wall, the posters flowing round it (20
     }
   });
   // Matt, 2026-12-14, the folded Duo's Home: Moulin Rouge (9.02) came fourth,
-  // the row had one cell left, and it was shrunk to the smallest poster.
-  it('a top score with no room for the biggest tile gets a 2x2, not one cell', () => {
-    const scores = ['6.25', '6.84', '5.18', '9.02', '6.80', '6.15', '3.43', '4.12', '7.93', '7.65', '4.75', '6.74', '6.06', '9.21', '5', '5', '5', '5'];
-    const wall = mosaicLayout(scores, 'folded', false);
-    expect(wall[3].span).toBeGreaterThanOrEqual(2);
-    expect(wall[13].span).toBeGreaterThanOrEqual(2);
-    const open = mosaicLayout(['6', '6', '6', '6', '6', '9.5', '6', '6', '6', '6'], 'open', false);
-    expect(open[5].span).toBeGreaterThanOrEqual(2);
+  // the row had one cell left, and it was shrunk to the smallest poster. It
+  // got a 2x2 by dropping a row while later films filled the cell; since
+  // 2026-12-26 order comes first (see "read in order" below), so a top score at
+  // the end of a row is shrunk to that one cell. Elsewhere it still gets a 2x2.
+  it('a top score with no room for the biggest tile gets a 2x2 where one fits', () => {
+    expect(mosaicLayout(['5', '5', '9.02', '5'], 'folded', false)[2]).toEqual({ col: 3, row: 1, span: 2 });
+    const open = mosaicLayout(['6', '6', '6', '6', '9.5', '6', '6', '6', '6'], 'open', false);
+    expect(open[4]).toEqual({ col: 5, row: 1, span: 2 });
   });
 
   // Matt, 2026-12-14, on the open Duo held upright (a ~578-point wall, six
