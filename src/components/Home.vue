@@ -1655,39 +1655,55 @@
                 <i class="bi bi-arrow-down-up group-header-icon"></i>
               </h6>
               <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoWallFor(group.movies, true, 0.5) }]" :style="duoWallStyle">
-                <DBGridLayoutSearchResult
-                  v-for="(result, index) in group.movies"
-                  :key="result.movie.id"
-                  :tileStyle="duoTileStyle(duoWallFor(group.movies, true, 0.5), index)"
-                  :result="result"
-                  :keywordCounts="allCounts.keywords"
-                  :allCounts="allCounts"
-                  :index="index"
-                  :resultsAreFiltered="resultsAreFiltered"
-                  :sortValue="sortValue"
-                  :showCrowd="letterboxdChipActive"
-                  :activeQuickLinkList="quickLinkContext"
-                  @updateSearchValue="updateSearchValue"
-                />
+                <!-- A hole a big poster left by moving on to where it fits (duoMosaic.js place):
+                     the one just before it is its caption, the rest are plain. -->
+                <template v-for="(result, index) in group.movies" :key="result.movie.id">
+                  <WallHole
+                    v-for="hole in duoHolesBefore(duoWallFor(group.movies, true, 0.5), index)"
+                    :key="`hole-${hole.row}-${hole.col}`"
+                    :hole="hole"
+                    :movie="result.movie"
+                    :score="mostRecentRating(result).calculatedTotal"
+                  />
+                  <DBGridLayoutSearchResult
+                    :tileStyle="duoTileStyle(duoWallFor(group.movies, true, 0.5), index)"
+                    :result="result"
+                    :keywordCounts="allCounts.keywords"
+                    :allCounts="allCounts"
+                    :index="index"
+                    :resultsAreFiltered="resultsAreFiltered"
+                    :sortValue="sortValue"
+                    :showCrowd="letterboxdChipActive"
+                    :activeQuickLinkList="quickLinkContext"
+                    @updateSearchValue="updateSearchValue"
+                  />
+                </template>
               </ul>
             </div>
           </div>
           <!-- Regular results list -->
           <ul v-else class="grid-layout main-wall pb-3" :class="[listCountClasses, { 'duo-mosaic': duoWall }]" :style="duoWallStyle">
-            <DBGridLayoutSearchResult
-              v-for="(result, index) in paginatedSortedResults"
-              :key="result.movie.id"
-              :tileStyle="duoTileStyle(duoWall, index)"
-              :result="result"
-              :keywordCounts="allCounts.keywords"
-              :allCounts="allCounts"
-              :index="index"
-              :resultsAreFiltered="resultsAreFiltered"
-              :sortValue="sortValue"
-              :showCrowd="letterboxdChipActive"
-              :activeQuickLinkList="quickLinkContext"
-              @updateSearchValue="updateSearchValue"
-            />
+            <template v-for="(result, index) in paginatedSortedResults" :key="result.movie.id">
+              <WallHole
+                v-for="hole in duoHolesBefore(duoWall, index)"
+                :key="`hole-${hole.row}-${hole.col}`"
+                :hole="hole"
+                :movie="result.movie"
+                :score="mostRecentRating(result).calculatedTotal"
+              />
+              <DBGridLayoutSearchResult
+                :tileStyle="duoTileStyle(duoWall, index)"
+                :result="result"
+                :keywordCounts="allCounts.keywords"
+                :allCounts="allCounts"
+                :index="index"
+                :resultsAreFiltered="resultsAreFiltered"
+                :sortValue="sortValue"
+                :showCrowd="letterboxdChipActive"
+                :activeQuickLinkList="quickLinkContext"
+                @updateSearchValue="updateSearchValue"
+              />
+            </template>
           </ul>
           <!-- Infinite-scroll sentinel: the observer auto-loads the next batch as
                this nears the viewport. The button is a tap fallback if auto-load
@@ -1938,6 +1954,7 @@ import minBy from 'lodash/minBy';
 import debounce from 'lodash/debounce';
 import cloneDeep from 'lodash/cloneDeep';
 import Fuse from 'fuse.js';
+import WallHole from './WallHole.vue';
 import DBGridLayoutSearchResult from './DBGridLayoutSearchResult.vue';
 import TweakInline from "./TweakInline.vue";
 import StickinessInline from "./StickinessInline.vue";
@@ -2071,6 +2088,9 @@ import { detectYearTypes } from '../assets/javascript/typedYear.js';
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
 const duoWallCache = new WeakMap();
+// Each wall's holes by the film after them, built once per wall.
+const duoHolesByFilm = new WeakMap();
+const NO_HOLES = Object.freeze([]);
 // How long the notice pane's box takes to reach a new size, and the posters to
 // glide round it. The same number is the pane's transition in duo.scss.
 const PANE_GROW_MS = 460;
@@ -2130,6 +2150,7 @@ export default {
     LetterboxdImport: defineAsyncComponent(() => import('./LetterboxdImport.vue')),
     AppTour: defineAsyncComponent(() => import('./AppTour.vue')),
     DBGridLayoutSearchResult,
+    WallHole,
     InsetBrowserModal,
     TweakInline,
     StickinessInline,
@@ -5841,6 +5862,17 @@ export default {
       this.duoPaneResize = typeof ResizeObserver === 'function' ? new ResizeObserver(again) : null;
       this.duoPaneSlot = null;
       this.duoPaneSection = section;
+    },
+    // The holes the wall left just before film `index`, and where one goes.
+    duoHolesBefore (wall, index) {
+      if (!wall?.holes?.length) return NO_HOLES;
+      let byFilm = duoHolesByFilm.get(wall);
+      if (!byFilm) {
+        byFilm = new Map();
+        for (const hole of wall.holes) (byFilm.get(hole.film) || byFilm.set(hole.film, []).get(hole.film)).push(hole);
+        duoHolesByFilm.set(wall, byFilm);
+      }
+      return byFilm.get(index) || NO_HOLES;
     },
     duoTileStyle (wall, index) {
       const tile = wall && wall[index];

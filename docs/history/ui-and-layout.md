@@ -917,3 +917,19 @@ fits 867. So upright is open plus `duo-tall`, the books stand down there (`duoBo
 the name, was narrowed. Option not taken: making upright a "big folded phone" for every
 screen. It would have given Home a four-across wall of 146-point cells and the horizontal
 bar, for no gain over the open layouts that already fit.
+
+## The poster wall: order, then holes (2026-12-26)
+
+Two reports the same day. The first: "the poster scaling and stacking makes the order of the
+list very confusing". The old packing sent a big tile to the lowest flat stretch, up to two
+rows down, while the small films after it filled the cells above, so a later film often came
+first. The cure laid films in reading order and shrank any tile that didn't fit where it came
+up. The second report, on that cure: "we lose a lot of our cool multi-size layout … maybe we
+just need empty spots when we can't fit a poster in … Can we do something interesting with
+that hole". Matt was doubtful about moving the size thresholds to make films fit, so that
+wasn't tried. Now a film that doesn't fit moves on to where it fits at full size, and the
+cells it passed stay empty. The empty stretch just before it is its caption (`WallHole.vue`):
+its score, gold at 9+, and its title and year where there's room. Measured over 1,500
+made-up scores shaped like the library (about 5% at 9+, a third at 7.5+): about 7% of cells
+are holes, roughly one caption per screen folded. The fallback offered if that is too busy:
+let a 9+ drop to 2x2 when its hole would be three cells wide.

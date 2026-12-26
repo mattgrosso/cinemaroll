@@ -312,6 +312,80 @@ html.duo .home ul.grid-layout.duo-mosaic > li > img.poster {
   width: 100%;
 }
 
+/* A hole the wall left (duoMosaic.js place, WallHole.vue): a big poster that
+   didn't fit where it came up moved on to where it does, at full size. The
+   hole just before it is its caption, a dark tile with its score large
+   (gold at 9 and up) and, with room, its title and year, set toward the
+   poster's side; any other hole is a quiet striped tile. Colours: #f2f2f2
+   and #ccc on #141414 are ~17:1 and ~11:1, gold ~13:1. */
+html.duo .home ul.grid-layout.duo-mosaic > li.wall-hole {
+  background: repeating-linear-gradient(135deg, #1a1d20 0 6px, #16181b 6px 12px);
+  border-radius: 2px;
+  container-type: size;
+  transition: none;
+}
+
+html.duo .home ul.grid-layout.duo-mosaic > li.wall-hole.wall-caption {
+  align-items: flex-end;
+  background: #141414;
+  justify-content: flex-end;
+  padding: 0.55rem 0.6rem;
+}
+
+html.duo .home .wall-caption-words {
+  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  text-align: right;
+}
+
+html.duo .home .wall-caption-score {
+  color: #f2f2f2;
+  font-size: min(2.4rem, 28cqw);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+html.duo .home .wall-caption-roomy .wall-caption-score {
+  font-size: min(3rem, 30cqh, 24cqw);
+}
+
+html.duo .home .wall-caption-top .wall-caption-score {
+  color: #ffd700;
+}
+
+html.duo .home .wall-caption-title {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: #f2f2f2;
+  display: -webkit-box;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.2;
+  margin-top: 0.35rem;
+  overflow: hidden;
+}
+
+html.duo .home .wall-caption-year {
+  color: #ccc;
+  font-size: 0.8rem;
+  margin-top: 0.1rem;
+}
+
+/* A folded cell (~85 points) holds only the score; an open one has room.
+   Nested so the rule still starts html.duo (Sass lifts the @container out). */
+html.duo .home .wall-caption-words {
+  @container (max-width: 110px) {
+    .wall-caption-title,
+    .wall-caption-year {
+      display: none;
+    }
+  }
+}
+
 /* ---- A film's page: no margin on the right, folded or open --------------
    The phone's own column is already a margin there, so the details run to
    the page's edge and line up with the right edge of the banner ("we don't

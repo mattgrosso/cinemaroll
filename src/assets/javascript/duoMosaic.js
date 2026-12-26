@@ -12,11 +12,9 @@
 //   7.5 and up   a 2x2 tile
 //   below, or unrated   one cell
 //
-// Films keep their order, read left to right and then down: each takes the
-// first free cell after the film before it (see place). A tile that doesn't
-// fit there is shrunk to fit rather than leaving a hole or jumping ahead, so
-// now and then a high score gets a smaller poster than it earned; nothing
-// ever gets a bigger one.
+// Films keep their order, read left to right and then down, and every film
+// gets the size it earned: one that doesn't fit where it comes up moves on to
+// where it does, leaving a hole that later films never fill (see place).
 
 export const WALLS = {
   open: { cols: 6, top: 3 },
@@ -128,7 +126,8 @@ export function mosaicLayout (scores, mode, complete = true, fitRows = 0, reserv
     // side holds two rows) a poster grown to three rows ran off the bottom.
     const asked = earned.map((size) => Math.max(size, Math.min(cols, fitRows, size + grow)));
     const wall = place(asked, cols, false, reserve);
-    if (wall.some((tile, i) => tile.span < asked[i])) break;
+    // Growing may never open a hole the earned sizes didn't have.
+    if (holeCells(wall) > holeCells(base)) break;
     if (wallHeight(wall) > fitRows) break;
     best = wall;
     if (asked.every((size) => size === cols)) break;
@@ -153,19 +152,27 @@ export function screenRows ({ width, height, mode, cols = wallCols(mode) }) {
 
 // Films are laid in READING order (report 2026-12-26: "the poster scaling and
 // stacking makes the order of the list very confusing. Making the order
-// discernible should be a higher priority"). Each film takes the first free
-// cell after the film before it, left to right and then down, and is shrunk to
-// the largest square that fits there. The old packing sent a big tile to the
-// lowest flat stretch (up to two rows down) and let the small films after it
-// fill the gaps above and to its left, so a later film often came first.
-// The price: a high score that comes up at the end of a row gets a smaller
-// poster than it earned.
+// discernible should be a higher priority"): each film's corner comes after
+// the film before it, left to right and then down.
+//
+// And a poster is never shrunk (the same day, on the first cure, which shrank
+// a high score that came up at the end of a row: "we lose a lot of our cool
+// multi-size layout … maybe we just need empty spots when we can't fit a
+// poster in … Can we do something interesting with that hole"). A film that
+// doesn't fit where it comes up moves on to the next place it fits at full
+// size, and the cells it passed are left as HOLES: no later film fills them,
+// so the order still reads. The wall's array carries them as `holes` (not
+// enumerable, so a wall still compares as its tiles), each a run of cells
+// { col, row, cols, rows, film } (film = the index of the film that made it).
+// The run just before its film is that film's `caption` (WallHole.vue draws
+// its score, title and year there); any others are plain.
 function place (sizes, cols, complete, reserve = null) {
   const taken = [];
   const free = (r, c) => c < cols && !(taken[r] && taken[r][c]);
   const take = (r, c) => { (taken[r] = taken[r] || Array(cols).fill(false))[c] = true; };
   if (reserve) for (let r = 0; r < reserve.rows; r++) for (let c = Math.max(0, cols - reserve.cols); c < cols; c++) take(r, c);
   const out = [];
+  const holes = [];
   // Only a long wall is levelled. A short list (one group of a search, say
   // the twenty films someone directed) is ALL "last rows", and levelling it
   // would flatten every poster to the smallest size.
@@ -173,18 +180,47 @@ function place (sizes, cols, complete, reserve = null) {
   let row = 0;
   let col = 0;
   sizes.forEach((size, index) => {
-    while (!free(row, col)) {
-      col++;
-      if (col >= cols) { col = 0; row++; }
-    }
-    const fits = (span) => {
+    const span = Math.max(1, Math.min(index >= levelFrom ? 1 : size, cols));
+    const fits = () => {
+      if (col + span > cols) return false;
       for (let r = row; r < row + span; r++) for (let c = col; c < col + span; c++) if (!free(r, c)) return false;
       return true;
     };
-    let span = Math.min(index >= levelFrom ? 1 : size, cols - col);
-    while (span > 1 && !fits(span)) span--;
+    const skipped = [];
+    while (!fits()) {
+      if (free(row, col)) skipped.push([row, col]);
+      col++;
+      if (col >= cols) { col = 0; row++; }
+    }
+    skipped.forEach(([r, c]) => take(r, c));
+    holes.push(...holeRuns(skipped, index));
     out.push({ col: col + 1, row: row + 1, span });
     for (let r = row; r < row + span; r++) for (let c = col; c < col + span; c++) take(r, c);
   });
+  Object.defineProperty(out, 'holes', { value: holes });
   return out;
+}
+
+// The cells one film passed, as runs along each row; a run directly under
+// one of the same width is one taller hole. The last is the caption.
+function holeRuns (cells, film) {
+  const runs = [];
+  for (const [r, c] of cells) {
+    const last = runs[runs.length - 1];
+    if (last && last.row === r + 1 && last.col + last.cols === c + 1) last.cols++;
+    else runs.push({ col: c + 1, row: r + 1, cols: 1, rows: 1, film });
+  }
+  const merged = [];
+  for (const run of runs) {
+    const above = merged.find((m) => m.col === run.col && m.cols === run.cols && m.row + m.rows === run.row);
+    if (above) above.rows++;
+    else merged.push(run);
+  }
+  merged.forEach((run, i) => { run.caption = i === merged.length - 1; });
+  return merged;
+}
+
+// How many cells of a wall are holes.
+export function holeCells (wall) {
+  return (wall.holes || []).reduce((sum, hole) => sum + hole.cols * hole.rows, 0);
 }

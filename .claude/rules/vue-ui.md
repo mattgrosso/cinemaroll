@@ -491,13 +491,20 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
 - **The poster wall** (`assets/javascript/duoMosaic.js`): a film's SCORE picks its
   poster's size ("we should have that size difference mean something … rated higher get
   larger posters"): 9+ the biggest (half width open, full width folded), 7.5+ a 2x2,
-  the rest one cell, packed in order onto six cells across (four folded). A tile that
-  doesn't fit the gap in front of it is shrunk, never grown. **Order comes first**
-  (report 2026-12-26: "Making the order discernible should be a higher priority"): each
-  film takes the first free cell after the film before it, left to right then down, so a
-  big tile never drops a row while later films fill the cells above it. A high score at
-  the end of a row is shrunk to fit; that is the accepted cost (the 2026-12-14 Moulin
-  Rouge 2x2 rescue gave way to it). `duo.test.js` "the wall reads in order". A 4px line of the page
+  the rest one cell, packed in order onto six cells across (four folded). **Order comes
+  first** (report 2026-12-26: "Making the order discernible should be a higher priority"):
+  each film's corner comes after the film before it, left to right then down. **And no
+  poster is ever shrunk** (the same day, on the cure that shrank high scores at a row's
+  end: "we lose a lot of our cool multi-size layout … maybe we just need empty spots"):
+  a film that doesn't fit where it comes up moves on to where it fits at full size, and
+  the cells it passed are HOLES no later film fills (`wall.holes`, non-enumerable, runs
+  of cells with the film's index). The hole just before its film is that film's
+  CAPTION (`WallHole.vue`, drawn just before the film in the DOM): its score large, gold
+  at 9+, title and year when the tile is over 110 points wide (a container query); other
+  holes are a quiet striped tile. About 7% of cells are holes. Growing a short list may
+  never add a hole. If four-across walls get too busy with captions, the offered fallback
+  is a 9+ dropping to 2x2 when its hole would be three cells. `duo.test.js` "the wall
+  reads in order", `WallHole.test.js`. A 4px line of the page
   separates tiles (without it the wall was "pretty overwhelming"); row height comes
   from the wall's width in container units. Placement reaches the
   `<li>` as an inline style through DBGridLayoutSearchResult's `tileStyle` prop (the

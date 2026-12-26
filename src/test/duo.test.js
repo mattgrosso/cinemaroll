@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { duo, duoBook, duoState, columnColourFor, isOpenPage, isTallPage } from '../utils/duo.js';
 import MovieDetail from '../components/MovieDetail.vue';
-import { mosaicLayout, wantedSize, WALLS, wallHeight, screenRows, PANES, paneBox, wallCols } from '../assets/javascript/duoMosaic.js';
+import { mosaicLayout, wantedSize, WALLS, wallHeight, screenRows, PANES, paneBox, wallCols, holeCells } from '../assets/javascript/duoMosaic.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
 const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15';
@@ -99,6 +99,16 @@ function cellsOf (wall, cols) {
       }
     }
   });
+  // The holes a big poster left are the wall's too: 'hole', never under a poster.
+  (wall.holes || []).forEach((hole) => {
+    for (let r = hole.row - 1; r < hole.row - 1 + hole.rows; r++) {
+      grid[r] = grid[r] || Array(cols).fill(null);
+      for (let c = hole.col - 1; c < hole.col - 1 + hole.cols; c++) {
+        expect(grid[r][c], `a hole under film ${grid[r][c]}`).toBe(null);
+        grid[r][c] = 'hole';
+      }
+    }
+  });
   return grid;
 }
 
@@ -155,7 +165,7 @@ describe('the Duo poster wall: a better score, a bigger poster', () => {
   for (const mode of ['open', 'folded']) {
     const { cols } = WALLS[mode];
 
-    it(`${mode}: no overlaps and no holes, for any number of films`, () => {
+    it(`${mode}: no overlaps, and no empty cell that isn't a known hole, for any number of films`, () => {
       for (const count of [5, 6, 7, 11, 23, 48, 120, 333, 1519]) {
         const list = scores(count, count);
         const grid = cellsOf(mosaicLayout(list, mode, false), cols);
@@ -164,7 +174,7 @@ describe('the Duo poster wall: a better score, a bigger poster', () => {
           let ended = false;
           for (const [r, cells] of grid.entries()) {
             if (cells[c] === null) ended = true;
-            else expect(ended, `${mode}, ${count} films: a hole above row ${r + 1}, column ${c + 1}`).toBe(false);
+            else expect(ended, `${mode}, ${count} films: an unknown hole above row ${r + 1}, column ${c + 1}`).toBe(false);
           }
         }
       }
@@ -177,11 +187,21 @@ describe('the Duo poster wall: a better score, a bigger poster', () => {
       });
     });
 
-    it(`${mode}: most films keep the size they earned`, () => {
-      const list = scores(400);
-      const wall = mosaicLayout(list, mode, false);
-      const kept = wall.filter((tile, i) => tile.span === wantedSize(list[i], mode)).length;
-      expect(kept / list.length).toBeGreaterThan(0.8);
+    // Report 2026-12-26, on the cure that shrank a high score at the end of a
+    // row: "we lose a lot of our cool multi-size layout … maybe we just need
+    // empty spots when we can't fit a poster in". Every film keeps its size.
+    it(`${mode}: every film gets exactly the size it earned, with or without a pane`, () => {
+      for (const pane of [null, ...PANES[mode]]) for (const seed of [1, 7, 64]) {
+        const list = scores(400, seed);
+        mosaicLayout(list, mode, false, 0, pane).forEach((tile, i) => {
+          expect(tile.span, `film ${i + 1}, ${list[i].toFixed(2)}`).toBe(wantedSize(list[i], mode));
+        });
+      }
+    });
+
+    it(`${mode}: holes are few`, () => {
+      const wall = mosaicLayout(scores(400), mode, false);
+      expect(holeCells(wall) / (wallHeight(wall) * cols)).toBeLessThan(0.12);
     });
 
     it(`${mode}: the films above don't move when more load at the bottom`, () => {
@@ -233,15 +253,42 @@ describe('the wall reads in order (report 2026-12-26)', () => {
   it('a big poster never sends the films after it into the gaps above it', () => {
     // Old packing: five films filled row 1 to column 5, the 2x2 (film 6)
     // dropped to row 2 at the left, and film 7 went up into the cell left at
-    // the end of row 1, ahead of it. Now film 6 takes that cell, shrunk.
+    // the end of row 1, ahead of it. The first cure shrank film 6 into that
+    // cell. Now film 6 keeps its 2x2 on row 2, the cell is film 6's caption,
+    // and film 7 comes after film 6.
     const wall = mosaicLayout([6, 6, 6, 6, 6, 8, 6, 6], 'open', false);
-    expect(wall[5]).toEqual({ col: 6, row: 1, span: 1 });
-    expect(wall[6]).toEqual({ col: 1, row: 2, span: 1 });
+    expect(wall[5]).toEqual({ col: 1, row: 2, span: 2 });
+    expect(wall[6]).toEqual({ col: 3, row: 2, span: 1 });
+    expect(wall.holes).toEqual([{ col: 6, row: 1, cols: 1, rows: 1, film: 5, caption: true }]);
+  });
+  it('each film\'s caption sits just before it: nothing comes between them', () => {
+    const at = (r, c, cols) => r * cols + c;
+    for (const [mode, cols] of [['open', 6], ['folded', 4], ['open', 9]]) {
+      for (const pane of [null, ...PANES[mode].filter((p) => p.cols <= cols)]) {
+        const wall = mosaicLayout(scores(200, 3), mode, false, 0, pane, cols);
+        const captions = wall.holes.filter((hole) => hole.caption);
+        // One caption for each film that left holes.
+        expect(new Set(captions.map((hole) => hole.film)).size).toBe(captions.length);
+        expect(new Set(wall.holes.map((hole) => hole.film)).size).toBe(captions.length);
+        for (const hole of captions) {
+          const film = wall[hole.film];
+          const from = at(hole.row - 1 + hole.rows - 1, hole.col - 1 + hole.cols, cols);
+          const to = at(film.row - 1, film.col - 1, cols);
+          expect(to).toBeGreaterThanOrEqual(from);
+          // No film starts between the caption's last cell and its film.
+          wall.forEach((tile, i) => {
+            if (i === hole.film) return;
+            const start = at(tile.row - 1, tile.col - 1, cols);
+            expect(start > from - 1 && start < to, `film ${i + 1} between a caption and film ${hole.film + 1}`).toBe(false);
+          });
+        }
+      }
+    }
   });
 });
 
 describe('Home\'s notice is a pane in the wall, the posters flowing round it (2026-12-10)', () => {
-  it('every pane size: no poster in the pane\'s cells, no overlaps, and no holes below it', () => {
+  it('every pane size: no poster in the pane\'s cells, no overlaps, and no unknown holes below it', () => {
     for (const mode of ['open', 'folded']) for (const pane of PANES[mode]) {
       const { cols } = WALLS[mode];
       for (const count of [1, 2, 5, 12, 40, 150]) {
@@ -251,7 +298,7 @@ describe('Home\'s notice is a pane in the wall, the posters flowing round it (20
         // Under the wall's last full row nothing is left empty but the pane.
         grid.slice(0, -4).forEach((row, r) => row.forEach((cell, c) => {
           if (r < pane.rows && c >= cols - pane.cols) return;
-          expect(cell, `hole at row ${r + 1}, col ${c + 1} (${pane.cols}x${pane.rows}, ${count} films)`).not.toBe(null);
+          expect(cell, `unknown hole at row ${r + 1}, col ${c + 1} (${pane.cols}x${pane.rows}, ${count} films)`).not.toBe(null);
         }));
       }
     }
@@ -280,10 +327,16 @@ describe('Home\'s notice is a pane in the wall, the posters flowing round it (20
   // got a 2x2 by dropping a row while later films filled the cell; since
   // 2026-12-26 order comes first (see "read in order" below), so a top score at
   // the end of a row is shrunk to that one cell. Elsewhere it still gets a 2x2.
-  it('a top score with no room for the biggest tile gets a 2x2 where one fits', () => {
-    expect(mosaicLayout(['5', '5', '9.02', '5'], 'folded', false)[2]).toEqual({ col: 3, row: 1, span: 2 });
+  // Since the report of 2026-12-26 a top score is never shrunk: it goes on to
+  // the next row at full size, and the cells it passed are its caption.
+  it('a top score with no room for the biggest tile goes on to where it fits, its caption before it', () => {
+    const folded = mosaicLayout(['5', '5', '9.02', '5'], 'folded', false);
+    expect(folded[2]).toEqual({ col: 1, row: 2, span: 4 });
+    expect(folded[3]).toEqual({ col: 1, row: 6, span: 1 });
+    expect(folded.holes).toEqual([{ col: 3, row: 1, cols: 2, rows: 1, film: 2, caption: true }]);
     const open = mosaicLayout(['6', '6', '6', '6', '9.5', '6', '6', '6', '6'], 'open', false);
-    expect(open[4]).toEqual({ col: 5, row: 1, span: 2 });
+    expect(open[4]).toEqual({ col: 1, row: 2, span: 3 });
+    expect(open.holes).toEqual([{ col: 5, row: 1, cols: 2, rows: 1, film: 4, caption: true }]);
   });
 
   // Matt, 2026-12-14, on the open Duo held upright (a ~578-point wall, six
@@ -337,6 +390,15 @@ describe('a short list fills the screen (report 2026-12-11: two small posters)',
             if (other < list[i]) expect(wall[j].span, `${mode} ${list}`).toBeLessThanOrEqual(tile.span);
           });
         });
+      }
+    }
+  });
+
+  it('growing never opens a hole the earned sizes didn\'t have', () => {
+    for (const [mode, rows] of [['folded', folded], ['open', open], ['open', 5]]) {
+      for (const list of [[6.2, 5.8], [9.4, 6], [8, 6, 5], [7.6, 7.7, 6, 6, 5], [6, 6, 6], [9.1, 8.2, 6, 7.9]]) {
+        const base = mosaicLayout(list, mode, true);
+        expect(holeCells(mosaicLayout(list, mode, true, rows)), `${mode} ${list}`).toBeLessThanOrEqual(holeCells(base));
       }
     }
   });
