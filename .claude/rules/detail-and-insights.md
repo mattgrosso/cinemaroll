@@ -630,6 +630,15 @@ data load; `rescore` scores with current levers, lazily fetching only for the el
 set, guarded by a `rescoreSeq` token that drops superseded async passes. Dragging a slider
 must never re-hit TMDB (enforced by test).
 
+**Load more (2026-12-26, report: "show me the next 12, and I can keep going down the
+list").** `rescore` no longer cuts at 12: crew sections hand the whole ranking to the
+mixin's `showRanked`, cast sections hand their scored candidates and a gender test to
+`walkCast`. `topTenList` is always the first N of the ranking (so PersonModal's "#N" is the
+true rank), `PEOPLE_PAGE` (12) at a time through `loadMorePeople` and the shared
+`FavoriteLoadMore` button, which goes at the end of the list. Portraits are looked up only
+for rows on screen; a cast walk resumes from `castCursor` and the button reads "Loading…"
+meanwhile. Any rescore (a tuner change) starts over at 12. `FavoriteLoadMore.test.js`.
+
 **One person, one film, one credit.** Every section gathers by walking a film's cast or
 crew and pushing an appearance per match, which double-counts anyone holding two
 qualifying credits on one film (a writer credited "Screenplay" AND "Novel", an actor in

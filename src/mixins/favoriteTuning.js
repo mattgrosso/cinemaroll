@@ -3,6 +3,11 @@ import { fetchWithTimeout } from '../utils/networkHealth.js';
 import { globalAverage } from "../assets/javascript/logScore.js";
 import ErrorLogService from "../services/ErrorLogService.js";
 
+// How many people a section shows at first, and how many more each
+// "Load more" tap adds (Matt, 2026-12-26: "show me the next 12, and I can
+// keep going down the list").
+export const PEOPLE_PAGE = 12;
+
 /**
  * Shared machinery for the "Favorite <people>" sections (directors, actors,
  * writers, …). This holds ONLY the parts that are identical across every
@@ -17,6 +22,8 @@ import ErrorLogService from "../services/ErrorLogService.js";
  *            lever key in tuningDefaults.
  *   computed: tunerLevers (Array passed to <FavoriteTuner>).
  *   methods: averageRating(list, weights?), buildTopTwelveList(), rescore().
+ *   rescore() hands its full ranking to showRanked (crew) or walkCast (cast);
+ *   the mixin pages it 12 at a time (loadMorePeople, <FavoriteLoadMore>).
  */
 export default {
   data () {
@@ -33,10 +40,24 @@ export default {
       peopleData: [],
       // Bumped each rescore so a slower async rescore can detect it was
       // superseded and drop its (now stale) result.
-      rescoreSeq: 0
+      rescoreSeq: 0,
+      // The whole ranking behind the shown rows (topTenList is the first
+      // N of it). Crew sections fill it in showRanked.
+      rankedPeople: [],
+      // Cast sections can't know who's next without a TMDB gender check, so
+      // they keep the scored candidates and how far the walk has got.
+      castRanked: null,
+      castCursor: 0,
+      castKeep: null,
+      // A cast walk is running (Load more reads "Loading…" meanwhile).
+      peopleWalking: false
     };
   },
   computed: {
+    hasMorePeople () {
+      if (this.castRanked) return this.castCursor < this.castRanked.length;
+      return this.topTenList.length < this.rankedPeople.length;
+    },
     // The library-wide average, for PersonModal's "vs your library" figure.
     // Type-agnostic, so it belongs here rather than in eight copies — and
     // every section already has the entries it needs.
@@ -144,6 +165,70 @@ export default {
       this[key] = value;
       this.persistTuning();
       await this.rescore();
+    },
+    // Crew sections: show the first page of a fresh ranking (a tuner change
+    // starts over at 12).
+    showRanked (scored, seq) {
+      if (seq !== this.rescoreSeq) return;
+      this.rankedPeople = scored;
+      this.topTenList = [];
+      this.revealRanked(PEOPLE_PAGE, seq);
+    },
+    // Rows render at once (the ranking is all local data); portraits are a
+    // TMDB lookup, fetched only for the rows just revealed, and stream in.
+    revealRanked (count, seq) {
+      const start = this.topTenList.length;
+      const rows = this.rankedPeople.slice(start, count);
+      this.topTenList = [...this.topTenList, ...rows];
+      rows.forEach((person, i) => {
+        const index = start + i;
+        this.getCachedDetails(person.name).then((details) => {
+          if (seq === this.rescoreSeq) {
+            const row = this.topTenList[index];
+            if (row && row.name === person.name) {
+              this.topTenList[index] = { ...row, details };
+            }
+          }
+          return null;
+        }).catch(() => null);
+      });
+    },
+    // Cast sections: walk a fresh ranking from the top. The old rows stay up
+    // until the new first page is ready, as before.
+    async walkCast (ranked, keep, seq) {
+      if (seq !== this.rescoreSeq) return;
+      this.castRanked = ranked;
+      this.castCursor = 0;
+      this.castKeep = keep;
+      await this.revealCast(PEOPLE_PAGE, [], seq);
+    },
+    async revealCast (count, base, seq) {
+      this.peopleWalking = true;
+      const found = [];
+      let cursor = this.castCursor;
+      while (cursor < this.castRanked.length && base.length + found.length < count) {
+        const cand = this.castRanked[cursor];
+        const details = await this.getCachedDetails(cand.name).catch(() => null);
+        if (seq !== this.rescoreSeq) return; // superseded by a newer rescore
+        cursor++;
+        if (details && typeof details.gender === 'number' && this.castKeep(details)) {
+          found.push({ ...cand, details });
+        }
+      }
+      if (seq !== this.rescoreSeq) return;
+      this.castCursor = cursor;
+      this.topTenList = [...base, ...found];
+      this.peopleWalking = false;
+    },
+    async loadMorePeople () {
+      if (this.peopleWalking || !this.hasMorePeople) return;
+      const seq = this.rescoreSeq;
+      const count = this.topTenList.length + PEOPLE_PAGE;
+      if (this.castRanked) {
+        await this.revealCast(count, this.topTenList, seq);
+      } else {
+        this.revealRanked(count, seq);
+      }
     },
     async resetTuner () {
       Object.keys(this.tuningDefaults).forEach(key => { this[key] = this.tuningDefaults[key]; });

@@ -22,6 +22,7 @@
         </span>
       </li>
     </ul>
+    <FavoriteLoadMore v-if="topTenList.length && (hasMorePeople || peopleWalking)" :loading="peopleWalking" @more="loadMorePeople" />
     <FavoriteTuner :levers="tunerLevers" @update="onTunerUpdate" @reset="resetTuner" />
     <!-- One shared modal for all eight sections; each used to carry
          its own copy, which is how they drifted apart. -->
@@ -40,6 +41,7 @@
 
 <script>
 import FavoriteTuner from "./FavoriteTuner.vue";
+import FavoriteLoadMore from "./FavoriteLoadMore.vue";
 import favoriteTuning from "../mixins/favoriteTuning.js";
 import { getRating } from "../assets/javascript/GetRating.js";
 import { globalAverage } from "../assets/javascript/logScore.js";
@@ -57,7 +59,7 @@ const TUNING_DEFAULTS = Object.freeze({
 });
 
 export default {
-  components: { FavoriteTuner, PersonModal },
+  components: { FavoriteTuner, FavoriteLoadMore, PersonModal },
   mixins: [favoriteTuning],
   props: {
     allEntriesWithFlatKeywordsAdded: {
@@ -166,25 +168,10 @@ export default {
           finalScore: personLogScore(p, getRating, globalAvg, { rankWeight: this.rankWeight, bayesianWeight: this.bayesianWeight })
         }))
         .filter(p => p.finalScore !== null)
-        .sort((a, b) => b.finalScore - a.finalScore)
-        .slice(0, 12);
-      // Render the ranking IMMEDIATELY — it is computed entirely from local
-      // data. Portraits are a TMDB lookup and stream in after. Awaiting all
-      // 12 lookups before assigning meant a slow/throttled TMDB left the
-      // whole section blank, names and scores included.
-      if (seq !== this.rescoreSeq) return;
-      this.topTenList = scored;
-      scored.forEach((person, index) => {
-        this.getCachedDetails(person.name).then((details) => {
-          if (seq === this.rescoreSeq) {
-            const row = this.topTenList[index];
-            if (row && row.name === person.name) {
-              this.topTenList[index] = { ...row, details };
-            }
-          }
-          return null;
-        }).catch(() => null);
-      });
+        .sort((a, b) => b.finalScore - a.finalScore);
+      // The whole ranking is kept; the mixin shows it 12 at a time, rows at
+      // once and portraits streaming in (a slow TMDB used to blank the list).
+      this.showRanked(scored, seq);
     },
     // Where they sit in this list, for the modal's "#3" badge.
     goToFilm (film) {

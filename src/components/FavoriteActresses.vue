@@ -22,6 +22,7 @@
         </span>
       </li>
     </ul>
+    <FavoriteLoadMore v-if="topTenList.length && (hasMorePeople || peopleWalking)" :loading="peopleWalking" @more="loadMorePeople" />
     <FavoriteTuner :levers="tunerLevers" @update="onTunerUpdate" @reset="resetTuner" />
     <!-- One shared modal for all eight sections; each used to carry
          its own copy, which is how they drifted apart. -->
@@ -40,6 +41,7 @@
 
 <script>
 import FavoriteTuner from "./FavoriteTuner.vue";
+import FavoriteLoadMore from "./FavoriteLoadMore.vue";
 import favoriteTuning from "../mixins/favoriteTuning.js";
 import { getRating } from "../assets/javascript/GetRating.js";
 import { globalAverage } from "../assets/javascript/logScore.js";
@@ -58,7 +60,7 @@ const TUNING_DEFAULTS = Object.freeze({
 });
 
 export default {
-  components: { FavoriteTuner, PersonModal },
+  components: { FavoriteTuner, FavoriteLoadMore, PersonModal },
   mixins: [favoriteTuning],
   props: {
     allEntriesWithFlatKeywordsAdded: {
@@ -187,18 +189,8 @@ export default {
         }))
         .filter(p => p.finalScore !== null)
         .sort((a, b) => b.finalScore - a.finalScore);
-      const top = [];
-      for (let i = 0; i < ranked.length && top.length < 12; i++) {
-        const cand = ranked[i];
-        const details = await this.getCachedDetails(cand.name);
-        if (seq !== this.rescoreSeq) return; // superseded by a newer rescore
-        if (!details || typeof details.gender !== 'number') continue;
-        if (details.gender === 1) {
-          top.push({ ...cand, details });
-        }
-      }
-      if (seq !== this.rescoreSeq) return;
-      this.topTenList = top;
+      // The mixin walks the ranking 12 matches at a time (Load more goes on).
+      await this.walkCast(ranked, (details) => details.gender === 1, seq);
     },
     // Where they sit in this list, for the modal's "#3" badge.
     goToFilm (film) {
