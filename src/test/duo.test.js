@@ -260,10 +260,13 @@ describe('the wall reads in order (report 2026-12-26)', () => {
     // the end of row 1, ahead of it. The first cure shrank film 6 into that
     // cell. Now film 6 keeps its 2x2 on row 2, the cell is film 6's caption,
     // and film 7 comes after film 6.
+    // Since 2026-12-27 the cell it leaves sits among row 1's posters, not
+    // always at the end (see "holes are spread along the row").
     const wall = mosaicLayout([6, 6, 6, 6, 6, 8, 6, 6], 'open', false);
     expect(wall[5]).toEqual({ col: 1, row: 2, span: 2 });
     expect(wall[6]).toEqual({ col: 3, row: 2, span: 1 });
-    expect(wall.holes).toEqual([{ col: 6, row: 1, cols: 1, rows: 1, film: 5, caption: true }]);
+    expect(wall.slice(0, 5).map((tile) => tile.col)).toEqual([1, 2, 3, 4, 6]);
+    expect(wall.holes).toEqual([{ col: 5, row: 1, cols: 1, rows: 1, film: 4, caption: true }]);
   });
   it('each film\'s caption sits just before it: nothing comes between them', () => {
     const at = (r, c, cols) => r * cols + c;
@@ -276,7 +279,7 @@ describe('the wall reads in order (report 2026-12-26)', () => {
         expect(new Set(wall.holes.map((hole) => hole.film)).size).toBe(captions.length);
         for (const hole of captions) {
           const film = wall[hole.film];
-          const from = at(hole.row - 1 + hole.rows - 1, hole.col - 1 + hole.cols, cols);
+          const from = at(hole.row - 1, hole.col - 1 + hole.cols, cols);
           const to = at(film.row - 1, film.col - 1, cols);
           expect(to).toBeGreaterThanOrEqual(from);
           // No film starts between the caption's last cell and its film.
@@ -288,6 +291,50 @@ describe('the wall reads in order (report 2026-12-26)', () => {
         }
       }
     }
+  });
+});
+
+// Report 2026-12-27: "the empty space is always end up shifted to the right of
+// the grid, so maybe we ought to try and force them to be distributed a little
+// better". A big poster that doesn't fit always leaves the END of a row empty;
+// the hole now trades places with posters just before it on its row.
+describe('holes are spread along the row (report 2026-12-27)', () => {
+  const lastColumnShare = (wall, cols) => {
+    let cells = 0;
+    let last = 0;
+    wall.holes.forEach((hole) => {
+      cells += hole.cols * hole.rows;
+      if (hole.col + hole.cols - 1 === cols) last += hole.rows;
+    });
+    return last / cells;
+  };
+  it('the last column no longer holds most of the holes, open or folded', () => {
+    for (const [mode, cols] of [['open', 6], ['folded', 4], ['open', 9]]) for (const seed of [1, 7, 64]) {
+      const wall = mosaicLayout(scores(400, seed), mode, false, 0, null, cols);
+      // Before: about 60% of hole cells were in the last column.
+      expect(lastColumnShare(wall, cols), `${mode} ${cols} across, seed ${seed}`).toBeLessThan(0.5);
+      cellsOf(wall, cols);
+    }
+  });
+  it('the same list always gets the same wall, so holes stay put between visits', () => {
+    const list = scores(300, 5);
+    expect(mosaicLayout(list, 'folded', false).holes).toEqual(mosaicLayout(list, 'folded', false).holes);
+  });
+  it('the wall never opens on a hole', () => {
+    for (const [mode, cols] of [['open', 6], ['folded', 4]]) for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const wall = mosaicLayout(scores(60, seed), mode, false, 0, null, cols);
+      expect(wall[0]).toMatchObject({ col: 1, row: 1 });
+    }
+  });
+  it('with landmarks, a hole goes where the landmark changes, and carries the new one', () => {
+    // Six singles in two months, then a 2x2 that leaves row 1's last cell.
+    const sizes = [6, 6, 6, 6, 6, 8];
+    const marks = ['Dec 2026', 'Dec 2026', 'Nov 2026', 'Nov 2026', 'Nov 2026', 'Nov 2026'];
+    const wall = mosaicLayout(sizes, 'open', false, 0, null, 6, marks);
+    expect(wall.holes).toEqual([{ col: 3, row: 1, cols: 1, rows: 1, film: 2, caption: true, mark: 'Nov 2026' }]);
+    expect(wall[2]).toEqual({ col: 4, row: 1, span: 1 });
+    // No landmarks: holes carry no words.
+    expect(mosaicLayout(sizes, 'open', false).holes[0].mark).toBeUndefined();
   });
 });
 
@@ -345,6 +392,8 @@ describe('Home\'s notice is a pane in the wall, the posters flowing round it (20
     expect(short.holes).toEqual([]);
     const open = mosaicLayout(['6', '6', '6', '6', '9.5', '6', '6', '6', '6'], 'open', false);
     expect(open[4]).toEqual({ col: 1, row: 2, span: 3 });
+    // (Since 2026-12-27 a hole may sit anywhere among its row's posters;
+    // the row picks the spot, and row 1 here keeps it at the end.)
     expect(open.holes).toEqual([{ col: 5, row: 1, cols: 2, rows: 1, film: 4, caption: true }]);
   });
 
@@ -420,7 +469,7 @@ describe('a short list fills the screen (report 2026-12-11: two small posters)',
 
   it('Home hands the screen\'s rows to every wall, half a screen to each group', () => {
     const home = readFileSync(resolve(__dirname, '../components/Home.vue'), 'utf8');
-    expect(home).toMatch(/mosaicLayout\([^;]*fitRows, reserve, cols\)/);
+    expect(home).toMatch(/mosaicLayout\([^;]*fitRows, reserve, cols, marks\)/);
     expect(home).toMatch(/duoWallFor\(group\.movies, true, 0\.5\)/);
     expect(home).toMatch(/window\.addEventListener\('resize', this\.measureDuoScreen\)/);
   });

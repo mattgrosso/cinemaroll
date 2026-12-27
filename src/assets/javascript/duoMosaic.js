@@ -117,16 +117,18 @@ export function wantedSize (score, mode) {
 // films are then laid as single cells so the bottom edge comes out nearly level.
 // `reserve` ({ cols, rows }) keeps that many cells free at the top right
 // (Home's notice pane); the films flow around it.
-export function mosaicLayout (scores, mode, complete = true, fitRows = 0, reserve = null, cols = wallCols(mode)) {
+// `marks` (wallMarks.js) is one landmark label per film, or null: a hole goes
+// where the label changes when it can, and carries the label of the film after it.
+export function mosaicLayout (scores, mode, complete = true, fitRows = 0, reserve = null, cols = wallCols(mode), marks = null) {
   const earned = scores.map((score) => wantedSize(score, mode));
-  const base = place(earned, cols, complete, reserve);
+  const base = place(earned, cols, complete, reserve, marks);
   if (!complete || !(fitRows > 0) || wallHeight(base) >= fitRows) return base;
   let best = base;
   for (let grow = 1; grow < cols; grow++) {
     // Never taller than the screen: on a short wide page (an iPad on its
     // side holds two rows) a poster grown to three rows ran off the bottom.
     const asked = earned.map((size) => Math.max(size, Math.min(cols, fitRows, size + grow)));
-    const wall = place(asked, cols, false, reserve);
+    const wall = place(asked, cols, false, reserve, marks);
     // Growing may never open a hole the earned sizes didn't have.
     if (holeCells(wall) > holeCells(base)) break;
     if (wallHeight(wall) > fitRows) break;
@@ -165,14 +167,22 @@ export function screenRows ({ width, height, mode, cols = wallCols(mode) }) {
 // so the order still reads. The wall's array carries them as `holes` (not
 // enumerable, so a wall still compares as its tiles), each a run of cells
 // { col, row, cols, rows, film } (film = the index of the film that made it).
-// The run just before its film is that film's `caption` (WallHole.vue shows
-// the film's backdrop there); any others are plain.
+// The run just before its film is that film's `caption`; any others are plain.
+//
+// Spread along the row (report 2026-12-27: "the empty space is always end up
+// shifted to the right of the grid, so maybe we ought to try and force them to
+// be distributed a little better"). A big poster that doesn't fit always leaves
+// the END of a row empty, so the hole then trades places with some of the
+// posters just before it on its row (those as tall as it): it sits among them, they slide right,
+// and the order still reads. Where it goes is set by the row (so it never moves
+// between visits), or by a landmark changing there (`marks`, see above).
 // A hole this many cells or more lets a big poster drop to 2x2 (see place).
 export const SHRINK_AT = 3;
-function place (sizes, cols, complete, reserve = null) {
+function place (sizes, cols, complete, reserve = null, marks = null) {
   const taken = [];
   const free = (r, c) => c < cols && !(taken[r] && taken[r][c]);
   const take = (r, c) => { (taken[r] = taken[r] || Array(cols).fill(false))[c] = true; };
+  const untake = (r, c) => { if (taken[r]) taken[r][c] = false; };
   if (reserve) for (let r = 0; r < reserve.rows; r++) for (let c = Math.max(0, cols - reserve.cols); c < cols; c++) take(r, c);
   const out = [];
   const holes = [];
@@ -212,10 +222,13 @@ function place (sizes, cols, complete, reserve = null) {
     row = spot.row;
     col = spot.col;
     skipped.forEach(([r, c]) => take(r, c));
-    holes.push(...holeRuns(skipped, index));
+    const runs = holeRuns(skipped, index);
     out.push({ col: col + 1, row: row + 1, span });
     for (let r = row; r < row + span; r++) for (let c = col; c < col + span; c++) take(r, c);
+    runs.forEach((run) => spread(run, out, holes, marks, { free, take, untake, row, col }));
+    holes.push(...runs);
   });
+  if (marks) holes.forEach((hole) => { hole.mark = marks[hole.film] || ''; });
   Object.defineProperty(out, 'holes', { value: holes });
   return out;
 }
@@ -237,6 +250,60 @@ function holeRuns (cells, film) {
   }
   merged.forEach((run, i) => { run.caption = i === merged.length - 1; });
   return merged;
+}
+
+// Slide one hole in among the run of posters just before it on its row, all
+// the same size and at least as tall as the hole (films placed already; none
+// placed later comes back to this row). The run is the films before the one
+// that made the hole, which is the last in `out` and at `at` (0-based).
+// A poster taller than the hole slides over the free cells under the hole and
+// frees as many on its left; both must still be ahead of `at`, where later
+// films will fill them as they would have the others.
+function spread (hole, out, holes, marks, at) {
+  const row = hole.row;
+  const film = out.length - 1;
+  let first = film;
+  let edge = hole.col;
+  const size = film > 0 ? out[film - 1].span : 0;
+  while (first > 0) {
+    const tile = out[first - 1];
+    if (tile.span !== size || size < hole.rows || tile.row !== row || tile.col + tile.span !== edge) break;
+    // Another hole between them ends the run.
+    if (holes.some((h) => h.row <= row && h.row + h.rows > row && h.col + h.cols === edge)) break;
+    first--;
+    edge = tile.col;
+  }
+  const count = film - first;
+  if (!count) return;
+  const ahead = (r, c) => r > at.row || (r === at.row && c > at.col);
+  // The rows of the run below the hole (0-based), when its posters are taller.
+  const below = [];
+  for (let r = row - 1 + hole.rows; r < row - 1 + size; r++) below.push(r);
+  const holeCols = Array.from({ length: hole.cols }, (_, i) => hole.col - 1 + i);
+  if (!below.every((r) => holeCols.every((c) => at.free(r, c) && ahead(r, c)))) return;
+  // Spot k: the hole sits before the run's k-th poster (k = count: where it is).
+  // Never before a film that has a hole of its own already.
+  const spots = Array.from({ length: count + 1 }, (_, k) => k).filter((k) => k === count || (
+    !holes.some((h) => h.film === first + k) &&
+    // Never the wall's very first cell: a wall opening on a gap looks broken.
+    !(row === 1 && out[first + k].col === 1) &&
+    below.every((r) => holeCols.every((_, i) => ahead(r, out[first + k].col - 1 + i)))));
+  const changes = marks ? spots.filter((k) => {
+    const after = first + k;
+    return after > 0 && marks[after] && marks[after] !== marks[after - 1];
+  }) : [];
+  const pool = changes.length ? changes : spots;
+  const k = pool[(Math.imul(row, 2654435761) >>> 16) % pool.length];
+  if (k === count) return;
+  const from = out[first + k].col - 1;
+  below.forEach((r) => {
+    holeCols.forEach((c) => at.take(r, c));
+    holeCols.forEach((_, i) => at.untake(r, from + i));
+  });
+  hole.col = from + 1;
+  hole.film = first + k;
+  hole.caption = true;
+  for (let i = first + k; i < film; i++) out[i].col += hole.cols;
 }
 
 // How many cells of a wall are holes.

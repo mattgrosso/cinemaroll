@@ -942,3 +942,15 @@ lost their stripes and are the page's black. And the offered fallback went in: a
 leave three or more empty cells is a 2x2 when that leaves fewer (folded, a 9+ coming up second
 in a row is now a 2x2 beside it rather than a full-width poster under a three-cell hole).
 Not yet seen on the phone when it shipped.
+
+The backdrops lasted a night too. Matt (2026-12-27): "It just looks like some movies are listed
+twice … Try come up with something else", and "the empty space is always end up shifted to the
+right of the grid". Both had one cause: a big poster that doesn't fit leaves the END of a row
+empty. Now the hole trades places with the posters just before it on its row (same height or
+taller; a taller one slides over the free cells under the hole and frees as many on its left,
+only when later films will still reach them), at a spot the row number picks. Over 400
+library-shaped scores the last column's share of hole cells fell from about 63% to about 40%
+(open and folded). What's left there is mostly a one-cell sliver beside a tall poster that began
+a row earlier, which can't trade without moving films above. The holes are the page's black,
+and say the order's landmark for the film after them (`wallMarks.js`: "DEC 2026" in date order,
+the year in release order, the letter in title order), preferring a spot where it changes.

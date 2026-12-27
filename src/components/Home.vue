@@ -1656,13 +1656,12 @@
               </h6>
               <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoWallFor(group.movies, true, 0.5) }]" :style="duoWallStyle">
                 <!-- A hole a big poster left by moving on to where it fits (duoMosaic.js place):
-                     the one just before it shows that film's backdrop, the rest are plain. -->
+                     the page's black, with the order's landmark when it has one (wallMarks.js). -->
                 <template v-for="(result, index) in group.movies" :key="result.movie.id">
                   <WallHole
                     v-for="hole in duoHolesBefore(duoWallFor(group.movies, true, 0.5), index)"
                     :key="`hole-${hole.row}-${hole.col}`"
                     :hole="hole"
-                    :backdrop="result.customBackdropPath || result.movie.backdrop_path || ''"
                   />
                   <DBGridLayoutSearchResult
                     :tileStyle="duoTileStyle(duoWallFor(group.movies, true, 0.5), index)"
@@ -1687,7 +1686,6 @@
                 v-for="hole in duoHolesBefore(duoWall, index)"
                 :key="`hole-${hole.row}-${hole.col}`"
                 :hole="hole"
-                :backdrop="result.customBackdropPath || result.movie.backdrop_path || ''"
               />
               <DBGridLayoutSearchResult
                 :tileStyle="duoTileStyle(duoWall, index)"
@@ -2081,6 +2079,7 @@ import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix 
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
 import { duo } from '../utils/duo.js';
 import { mosaicLayout, screenRows, PANES, paneFormStart, paneBox, wallCols } from '../assets/javascript/duoMosaic.js';
+import { wallMarks } from '../assets/javascript/wallMarks.js';
 import { MIRROR_FEED_SHAPE } from '../assets/javascript/mirrorFeed.js';
 import { detectYearTypes } from '../assets/javascript/typedYear.js';
 
@@ -5644,11 +5643,13 @@ export default {
       const mode = duo.open ? 'open' : 'folded';
       const cols = this.duoCols;
       const fitRows = screenRows({ width: this.duoScreen.width, height: this.duoScreen.height * share, mode, cols });
-      const key = `${mode}:${cols}:${complete}:${fitRows}:${reserve ? `${reserve.cols}x${reserve.rows}` : ''}`;
+      const key = `${mode}:${cols}:${complete}:${fitRows}:${reserve ? `${reserve.cols}x${reserve.rows}` : ''}:${this.sortValue}`;
       let byMode = duoWallCache.get(movies);
       if (!byMode) duoWallCache.set(movies, (byMode = {}));
       if (!byMode[key]) {
-        byMode[key] = mosaicLayout(movies.map((result) => this.mostRecentRating(result).calculatedTotal), mode, complete, fitRows, reserve, cols);
+        // The holes' landmarks for the order Home is in (wallMarks.js, report 2026-12-27).
+        const marks = wallMarks(movies, this.sortValue, this.mostRecentRating);
+        byMode[key] = mosaicLayout(movies.map((result) => this.mostRecentRating(result).calculatedTotal), mode, complete, fitRows, reserve, cols, marks);
       }
       return byMode[key];
     },

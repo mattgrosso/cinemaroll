@@ -325,24 +325,24 @@ html.duo .home ul.grid-layout.duo-mosaic > li.wall-hole {
   transition: none;
 }
 
-html.duo .home ul.grid-layout.duo-mosaic > li.wall-hole.wall-caption {
-  background: #141414;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
+/* A hole's landmark (wallMarks.js): the month, year or letter of the film
+   after it, small and quiet, on the page's black. #8e959c on #000 is about
+   6.6:1. */
+html.duo .home ul.grid-layout.duo-mosaic > li.wall-hole.wall-mark {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  padding: 4px;
 }
 
-html.duo .home ul.grid-layout.duo-mosaic > li.wall-caption > img.wall-caption-backdrop {
-  display: block;
-  filter: brightness(0.5) saturate(0.75);
-  height: 100%;
-  object-fit: cover;
-  pointer-events: none;
-  -webkit-user-drag: none;
-  width: 100%;
-}
-
-html.duo .home ul.grid-layout.duo-mosaic > li.wall-caption:active > img.wall-caption-backdrop {
-  filter: brightness(0.7) saturate(0.9);
+html.duo .home ul.grid-layout.duo-mosaic > li.wall-mark > .wall-mark-text {
+  color: #8e959c;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-align: center;
+  text-transform: uppercase;
 }
 
 /* ---- A film's page: no margin on the right, folded or open --------------
