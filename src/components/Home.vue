@@ -1656,14 +1656,13 @@
               </h6>
               <ul class="grid-layout" :class="[getGridClassesForGroup(group.movies.length), { 'duo-mosaic': duoWallFor(group.movies, true, 0.5) }]" :style="duoWallStyle">
                 <!-- A hole a big poster left by moving on to where it fits (duoMosaic.js place):
-                     the one just before it is its caption, the rest are plain. -->
+                     the one just before it shows that film's backdrop, the rest are plain. -->
                 <template v-for="(result, index) in group.movies" :key="result.movie.id">
                   <WallHole
                     v-for="hole in duoHolesBefore(duoWallFor(group.movies, true, 0.5), index)"
                     :key="`hole-${hole.row}-${hole.col}`"
                     :hole="hole"
-                    :movie="result.movie"
-                    :score="mostRecentRating(result).calculatedTotal"
+                    :backdrop="result.customBackdropPath || result.movie.backdrop_path || ''"
                   />
                   <DBGridLayoutSearchResult
                     :tileStyle="duoTileStyle(duoWallFor(group.movies, true, 0.5), index)"
@@ -1688,8 +1687,7 @@
                 v-for="hole in duoHolesBefore(duoWall, index)"
                 :key="`hole-${hole.row}-${hole.col}`"
                 :hole="hole"
-                :movie="result.movie"
-                :score="mostRecentRating(result).calculatedTotal"
+                :backdrop="result.customBackdropPath || result.movie.backdrop_path || ''"
               />
               <DBGridLayoutSearchResult
                 :tileStyle="duoTileStyle(duoWall, index)"

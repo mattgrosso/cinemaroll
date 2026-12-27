@@ -933,3 +933,12 @@ its score, gold at 9+, and its title and year where there's room. Measured over 
 made-up scores shaped like the library (about 5% at 9+, a third at 7.5+): about 7% of cells
 are holes, roughly one caption per screen folded. The fallback offered if that is too busy:
 let a 9+ drop to 2x2 when its hole would be three cells wide.
+
+The captions lasted an evening. Matt: "you tried putting in just like the rating of a movie
+next to it into the empty spaces. That doesn't work. It looks dumb. We need to try something
+else." Now the hole just before a film shows that film's backdrop, darkened (brightness 0.5),
+with no words, so it reads as part of the film's tile; a tap there opens the film. Other holes
+lost their stripes and are the page's black. And the offered fallback went in: a 9+ that would
+leave three or more empty cells is a 2x2 when that leaves fewer (folded, a 9+ coming up second
+in a row is now a 2x2 beside it rather than a full-width poster under a three-cell hole).
+Not yet seen on the phone when it shipped.

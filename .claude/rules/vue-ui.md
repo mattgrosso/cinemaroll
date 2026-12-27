@@ -499,11 +499,13 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   a film that doesn't fit where it comes up moves on to where it fits at full size, and
   the cells it passed are HOLES no later film fills (`wall.holes`, non-enumerable, runs
   of cells with the film's index). The hole just before its film is that film's
-  CAPTION (`WallHole.vue`, drawn just before the film in the DOM): its score large, gold
-  at 9+, title and year when the tile is over 110 points wide (a container query); other
-  holes are a quiet striped tile. About 7% of cells are holes. Growing a short list may
-  never add a hole. If four-across walls get too busy with captions, the offered fallback
-  is a 9+ dropping to 2x2 when its hole would be three cells. `duo.test.js` "the wall
+  CAPTION (`WallHole.vue`, drawn just before the film in the DOM): the film's own
+  backdrop (custom first), cropped to the hole and darkened, no words; a tap on it
+  clicks the poster after it. Other holes are the page's black. Words (score gold at
+  9+, title, year) were tried first and turned down the same evening: "It looks dumb.
+  We need to try something else." The one exception to "never shrunk": a poster
+  bigger than 2x2 that would leave `SHRINK_AT` (3) or more cells empty is a 2x2 when
+  that leaves fewer. Growing a short list may never add a hole. `duo.test.js` "the wall
   reads in order", `WallHole.test.js`. A 4px line of the page
   separates tiles (without it the wall was "pretty overwhelming"); row height comes
   from the wall's width in container units. Placement reaches the

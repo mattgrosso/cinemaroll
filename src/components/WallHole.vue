@@ -1,49 +1,45 @@
 <template>
   <!-- A hole in Home's poster wall (duoMosaic.js place): cells a big poster
        passed on its way to where it fits at full size. The one just before
-       its film is that film's caption (Matt, 2026-12-26: "Can we do something
-       interesting with that hole so that it isn't just an empty spot?"): its
-       score, and with room, its title and year. Styles in duo.scss. -->
+       its film is that film's caption: the film's own backdrop, darkened, so
+       the hole reads as part of that film's tile. A tap there is a tap on the
+       poster. Words were tried first (the score, title and year) and Matt
+       turned them down, 2026-12-26: "It looks dumb". Other holes are the
+       page's own black. Styles in duo.scss. -->
   <li
     class="wall-hole"
-    :class="{ 'wall-caption': hole.caption, 'wall-caption-roomy': roomy, 'wall-caption-top': top }"
+    :class="{ 'wall-caption': hole.caption }"
     :style="{ gridColumn: `${hole.col} / span ${hole.cols}`, gridRow: `${hole.row} / span ${hole.rows}` }"
     aria-hidden="true"
+    @click="openFilm"
   >
-    <span v-if="hole.caption" class="wall-caption-words">
-      <span class="wall-caption-score">{{ shownScore }}</span>
-      <!-- duo.scss hides these in a tile too narrow for them (a folded cell). -->
-      <span class="wall-caption-title">{{ movie && movie.title }}</span>
-      <span v-if="year" class="wall-caption-year">{{ year }}</span>
-    </span>
+    <img
+      v-if="hole.caption && backdrop"
+      class="wall-caption-backdrop"
+      :src="`https://image.tmdb.org/t/p/w780${backdrop}`"
+      alt=""
+      loading="lazy"
+      draggable="false"
+    >
   </li>
 </template>
 
 <script>
-import { formatScore } from '../assets/javascript/formatScore.js';
-import { TOP_SCORE } from '../assets/javascript/duoMosaic.js';
-
 export default {
   name: 'WallHole',
   props: {
     hole: { type: Object, required: true },
-    movie: { type: Object, default: null },
-    score: { type: [Number, String], default: null }
+    // The film's backdrop path (custom one first), or nothing.
+    backdrop: { type: String, default: '' }
   },
-  computed: {
-    // More than one cell: the score is set by the tile's height, not width.
-    roomy () {
-      return this.hole.caption && (this.hole.cols > 1 || this.hole.rows > 1);
-    },
-    top () {
-      return this.hole.caption && parseFloat(this.score) >= TOP_SCORE;
-    },
-    shownScore () {
-      return formatScore(this.score);
-    },
-    year () {
-      const date = this.movie && this.movie.release_date;
-      return date ? String(date).slice(0, 4) : '';
+  methods: {
+    // The caption is drawn just before its film's tile, so its next sibling
+    // is that poster; clicking it keeps every rule the poster has (pending
+    // match, the loading spinner, Home's saved scroll).
+    openFilm () {
+      if (!this.hole.caption) return;
+      const poster = this.$el.nextElementSibling;
+      if (poster && poster.classList.contains('grid-layout-media-result')) poster.click();
     }
   }
 };

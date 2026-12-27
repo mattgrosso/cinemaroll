@@ -189,12 +189,16 @@ describe('the Duo poster wall: a better score, a bigger poster', () => {
 
     // Report 2026-12-26, on the cure that shrank a high score at the end of a
     // row: "we lose a lot of our cool multi-size layout … maybe we just need
-    // empty spots when we can't fit a poster in". Every film keeps its size.
-    it(`${mode}: every film gets exactly the size it earned, with or without a pane`, () => {
+    // empty spots when we can't fit a poster in". Every film keeps its size,
+    // but for the one exception (Matt, the same evening, on the holes: "We need
+    // to try something else"): a 9+ that would leave three or more cells empty
+    // is a 2x2.
+    it(`${mode}: every film gets the size it earned, or a 9+ a 2x2, with or without a pane`, () => {
       for (const pane of [null, ...PANES[mode]]) for (const seed of [1, 7, 64]) {
         const list = scores(400, seed);
         mosaicLayout(list, mode, false, 0, pane).forEach((tile, i) => {
-          expect(tile.span, `film ${i + 1}, ${list[i].toFixed(2)}`).toBe(wantedSize(list[i], mode));
+          const wanted = wantedSize(list[i], mode);
+          expect(tile.span === wanted || (wanted > 2 && tile.span === 2), `film ${i + 1}, ${list[i].toFixed(2)}: ${tile.span}`).toBe(true);
         });
       }
     });
@@ -334,6 +338,11 @@ describe('Home\'s notice is a pane in the wall, the posters flowing round it (20
     expect(folded[2]).toEqual({ col: 1, row: 2, span: 4 });
     expect(folded[3]).toEqual({ col: 1, row: 6, span: 1 });
     expect(folded.holes).toEqual([{ col: 3, row: 1, cols: 2, rows: 1, film: 2, caption: true }]);
+    // A hole of three cells or more is too many: the 9+ is a 2x2 instead
+    // (Matt, the same evening: "We need to try something else").
+    const short = mosaicLayout(['5', '9.5', '5'], 'folded', false);
+    expect(short[1]).toEqual({ col: 2, row: 1, span: 2 });
+    expect(short.holes).toEqual([]);
     const open = mosaicLayout(['6', '6', '6', '6', '9.5', '6', '6', '6', '6'], 'open', false);
     expect(open[4]).toEqual({ col: 1, row: 2, span: 3 });
     expect(open.holes).toEqual([{ col: 5, row: 1, cols: 2, rows: 1, film: 4, caption: true }]);

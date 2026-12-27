@@ -14,7 +14,8 @@
 //
 // Films keep their order, read left to right and then down, and every film
 // gets the size it earned: one that doesn't fit where it comes up moves on to
-// where it does, leaving a hole that later films never fill (see place).
+// where it does, leaving a hole that later films never fill (see place). The
+// one exception: a 9+ that would leave three or more cells empty is a 2x2.
 
 export const WALLS = {
   open: { cols: 6, top: 3 },
@@ -164,8 +165,10 @@ export function screenRows ({ width, height, mode, cols = wallCols(mode) }) {
 // so the order still reads. The wall's array carries them as `holes` (not
 // enumerable, so a wall still compares as its tiles), each a run of cells
 // { col, row, cols, rows, film } (film = the index of the film that made it).
-// The run just before its film is that film's `caption` (WallHole.vue draws
-// its score, title and year there); any others are plain.
+// The run just before its film is that film's `caption` (WallHole.vue shows
+// the film's backdrop there); any others are plain.
+// A hole this many cells or more lets a big poster drop to 2x2 (see place).
+export const SHRINK_AT = 3;
 function place (sizes, cols, complete, reserve = null) {
   const taken = [];
   const free = (r, c) => c < cols && !(taken[r] && taken[r][c]);
@@ -180,18 +183,34 @@ function place (sizes, cols, complete, reserve = null) {
   let row = 0;
   let col = 0;
   sizes.forEach((size, index) => {
-    const span = Math.max(1, Math.min(index >= levelFrom ? 1 : size, cols));
-    const fits = () => {
-      if (col + span > cols) return false;
-      for (let r = row; r < row + span; r++) for (let c = col; c < col + span; c++) if (!free(r, c)) return false;
-      return true;
+    // Where a tile `span` wide would go from here, and the free cells it passes.
+    const seek = (span) => {
+      let r0 = row;
+      let c0 = col;
+      const skipped = [];
+      const fits = () => {
+        if (c0 + span > cols) return false;
+        for (let r = r0; r < r0 + span; r++) for (let c = c0; c < c0 + span; c++) if (!free(r, c)) return false;
+        return true;
+      };
+      while (!fits()) {
+        if (free(r0, c0)) skipped.push([r0, c0]);
+        c0++;
+        if (c0 >= cols) { c0 = 0; r0++; }
+      }
+      return { span, row: r0, col: c0, skipped };
     };
-    const skipped = [];
-    while (!fits()) {
-      if (free(row, col)) skipped.push([row, col]);
-      col++;
-      if (col >= cols) { col = 0; row++; }
+    let spot = seek(Math.max(1, Math.min(index >= levelFrom ? 1 : size, cols)));
+    // The one exception to "never shrunk" (Matt, 2026-12-26, on the holes:
+    // "We need to try something else"): a poster bigger than 2x2 that would
+    // leave three or more cells empty drops to 2x2 if that leaves fewer.
+    if (spot.span > 2 && spot.skipped.length >= SHRINK_AT) {
+      const smaller = seek(2);
+      if (smaller.skipped.length < spot.skipped.length) spot = smaller;
     }
+    const { span, skipped } = spot;
+    row = spot.row;
+    col = spot.col;
     skipped.forEach(([r, c]) => take(r, c));
     holes.push(...holeRuns(skipped, index));
     out.push({ col: col + 1, row: row + 1, span });
