@@ -127,6 +127,13 @@ than the full download's: `isWriteRaceOnly` (only stale entries, every one in th
 delta with a strictly newer stamp, list not capped) logs that at info, records
 `race: true`, and `yarn delta-shadow-report` counts it apart without breaking the
 streak. Same-stamp-different-content (the Dune class) stays an error.
+**A QA account's divergence is a warning (Sentry, 2026-12-27).** The tester's library
+(1,568 films) was rewritten on the server with old, even backwards, `updatedAt` stamps,
+so 6 missing / 20 stale showed up at its 3-day resync. `shadowLogLevel` (`deltaSync.js`)
+makes that `warn` for `isQaAccountKey`; real accounts stay errors. Any script writing a
+`movieLog` with the Admin SDK must stamp `ServerValue.TIMESTAMP` and tombstone what it
+drops, as `diverge-test-library.mjs` now does. Which tool refilled the tester that day
+was never found (that script keeps ~300 films).
 
 ## Stored-entry shape
 

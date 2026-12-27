@@ -37,7 +37,7 @@
 import { readFileSync } from 'fs';
 import { loadEnvLocal } from './loadEnvLocal.mjs';
 import { initializeApp, cert } from 'firebase-admin/app';
-import { getDatabase } from 'firebase-admin/database';
+import { getDatabase, ServerValue } from 'firebase-admin/database';
 
 const TESTER_KEY = 'cinemaroll-tester-example-com';
 const DEFAULT_SOURCE = 'mattgrosso-gmail-com';
@@ -150,6 +150,11 @@ kept.forEach((key, index) => {
 
   out[key] = {
     ...entry,
+    // A fresh server stamp on every film it rewrites: copying the source's
+    // updatedAt left old (even backwards) stamps on changed entries, so the
+    // tester's devices couldn't see the change by delta sync until their
+    // 3-day full resync, which logged it as a divergence (Sentry, 2026-12-27).
+    updatedAt: ServerValue.TIMESTAMP,
     ratings: ratings.map((rating, ratingIndex) => {
       const shifted = { ...rating };
       CRITERIA.forEach((criterion) => {
@@ -180,7 +185,18 @@ if (!apply) {
   process.exit(0);
 }
 
+// Films the tester held that this run drops get a tombstone, the app's own
+// deletion record, so a delta-syncing device removes them too.
+const before = (await db.ref(`${TESTER_KEY}/movieLog`).get()).val() || {};
+const tombstones = {};
+Object.keys(before).filter((key) => !(key in out)).forEach((key) => {
+  tombstones[key] = ServerValue.TIMESTAMP;
+});
 await db.ref(`${TESTER_KEY}/movieLog`).set(out);
+if (Object.keys(tombstones).length) {
+  await db.ref(`${TESTER_KEY}/movieLogDeletions`).update(tombstones);
+  console.log(`Marked ${Object.keys(tombstones).length} dropped titles as deleted.`);
+}
 console.log(`\nWrote ${Object.keys(out).length} titles to ${TESTER_KEY}/movieLog.`);
 console.log('Open the app as the tester (yarn mint-test-token) to republish its profile.');
 process.exit(0);

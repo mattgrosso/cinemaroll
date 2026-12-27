@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { maxUpdatedAt, reconstructFromDelta, diffLibraries, describeStaleEntry, launchPlan, FULL_RESYNC_INTERVAL_MS, isWriteRaceOnly, summarizeShadowReport } from '@/assets/javascript/deltaSync.js';
+import { maxUpdatedAt, reconstructFromDelta, diffLibraries, describeStaleEntry, launchPlan, FULL_RESYNC_INTERVAL_MS, isWriteRaceOnly, summarizeShadowReport, shadowLogLevel } from '@/assets/javascript/deltaSync.js';
 
 function entry (title, updatedAt) {
   return { movie: { id: title, title }, ratings: [{ calculatedTotal: 7 }], updatedAt };
@@ -243,5 +243,26 @@ describe('shadow reports that explain themselves', () => {
     expect(summary).toContain('lastSync 90');
     expect(summary).toContain('a: full 100 vs delta 150, in delta');
     expect(summary).toContain('ratings');
+  });
+});
+
+// Sentry, 2026-12-27: the QA tester's library was rewritten on the server with
+// old stamps left on it, and its 3-day full resync logged that as an error.
+describe('shadowLogLevel', () => {
+  const diverged = { identical: false, race: false, stale: ['a'], missing: [], extra: [] };
+
+  it('is an error for a real account that diverged', () => {
+    expect(shadowLogLevel(diverged)).toBe('error');
+    expect(shadowLogLevel(diverged, { qaAccount: false })).toBe('error');
+  });
+
+  it('is only a warning for a QA account that diverged', () => {
+    expect(shadowLogLevel(diverged, { qaAccount: true })).toBe('warn');
+  });
+
+  it('keeps identical and write-race readings quiet on any account', () => {
+    expect(shadowLogLevel({ identical: true })).toBe('identical');
+    expect(shadowLogLevel({ ...diverged, race: true })).toBe('race');
+    expect(shadowLogLevel({ ...diverged, race: true }, { qaAccount: true })).toBe('race');
   });
 });

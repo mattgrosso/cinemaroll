@@ -205,3 +205,14 @@ export function summarizeShadowReport (report) {
     `, ${detail.inDelta ? 'in' : 'not in'} delta, fields ${(detail.diffPaths || []).join('|') || 'none'}`);
   return [parts.join(', '), ...details].join('; ');
 }
+
+// How loudly a shadow reading is logged. A real divergence is an error (it
+// reaches Sentry). On a QA account it is a warning (Sentry, 2026-12-27): the
+// tester's library is rewritten wholesale by Admin SDK scripts, which can leave
+// old updatedAt stamps behind, so the delta can't see the change and the full
+// resync catches it, exactly as designed. Nobody real holds that library.
+export function shadowLogLevel (report, { qaAccount = false } = {}) {
+  if (!report || report.identical) return 'identical';
+  if (report.race) return 'race';
+  return qaAccount ? 'warn' : 'error';
+}

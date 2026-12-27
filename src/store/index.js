@@ -29,7 +29,7 @@ import { placeholdersReadyToFinish, finalizePlaceholder } from '../assets/javasc
 let autoReconcileRunning = false;
 import { saveSnapshot, loadSnapshot } from "../utils/offlineStore.js";
 import { letterboxdPlan } from "../utils/letterboxdCache.js";
-import { maxUpdatedAt, reconstructFromDelta, diffLibraries, describeStaleEntry, launchPlan, isWriteRaceOnly, summarizeShadowReport } from "../assets/javascript/deltaSync.js";
+import { maxUpdatedAt, reconstructFromDelta, diffLibraries, describeStaleEntry, launchPlan, isWriteRaceOnly, summarizeShadowReport, shadowLogLevel } from "../assets/javascript/deltaSync.js";
 import { enqueueWrite, listPendingWrites, removePendingWrite, updatePendingWrite } from "../utils/pendingWriteQueue.js";
 import { setValueAtPath } from "../utils/statePath.js";
 import { stashWrite, listStashedWrites, removeStashedWrite } from "../utils/writeStash.js";
@@ -2142,12 +2142,18 @@ export default createStore({
           report.summary = summarizeShadowReport(report);
           context.commit('setDeltaShadowReport', report);
 
-          if (report.identical) {
+          // A QA account's divergence is a warning, not a Sentry error
+          // (shadowLogLevel): scripts rewrite the tester's library wholesale.
+          const level = shadowLogLevel(report, { qaAccount: isQaAccountKey(topKey) });
+          if (level === 'identical') {
             console.info(`[delta-shadow] identical: ${report.compared} entries reconstructed from snapshot + ${report.deltaEntryCount} delta entries`);
             ErrorLogService.info?.(`[delta-shadow] identical (${report.compared} entries, ${report.deltaEntryCount} via delta)`);
-          } else if (report.race) {
+          } else if (level === 'race') {
             console.info(`[delta-shadow] a save landed between the two reads: ${report.summary}`);
             ErrorLogService.info?.(`[delta-shadow] write race, not a divergence: ${report.summary}`, report);
+          } else if (level === 'warn') {
+            console.warn(`[delta-shadow] divergence on a QA account: ${report.summary}`, report);
+            ErrorLogService.warn(`[delta-shadow] QA account's delta reconstruction diverged from full download: ${report.summary}`, report);
           } else {
             console.warn(`[delta-shadow] DIVERGENCE: ${report.summary}`, report);
             ErrorLogService.error(`[delta-shadow] delta reconstruction diverged from full download: ${report.summary}`, report);
