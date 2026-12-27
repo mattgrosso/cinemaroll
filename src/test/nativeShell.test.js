@@ -248,6 +248,11 @@ describe('the page says what it is busy with', () => {
     const delegate = readFileSync(resolve(process.cwd(), 'ios/App/App/AppDelegate.swift'), 'utf8');
     expect(delegate).toContain('"cinemarollCrumb"');
     expect(delegate).toContain('shell-journal.txt');
+    // Sentry, 2026-12-27: a process iOS ended while away is loaded again at
+    // once, and lateness from time away stays out of the heal's note.
+    expect(delegate).toContain('if !web.isLoading { checkNewProcess(web) }');
+    expect(delegate).toContain('if away { return }');
+    expect(delegate).toContain('--test-process-ended');
   });
 
   // Sentry, 2026-12-15: the page froze on a film's page as the phone was
@@ -272,6 +277,32 @@ describe('the page says what it is busy with', () => {
       expect(sent[1].redraws).toBe(STORM_REDRAWS + STORM_EVERY);
       expect(sent[1].late).toBe(STORM_REDRAWS + STORM_EVERY - 1000);
       expect(isStormMark(STORM_REDRAWS - 1)).toBe(false);
+      clearInterval(timer);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Sentry, 2026-12-27: "busy at #/: 0 redraws, 2009552ms late" was an hour in
+  // the background (iOS holds the page's timers), and the heal's note read it
+  // as a freeze. Leaving or coming back starts the second again.
+  it('does not count time in the background as lateness', async () => {
+    vi.useFakeTimers();
+    try {
+      const { watchRedraws } = await import('../utils/nativeShell.js');
+      const sent = [];
+      let clock = 0;
+      const timer = watchRedraws({ mixin: () => {} }, { shell: true, now: () => clock, post: (body) => sent.push(body), where: () => '#/' });
+      clock = 3600 * 1000; // an hour away
+      window.dispatchEvent(new Event('cinemaroll-foreground'));
+      clock += 1000;
+      vi.advanceTimersByTime(1000);
+      expect(sent).toEqual([]);
+      // A second that really is late is still told.
+      clock += 4000;
+      vi.advanceTimersByTime(1000);
+      expect(sent.length).toBe(1);
+      expect(sent[0].late).toBe(3000);
       clearInterval(timer);
     } finally {
       vi.useRealTimers();

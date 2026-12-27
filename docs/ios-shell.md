@@ -220,6 +220,22 @@ Sentry note. A new outside link needs nothing: the document-wide listener catche
 (the awards tab links out to Wikipedia). `--test-not-app-bound` (the old way, past the page) and
 `--test-outside-link` (a tapped link, the new way) watch it in the simulator.
 
+**Not frozen: a process iOS ended while away (2026-12-27).** "page silent 6s (frozen) at / load=0" after an hour
+in the background, and the journal had `page process 83072 -> 83327 at / load=0` the very second the app came
+forward. iOS ends a background app's web process when it wants the memory, and the new process had no page in
+it, so it never answered; the shell waited out the five-second rule and "healed" it as frozen (six seconds of
+blank, and a Sentry note for something ordinary). Now a changed or ended process with nothing loading is asked
+once whether `#app` has anything drawn (`checkNewProcess`): drawn means WebKit swapped processes on its own and
+it is left alone (`page process changed, page still drawn`); anything else is reloaded where it was at once,
+journal only (`page process ended (…) at …, loaded again`), at most once in 30 seconds. And a busy line whose
+lateness is longer than the app has been in front is time away (iOS holds a background page's timers): the
+page restarts its second on `visibilitychange` / `pagehide` / `pageshow` / `cinemaroll-foreground`, and the
+shell journals any that still slip through as `(time away)` and keeps them out of the heal's note (the report
+carried "0 redraws, 2009552ms late"). `--test-process-ended` ends the process (with its state reset) when the
+app goes to the background and empties the page on coming back: in the simulator WebKit brings the page back
+by itself in a new process, which the phone didn't, so the empty page stands in for the phone's empty process.
+Background the app (`simctl launch … com.apple.Preferences`), come back, and read the journal.
+
 To watch it: serve `dist/` from a server whose `/hang` never answers, point the simulator build
 at it, and `simctl launch … --test-stuck`.
 

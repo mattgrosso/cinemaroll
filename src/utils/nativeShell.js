@@ -248,6 +248,17 @@ export function watchRedraws (app, { every = 1000, shell = isNativeShell(), now 
       }
     }
   });
+  // Time away is not lateness (Sentry, 2026-12-27: "0 redraws, 2009552ms
+  // late" was an hour in the background, iOS holding the page's timers, and
+  // read like a freeze in the heal's note). Leaving or coming back starts the
+  // second again.
+  const restart = () => { last = now(); };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', restart);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', restart);
+    window.addEventListener('pageshow', restart);
+    window.addEventListener('cinemaroll-foreground', restart);
+  }
   return setInterval(() => {
     const at = now();
     // A second that took far longer than a second is itself the news.

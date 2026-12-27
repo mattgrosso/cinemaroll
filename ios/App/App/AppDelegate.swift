@@ -81,11 +81,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
                 self.webView?.evaluateJavaScript("location.href = 'https://example.com/'", completionHandler: nil)
             }
         }
+        // `--test-process-ended`: the next time the app goes to the background,
+        // the page's process is ended, as iOS does to an app left for an hour
+        // (Sentry, 2026-12-27). Coming back, the page should be loaded again
+        // within a second or two, with no freeze written down.
+        testEndProcess = args.contains("--test-process-ended")
         #endif
         UNUserNotificationCenter.current().delegate = self
         return true
     }
     var launchRoute: String?
+    var testEndProcess = false
+    var testEmptyOnReturn = false
     #if DEBUG
     static let sandbox = true
     #else
@@ -118,7 +125,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         // The web view's own visibility events don't reliably fire when the
         // app comes forward; the page listens for this to check for a new build.
         webView?.evaluateJavaScript("window.dispatchEvent(new Event('cinemaroll-foreground'))", completionHandler: nil)
+        #if DEBUG
+        if testEmptyOnReturn {
+            testEmptyOnReturn = false
+            webView?.evaluateJavaScript("document.getElementById('app').innerHTML = ''", completionHandler: nil)
+        }
+        #endif
         lastPulse = Date()
+        cameForwardAt = Date()
         journal("came forward at \(webView?.url?.fragment?.prefix(50) ?? "") after \(resignedAt.map { "\(Int(Date().timeIntervalSince($0)))s away" } ?? "launch")")
         watchForBlank()
     }
@@ -160,7 +174,25 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     var resignedAt: Date?
     var heals: [Date] = []
 
-    func resignedActive() { resignedAt = Date(); journal("left at \(webView?.url?.fragment?.prefix(50) ?? "")") }
+    func resignedActive() {
+        resignedAt = Date()
+        journal("left at \(webView?.url?.fragment?.prefix(50) ?? "")")
+        #if DEBUG
+        if testEndProcess, let web = webView {
+            testEndProcess = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                // In the simulator WebKit brings the page back by itself in a
+                // new process before the app comes forward; on the phone it
+                // didn't. So on coming back the test also empties the page,
+                // standing in for the phone's new process with no page in it.
+                let end = NSSelectorFromString("_killWebContentProcessAndResetState")
+                self.journal("test: ending the page's process while away")
+                if web.responds(to: end) { web.perform(end) }
+                self.testEmptyOnReturn = true
+            }
+        }
+        #endif
+    }
 
     func watchForBlank() {
         blankRound += 1
@@ -389,6 +421,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     // asked. Twenty seconds from the last load or change of address.
     static let frozenAfterLoad = 20.0
     var lastLoadAt = Date()
+    var cameForwardAt = Date()
     var lastURL = ""
     var checkingSilence = false
 
@@ -421,6 +454,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
                 let line = "page process \(lastPid) -> \(pid == 0 ? "gone" : String(pid)) at \(web.url?.fragment?.prefix(50) ?? "") load=\(web.isLoading ? 1 : 0)"
                 journal(line)
                 lastProcessChange = "\(AppDelegate.journalStamp.string(from: Date())) \(line)"
+                if !web.isLoading { checkNewProcess(web) }
             }
             lastPid = pid
         }
@@ -493,6 +527,49 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         web.reload()
     }
 
+    // ----- a page whose process iOS ended
+    // Sentry, 2026-12-27: back after an hour away, the journal said "page
+    // process 83072 -> 83327 at / load=0" the second the app came forward, and
+    // the page never answered: iOS had ended its process in the background
+    // (it does, for memory) and the new process had no page in it. The shell
+    // waited out the five-second rule and reloaded it as frozen, a blank
+    // screen for six seconds and a Sentry note for something ordinary. Now a
+    // changed or ended process with nothing loading is asked one question; a
+    // page that answers drawn (WebKit can swap processes on a load of its
+    // own) is left alone, anything else is loaded again where it was at once.
+    // Journal only, at most once in 30 seconds.
+    var processReloadAt: Date?
+    func checkNewProcess(_ web: WKWebView) {
+        var settled = false
+        let reload = { (why: String) in
+            guard !settled else { return }
+            settled = true
+            self.lastPulse = Date() // not a silence
+            guard UIApplication.shared.applicationState == .active, !web.isLoading else { return }
+            if let at = self.processReloadAt, Date().timeIntervalSince(at) < 30 { return }
+            self.processReloadAt = Date()
+            self.journal("page process ended (\(why)) at \(web.url?.fragment?.prefix(50) ?? ""), loaded again")
+            self.lastStatus = ""
+            self.lastLoadAt = Date()
+            if web.url != nil {
+                web.reload()
+            } else {
+                let home = (self.keyWindow?.rootViewController as? CAPBridgeViewController)?.bridge?.config.serverURL ?? URL(string: AppDelegate.site)!
+                web.load(URLRequest(url: home))
+            }
+        }
+        web.evaluateJavaScript("(function(){var a=document.getElementById('app');return a?a.childElementCount:0})()") { result, error in
+            if error == nil, let kids = (result as? NSNumber)?.intValue, kids > 0 {
+                guard !settled else { return }
+                settled = true
+                self.journal("page process changed, page still drawn")
+                return
+            }
+            reload(error == nil ? "empty page" : "no answer")
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { reload("silent") }
+    }
+
     /// A link the page hands over (nativeShell.js openOutside): Safari, or the app it names.
     func openOutside(_ body: Any) {
         guard let text = (body as? [String: Any])?["url"] as? String, let url = URL(string: text),
@@ -555,8 +632,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             // What the page says it is busy with (nativeShell.js watchRedraws).
             if let body = message.body as? [String: Any] {
                 let storm = (body["storm"] as? Bool) == true ? "STORM " : ""
-                let line = "\(storm)busy at \(body["at"] ?? "?") \(body["size"] ?? ""): \(body["redraws"] ?? 0) redraws, \(body["late"] ?? 0)ms late; \(body["busiest"] ?? "")"
+                let late = (body["late"] as? NSNumber)?.doubleValue ?? 0
+                // Lateness longer than the app has been in front is time away
+                // (iOS holds a background page's timers; Sentry, 2026-12-27:
+                // "0 redraws, 2009552ms late" after an hour away read like a
+                // freeze). Journaled as such, never carried in a heal's note.
+                let away = late > (Date().timeIntervalSince(cameForwardAt) + 2) * 1000
+                let line = "\(storm)busy at \(body["at"] ?? "?") \(body["size"] ?? ""): \(body["redraws"] ?? 0) redraws, \(body["late"] ?? 0)ms late\(away ? " (time away)" : ""); \(body["busiest"] ?? "")"
                 journal(line)
+                if away { return }
                 recentBusy.append(line)
                 if recentBusy.count > 3 { recentBusy.removeFirst(recentBusy.count - 3) }
             }
