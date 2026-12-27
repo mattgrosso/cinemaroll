@@ -154,5 +154,5 @@ describe('Performance harness (search hot paths)', () => {
     vm.searchValue = 'heat'
     const grouped = vm.groupedByAllCategories
     expect(grouped === null || Array.isArray(grouped)).toBe(true)
-  })
+  }, 30000) // timings only; a loaded machine (the deploy check runs the whole suite) took it past the 5s default
 })
