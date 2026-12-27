@@ -42,7 +42,31 @@ export function isLoneBlankLook (message) {
  * for a page that fixed itself a moment later. One that did NOT get a reload
  * (the once-per-route guard) still goes out — that screen is dead.
  */
+/**
+ * Firebase Auth's hidden helper frame timing out (Sentry, 2026-12-27: an
+ * iPhone web view, signed in, every account check answered). Auth loads that
+ * frame at start-up for popup sign-in only and, when it doesn't answer in
+ * time, rejects a promise nobody holds with auth/network-request-failed. No
+ * Cinema Roll code is on its trail and nothing was lost. Only the UNCAUGHT
+ * one is dropped: every sign-in the app starts catches its own failure and
+ * shows it (authErrors.js), so those never come this way.
+ */
+const AUTH_NETWORK = 'auth/network-request-failed';
+export function isUncaughtAuthNetworkError (event, hint) {
+  const reason = hint?.originalException;
+  const said = reason?.code === AUTH_NETWORK || describes(event, hint).includes(AUTH_NETWORK);
+  if (!said) return false;
+  const mechanism = event?.exception?.values?.[0]?.mechanism;
+  return mechanism?.handled === false;
+}
+
+/** The same rejection as the app's own handler sees it (ErrorLogService). */
+export function isAuthNetworkRejection (reason) {
+  return reason?.code === AUTH_NETWORK || String(reason?.message ?? reason ?? '').includes(AUTH_NETWORK);
+}
+
 export function beforeSendError (event, hint) {
+  if (isUncaughtAuthNetworkError(event, hint)) return null;
   if (SHELL_CONSOLE_BRIDGE.test(describes(event, hint))) return null;
   if (isLoneBlankLook(describes(event, hint))) return null;
   if (staleChunkReloadTriggered() && isStaleChunkError({ message: describes(event, hint) })) return null;

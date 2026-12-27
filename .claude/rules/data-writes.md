@@ -414,3 +414,13 @@ downloading" in the same breadcrumbs). No film-club-sync fallback warnings in 30
 confirmed Movie Log's v2 feed was healthy. Archived Forever; no code change. Only treat
 it as real if the head reads precede the body in the breadcrumbs; then read the
 "Film Club feed fell back to v1" warning for its reason.
+
+## Firebase Auth's helper frame timing out is dropped (Sentry, 2026-12-27)
+
+At start-up Firebase Auth loads a hidden frame used only for popup sign-in; when it
+doesn't answer in time it rejects a promise nobody holds with
+`auth/network-request-failed` (seen on an iPhone web view, signed in, every account
+check answered). `isUncaughtAuthNetworkError` (`sentryBeforeSend.js`) drops only the
+UNCAUGHT one (`mechanism.handled === false`); the app's rejection handler warns
+(`isAuthNetworkRejection`). Every sign-in the app starts catches its own failure and
+shows it (`authErrors.js`), so a real one still reaches the screen.

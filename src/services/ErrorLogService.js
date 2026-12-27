@@ -4,6 +4,9 @@
  */
 
 import { isStaleChunkError, staleChunkReloadTriggered } from '../utils/staleChunkReload.js';
+// An uncaught Firebase Auth network failure (its helper frame timing out) is a
+// warning: kept in the in-app log, never re-said to Sentry (2026-12-27).
+import { isAuthNetworkRejection } from '../utils/sentryBeforeSend.js';
 
 class ErrorLogService {
   constructor () {
@@ -214,7 +217,8 @@ export function isHandledStaleChunk (reason, reloading = staleChunkReloadTrigger
 }
 
 window.addEventListener('unhandledrejection', (event) => {
-  const quiet = isRefusedWithNoSignIn(event.reason, errorLogService.isSignedIn) || isHandledStaleChunk(event.reason);
+  const quiet = isRefusedWithNoSignIn(event.reason, errorLogService.isSignedIn) || isHandledStaleChunk(event.reason)
+    || isAuthNetworkRejection(event.reason);
   const level = quiet ? 'warn' : 'error';
   errorLogService[level](`Unhandled Promise Rejection: ${event.reason}`, {
     promise: event.promise?.toString(),

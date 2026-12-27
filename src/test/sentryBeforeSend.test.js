@@ -104,3 +104,34 @@ describe('the iOS shell blank-screen trail', () => {
     for (const event of [twice, healed, frozen]) expect(beforeSendError(event, {})).not.toBeNull();
   });
 });
+
+// Sentry, 2026-12-27: Firebase Auth's helper frame timed out at start-up on an
+// iPhone web view and rejected a promise nobody holds.
+describe('an uncaught Firebase Auth network failure', () => {
+  const authError = () => Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' });
+  const event = (handled) => ({
+    exception: { values: [{ type: 'FirebaseError', value: 'Firebase: Error (auth/network-request-failed).', mechanism: { type: 'onunhandledrejection', handled } }] }
+  });
+
+  it('is dropped when nothing caught it', async () => {
+    const { beforeSendError } = await import('@/utils/sentryBeforeSend.js');
+    expect(beforeSendError(event(false), { originalException: authError() })).toBeNull();
+  });
+
+  it('still goes out when the app caught and reported it', async () => {
+    const { beforeSendError } = await import('@/utils/sentryBeforeSend.js');
+    expect(beforeSendError(event(true), { originalException: authError() })).not.toBeNull();
+  });
+
+  it('leaves other uncaught Firebase errors alone', async () => {
+    const { beforeSendError } = await import('@/utils/sentryBeforeSend.js');
+    const other = { exception: { values: [{ type: 'FirebaseError', value: 'Firebase: Error (auth/internal-error).', mechanism: { type: 'onunhandledrejection', handled: false } }] } };
+    expect(beforeSendError(other, {})).not.toBeNull();
+  });
+
+  it('is a warning, not a console error, in the app\'s own rejection handler', async () => {
+    const { isAuthNetworkRejection } = await import('@/utils/sentryBeforeSend.js');
+    expect(isAuthNetworkRejection(authError())).toBe(true);
+    expect(isAuthNetworkRejection(new Error('permission_denied'))).toBe(false);
+  });
+});
