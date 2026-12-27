@@ -23,7 +23,7 @@ import { takeReturn } from '@/utils/linkIn.js';
 import { isNativeShell, nativeGoogleSignIn, nativePushAvailable, setNativeBadge } from '@/utils/nativeShell.js';
 import { markSessionExpired } from '@/utils/sessionExpiredNotice.js';
 import ErrorLogService from "../services/ErrorLogService.js";
-import { markStalled, fetchWithTimeout } from '../utils/networkHealth.js';
+import { markStalled, fetchWithTimeout, isStallError } from '../utils/networkHealth.js';
 import { placeholdersReadyToFinish, finalizePlaceholder } from '../assets/javascript/reconcilePlaceholder.js';
 
 let autoReconcileRunning = false;
@@ -84,9 +84,31 @@ export const ACADEMY_AWARDS_URL = '/data/academy-awards.json';
 export const ACADEMY_AWARDS_LATEST_YEAR = 2025;
 const ACADEMY_SNAPSHOT = `allAcademyAwards-${ACADEMY_AWARDS_LATEST_YEAR}`;
 const BEST_PICTURE_SNAPSHOT = `academyAwardWinners-${ACADEMY_AWARDS_LATEST_YEAR}`;
-async function fetchAcademyAwardsDataset () {
-  const response = await axios.get(ACADEMY_AWARDS_URL);
-  return response.data || [];
+// The file is ~5.5 MB, so the app-wide 8s axios limit is too short for it on
+// a slow phone (Sentry, 2026-12-27: "timeout of 8000ms exceeded" on Android
+// right after a sign-in). And the launch passes after a sign-in can both ask
+// for it at once: they share one download.
+export const ACADEMY_AWARDS_TIMEOUT_MS = 60000;
+let academyAwardsDownload = null;
+function fetchAcademyAwardsDataset () {
+  if (!academyAwardsDownload) {
+    academyAwardsDownload = axios.get(ACADEMY_AWARDS_URL, { timeout: ACADEMY_AWARDS_TIMEOUT_MS })
+      .then((response) => (response && response.data) || [])
+      .finally(() => { academyAwardsDownload = null; });
+  }
+  return academyAwardsDownload;
+}
+// A stalled download (timeout, dropped connection) is retried next launch and
+// a cached copy still serves, so it is a warning that stays in the in-app log;
+// a real refusal from the server stays an error.
+function reportAwardsFailure (message, error) {
+  if (isStallError(error)) {
+    console.warn(message, error);
+    ErrorLogService.warn(message, error);
+  } else {
+    console.error(message, error);
+    ErrorLogService.error(message, error);
+  }
 }
 const NEWSLETTER_REBUILD_POLL_MS = 5000;
 const NEWSLETTER_REBUILD_TRIES = 30;
@@ -1945,6 +1967,9 @@ export default createStore({
 
       // One download serves both the Best Picture list and the full list.
       let awardsDataset = null;
+      // One failed download a launch is enough: the full list below doesn't
+      // start a second one-minute wait on the same bad connection.
+      let awardsDownloadFailed = false;
       if (!Object.keys(context.state.academyAwardWinners).length) {
         try {
           awardsDataset = awardsDataset || await fetchAcademyAwardsDataset();
@@ -1978,8 +2003,8 @@ export default createStore({
             saveSnapshot('global', BEST_PICTURE_SNAPSHOT, winners);
           }
         } catch (error) {
-          console.error('Failed to get awards data:', error);
-          ErrorLogService.error('Failed to get awards data:', error);
+          awardsDownloadFailed = true;
+          reportAwardsFailure('Failed to get awards data:', error);
         }
       }
       // Full, all-category, all-year Academy Awards dataset — "there aren't
@@ -2006,7 +2031,7 @@ export default createStore({
         }
       }
 
-      if (context.state.allAcademyAwards.length === 0) {
+      if (context.state.allAcademyAwards.length === 0 && !awardsDownloadFailed) {
         try {
           awardsDataset = awardsDataset || await fetchAcademyAwardsDataset();
           const data = awardsDataset.map((record) => ({
@@ -2019,8 +2044,7 @@ export default createStore({
             saveSnapshot('global', ACADEMY_SNAPSHOT, data);
           }
         } catch (error) {
-          console.error('Failed to get the full Academy Awards dataset:', error);
-          ErrorLogService.error('Failed to get the full Academy Awards dataset:', error);
+          reportAwardsFailure('Failed to get the full Academy Awards dataset:', error);
         }
       }
 

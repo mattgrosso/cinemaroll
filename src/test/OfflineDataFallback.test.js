@@ -478,7 +478,7 @@ describe('initializeDB: full Academy Awards dataset (feature: "pull it down and 
     await flushMicrotasks()
 
     // The static file shipped with the app (was the Railway API).
-    expect(axios.get).toHaveBeenCalledWith('/data/academy-awards.json')
+    expect(axios.get).toHaveBeenCalledWith('/data/academy-awards.json', expect.anything())
     expect(store.state.allAcademyAwards).toHaveLength(3)
     expect(store.state.allAcademyAwards[0]).toMatchObject({ category: 'Best Picture', isWinner: true, isActing: false })
     expect(store.state.allAcademyAwards[1]).toMatchObject({ category: 'Best Actor', isWinner: true, isActing: true })
@@ -502,7 +502,7 @@ describe('initializeDB: full Academy Awards dataset (feature: "pull it down and 
     await flushMicrotasks()
 
     expect(store.state.allAcademyAwards).toEqual([{ id: 1, category: 'Cached', isWinner: true, isActing: false }])
-    expect(axios.get).not.toHaveBeenCalledWith('/data/academy-awards.json')
+    expect(axios.get.mock.calls.filter(([url]) => url === '/data/academy-awards.json')).toEqual([])
   })
 
   it('fetches and caches when the snapshot is empty', async () => {
@@ -527,7 +527,7 @@ describe('initializeDB: full Academy Awards dataset (feature: "pull it down and 
 
     await store.dispatch('initializeDB')
 
-    expect(axios.get).not.toHaveBeenCalledWith('/data/academy-awards.json')
+    expect(axios.get.mock.calls.filter(([url]) => url === '/data/academy-awards.json')).toEqual([])
   })
 
   it('is not reset by resetLocalDB, unlike the per-account movieLog/settings/academyAwardWinners (this data is not user-specific)', async () => {
@@ -636,5 +636,82 @@ describe('delta sync phase 2: the delta listener is the launch path', () => {
 
     expect(store.state.dbReadDenied).toBe(true)
     expect(store.state.dbLoaded).toBe(true)
+  })
+})
+
+// Sentry (2026-12-27, Android, right after a Google sign-in): "timeout of
+// 8000ms exceeded" on the ~5.5 MB awards file. Every axios call has an 8s
+// default, too short for this one file on a slow phone; and the two launch
+// passes after sign-in each started their own download of it.
+describe('initializeDB: the Academy Awards download on a slow connection', () => {
+  const AWARDS_URL = '/data/academy-awards.json'
+  const awardsCalls = () => axios.get.mock.calls.filter(([url]) => url === AWARDS_URL)
+
+  beforeEach(() => {
+    store.commit('setAcademyAwardWinners', {})
+    store.commit('setAllAcademyAwards', [])
+    axios.get.mockReset()
+    loadSnapshotMock.mockImplementation(() => Promise.resolve(null))
+  })
+
+  it('gives the big file a longer limit than the 8-second default', async () => {
+    axios.get.mockImplementation(() => Promise.resolve({ data: [] }))
+    await store.dispatch('initializeDB')
+    await flushMicrotasks()
+
+    expect(awardsCalls()).toHaveLength(1)
+    expect(awardsCalls()[0][1]).toMatchObject({ timeout: storeModule.ACADEMY_AWARDS_TIMEOUT_MS })
+    expect(storeModule.ACADEMY_AWARDS_TIMEOUT_MS).toBeGreaterThanOrEqual(60000)
+  })
+
+  it('two launch passes at once share one download', async () => {
+    let finish
+    axios.get.mockImplementation((url) => {
+      if (url === AWARDS_URL) return new Promise((resolve) => { finish = resolve })
+      return Promise.resolve({ data: [] })
+    })
+    const first = store.dispatch('initializeDB')
+    const second = store.dispatch('initializeDB')
+    for (let i = 0; i < 5; i++) await flushMicrotasks()
+    finish({ data: [{ id: 1, category: 'Best Actor', isWinner: '1', isActing: '1' }] })
+    await Promise.all([first, second])
+    await flushMicrotasks()
+
+    expect(awardsCalls()).toHaveLength(1)
+    expect(store.state.allAcademyAwards).toHaveLength(1)
+  })
+
+  it('a timeout is a warning, not a Sentry error, and is tried again next launch', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const timeout = Object.assign(new Error('timeout of 60000ms exceeded'), { code: 'ECONNABORTED' })
+    axios.get.mockImplementation((url) => url === AWARDS_URL ? Promise.reject(timeout) : Promise.resolve({ data: [] }))
+
+    await store.dispatch('initializeDB')
+    await flushMicrotasks()
+
+    const awardsErrors = errorSpy.mock.calls.filter((args) => args.some((a) => /awards/i.test(String(a))))
+    expect(awardsErrors).toEqual([])
+    expect(warnSpy.mock.calls.some((args) => args.some((a) => /awards/i.test(String(a))))).toBe(true)
+    expect(saveSnapshotMock.mock.calls.filter(([, kind]) => /academy/i.test(kind))).toEqual([])
+
+    axios.get.mockImplementation(() => Promise.resolve({ data: [] }))
+    await store.dispatch('initializeDB')
+    await flushMicrotasks()
+    expect(awardsCalls()).toHaveLength(2)
+    errorSpy.mockRestore()
+    warnSpy.mockRestore()
+  })
+
+  it('a real refusal from the server stays an error', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const refused = Object.assign(new Error('Request failed with status code 403'), { response: { status: 403 } })
+    axios.get.mockImplementation((url) => url === AWARDS_URL ? Promise.reject(refused) : Promise.resolve({ data: [] }))
+
+    await store.dispatch('initializeDB')
+    await flushMicrotasks()
+
+    expect(errorSpy.mock.calls.some((args) => args.some((a) => /awards/i.test(String(a))))).toBe(true)
+    errorSpy.mockRestore()
   })
 })

@@ -174,6 +174,13 @@ lookup (`posterLookup.js`) fired a whole board at TMDB at once, got a 429, and
 stored that failure as "no poster" for a month. Device caches store only real
 answers; a 429 waits (Retry-After, else 2s) and retries once; a burst of
 lookups runs a few at a time (four there). `posterLookupRateLimit.test.js`.
+**The Academy Awards file gets 60 seconds (Sentry, 2026-12-27).** At ~5.5 MB it timed
+out at the 8s default on an Android phone after a sign-in. `fetchAcademyAwardsDataset`
+passes `ACADEMY_AWARDS_TIMEOUT_MS`, shares one download between launch passes running at
+once, and a launch whose Best Picture pass failed doesn't start a second download for the
+full list. A stall is a warning (`reportAwardsFailure`); a refusal stays an error. Nothing
+is cached on failure, so the next launch tries again. Any other big static file needs
+its own longer timeout the same way.
 Branch on `state.isOnline` for offline behaviour, never on `navigator.onLine`;
 never add a network call without a timeout (axios has the default; raw `fetch`
 goes through `fetchWithTimeout`). Everything queued through `pendingWriteQueue`
