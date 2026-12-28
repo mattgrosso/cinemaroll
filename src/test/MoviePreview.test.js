@@ -303,4 +303,76 @@ describe('MoviePreview', () => {
 
     expect(document.documentElement.style.overflow).toBe('');
   });
+
+  // Report 2026-12-28: "that modal needs to be able to all be visible on
+  // load. I shouldn't have to scroll it." jsdom has no layout, so these hold
+  // the pieces that made it tall: six cast names, rent and buy rows, an
+  // unbounded summary and stacked buttons.
+  describe('fits one screen on open', () => {
+    it('names three of the cast, not six', async () => {
+      const id = freshId();
+      const cast = ['A', 'B', 'C', 'D', 'E', 'F'].map((name, order) => ({ name: `Actor ${name}`, order }));
+      axios.get.mockImplementation(impl({ details: { ...DETAILS, id, credits: { crew: [], cast } } }));
+      const wrapper = factory({ id, title: 'Unseen Gem' });
+      await flushPromises();
+
+      expect(wrapper.find('.mp-cast').text()).toContain('Actor A, Actor B, Actor C');
+      expect(wrapper.find('.mp-cast').text()).not.toContain('Actor D');
+    });
+
+    it('shows where to stream it in one row, and leaves rent and buy out', async () => {
+      const id = freshId();
+      axios.get.mockImplementation(impl({
+        details: { ...DETAILS, id },
+        providers: {
+          results: {
+            US: {
+              flatrate: [{ provider_id: 8, provider_name: 'Netflix', logo_path: '/n.jpg' }],
+              free: [{ provider_id: 73, provider_name: 'Tubi', logo_path: '/t.jpg' }],
+              rent: [{ provider_id: 2, provider_name: 'Apple TV', logo_path: '/a.jpg' }],
+              buy: [{ provider_id: 3, provider_name: 'Google Play', logo_path: '/g.jpg' }]
+            }
+          }
+        }
+      }));
+      const wrapper = factory({ id, title: 'Unseen Gem' });
+      await flushPromises();
+
+      const names = wrapper.findAll('.mp-logo').map((logo) => logo.attributes('alt'));
+      expect(names).toEqual(['Tubi', 'Netflix']);
+      expect(wrapper.text()).not.toMatch(/\bRent\b|\bBuy\b/);
+    });
+
+    it('hides the streaming section when a film is only for rent or sale', async () => {
+      const id = freshId();
+      axios.get.mockImplementation(impl({
+        details: { ...DETAILS, id },
+        providers: { results: { US: { rent: [{ provider_id: 2, provider_name: 'Apple TV', logo_path: '/a.jpg' }] } } }
+      }));
+      const wrapper = factory({ id, title: 'Unseen Gem' });
+      await flushPromises();
+
+      expect(wrapper.find('.mp-providers').exists()).toBe(false);
+      expect(wrapper.find('.mp-credit').exists()).toBe(false);
+    });
+
+    it('holds the summary to four lines until it is tapped', async () => {
+      const wrapper = factory();
+      await flushPromises();
+
+      const overview = wrapper.find('.mp-overview');
+      expect(overview.classes()).toContain('mp-overview-clamped');
+      await overview.trigger('click');
+      expect(wrapper.find('.mp-overview').classes()).not.toContain('mp-overview-clamped');
+    });
+
+    it('puts the title beside the poster and the two buttons in one row', async () => {
+      const wrapper = factory();
+      await flushPromises();
+
+      expect(wrapper.find('.mp-top .mp-title').exists()).toBe(true);
+      const actions = wrapper.find('.mp-actions');
+      expect(actions.findAll('button').map((b) => b.classes()[0])).toEqual(['mp-rate', 'mp-talk']);
+    });
+  });
 });

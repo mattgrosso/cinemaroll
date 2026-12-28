@@ -5,13 +5,11 @@
   <Teleport to="body">
     <div v-if="movie" class="mp-backdrop" @click.self="$emit('close')">
       <div class="mp-sheet">
-        <div class="mp-head">
-          <p class="mp-title">{{ movie.title }}</p>
-          <button type="button" class="mp-close" aria-label="Close" @click="$emit('close')">
-            <i class="bi bi-x-lg"></i>
-          </button>
-        </div>
-
+        <!-- Fits one phone screen on open (report 2026-12-28: "that modal
+             needs to be able to all be visible on load. I shouldn't have to
+             scroll it"). So: a small poster with the title and facts beside
+             it, three cast names, the summary held to four lines until it is
+             tapped, streaming only, and the two buttons side by side. -->
         <div class="mp-top">
           <img
             v-if="poster"
@@ -22,6 +20,12 @@
           <div v-else class="mp-poster mp-poster-blank">{{ movie.title }}</div>
 
           <div class="mp-facts">
+            <div class="mp-head">
+              <p class="mp-title">{{ movie.title }}</p>
+              <button type="button" class="mp-close" aria-label="Close" @click="$emit('close')">
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
             <p v-if="factLine" class="mp-fact-line">{{ factLine }}</p>
             <p v-if="genres" class="mp-genres">{{ genres }}</p>
             <p v-if="score" class="mp-score">{{ score }} on TMDB</p>
@@ -46,7 +50,22 @@
           <span class="spinner-border spinner-border-sm" role="status"></span>
           Looking&hellip;
         </p>
-        <p v-else-if="overview" class="mp-overview">{{ overview }}</p>
+        <template v-else-if="overview">
+          <!-- Four lines until tapped; the whole text is one tap away, and
+               only then may the sheet grow past the screen. -->
+          <p
+            ref="overview"
+            class="mp-overview"
+            :class="{ 'mp-overview-clamped': !overviewOpen }"
+            @click="overviewOpen = true"
+          >{{ overview }}</p>
+          <button
+            v-if="overviewCut && !overviewOpen"
+            type="button"
+            class="mp-more"
+            @click="overviewOpen = true"
+          >Read more</button>
+        </template>
         <p v-else-if="error" class="mp-status">Couldn't load anything more about this one.</p>
         <p v-else class="mp-status">No summary available.</p>
 
@@ -62,28 +81,27 @@
           </div>
         </div>
 
-        <!-- The availability the "where to watch" sheet shows, inline rather
-             than behind a second tap — the point of the sheet is to decide
-             whether to bother with the film, and "can I actually watch it"
-             is half of that. Same normalizer, same region. -->
-        <div v-if="providerGroups.length" class="mp-providers">
-          <div v-for="group in providerGroups" :key="group.key" class="mp-provider-group">
-            <p class="mp-provider-label">{{ group.label }}</p>
-            <div class="mp-provider-logos">
-              <template v-for="provider in group.providers" :key="provider.id">
-                <img
-                  v-if="provider.logo"
-                  :src="provider.logo"
-                  :alt="provider.name"
-                  :title="provider.name"
-                  class="mp-logo"
-                  loading="lazy"
-                >
-                <span v-else class="mp-logo mp-logo-blank" :title="provider.name">
-                  {{ provider.name ? provider.name.slice(0, 1) : '?' }}
-                </span>
-              </template>
-            </div>
+        <!-- Where to stream it, inline rather than behind a second tap: "can
+             I actually watch it" is half of deciding. Rent and buy are left
+             out (Matt, 2026-12-28) — they're on any film, and they were what
+             pushed the sheet past the screen. Free, subscription and with-ads
+             share one row of logos. -->
+        <div v-if="streamProviders.length" class="mp-providers">
+          <p class="mp-provider-label">Stream on</p>
+          <div class="mp-provider-logos">
+            <template v-for="provider in streamProviders" :key="provider.id">
+              <img
+                v-if="provider.logo"
+                :src="provider.logo"
+                :alt="provider.name"
+                :title="provider.name"
+                class="mp-logo"
+                loading="lazy"
+              >
+              <span v-else class="mp-logo mp-logo-blank" :title="provider.name">
+                {{ provider.name ? provider.name.slice(0, 1) : '?' }}
+              </span>
+            </template>
           </div>
           <!-- TMDB sources this from JustWatch and requires the credit
                wherever it is displayed. -->
@@ -101,7 +119,7 @@
                asked the other question — is this one for me? — with my
                scores for nearby films (claudeChat.js buildPreviewPrompt). -->
           <button type="button" class="mp-talk" @click="talkItOver">
-            <i class="bi bi-chat-dots"></i> Talk it over with Claude
+            <i class="bi bi-chat-dots"></i> Ask Claude
           </button>
         </div>
       </div>
@@ -142,6 +160,9 @@ import backgroundScrollLock from '../mixins/backgroundScrollLock.js';
 // it survives this component being unmounted with its screen.
 const cache = new Map();
 
+export const PREVIEW_CAST = 3;
+const STREAM_GROUPS = ['free', 'stream', 'ads'];
+
 export default {
   name: 'MoviePreview',
   mixins: [backgroundScrollLock],
@@ -157,7 +178,9 @@ export default {
       loading: false,
       error: false,
       details: null,
-      providerGroups: []
+      providerGroups: [],
+      overviewOpen: false,
+      overviewCut: false
     };
   },
   computed: {
@@ -189,8 +212,18 @@ export default {
     directors () {
       return directorsFrom(this.details?.credits);
     },
+    // Three names, not six: the sheet has to fit one screen (2026-12-28).
     cast () {
-      return topCastFrom(this.details?.credits);
+      return topCastFrom(this.details?.credits, { cap: PREVIEW_CAST });
+    },
+    // Free, subscription and with-ads, one provider once. Rent and buy are
+    // dropped (2026-12-28).
+    streamProviders () {
+      const seen = new Set();
+      return this.providerGroups
+        .filter((group) => STREAM_GROUPS.includes(group.key))
+        .flatMap((group) => group.providers)
+        .filter((provider) => !seen.has(provider.id) && seen.add(provider.id));
     },
     // "PG-13". Null for a film TMDB has no US certification for, which is
     // common — an empty badge would be worse than none.
@@ -269,6 +302,8 @@ export default {
       this.details = null;
       this.providerGroups = [];
       this.error = false;
+      this.overviewOpen = false;
+      this.overviewCut = false;
 
       if (movie.id == null) {
         this.error = true;
@@ -311,6 +346,11 @@ export default {
       this.providerGroups = loaded.groups;
       this.error = !loaded.details;
       this.loading = false;
+      // "Read more" only when four lines actually cut the summary off.
+      this.$nextTick(() => {
+        const el = this.$refs.overview;
+        this.overviewCut = Boolean(el && el.scrollHeight > el.clientHeight + 1);
+      });
     }
   }
 };
@@ -336,7 +376,10 @@ export default {
   background: #161616;
   border: 1px solid #2e2e2e;
   border-radius: 14px 14px 0 0;
-  max-height: 80vh;
+  /* Room to fit the whole sheet (2026-12-28); still scrolls if a tapped-open
+     summary needs it. */
+  max-height: 92vh;
+  max-height: 92dvh;
   max-width: 520px;
   overflow-y: auto;
   padding: 0.9rem 1rem calc(1rem + env(safe-area-inset-bottom));
@@ -348,7 +391,7 @@ export default {
   display: flex;
   gap: 0.5rem;
   justify-content: space-between;
-  margin-bottom: 0.7rem;
+  margin-bottom: 0.25rem;
 }
 
 .mp-title {
@@ -366,7 +409,7 @@ export default {
   flex: 0 0 auto;
   /* House minimum tap target. */
   height: 40px;
-  margin: -0.4rem -0.5rem 0 0;
+  margin: -0.5rem -0.6rem -0.3rem 0;
   width: 40px;
 }
 
@@ -384,9 +427,9 @@ export default {
 .mp-poster {
   border-radius: 6px;
   flex: 0 0 auto;
-  height: 156px;
+  height: 120px;
   object-fit: cover;
-  width: 104px;
+  width: 80px;
 }
 
 .mp-poster-blank {
@@ -402,6 +445,7 @@ export default {
 }
 
 .mp-facts {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -411,7 +455,7 @@ export default {
   color: #b9b9b9;
   font-size: 0.78rem;
   line-height: 1.35;
-  margin: 0 0 0.3rem;
+  margin: 0 0 0.15rem;
 }
 
 .mp-score {
@@ -426,11 +470,11 @@ export default {
   color: #ccc;
   font-size: 0.78rem;
   line-height: 1.4;
-  margin: 0.35rem 0 0;
+  margin: 0.25rem 0 0;
 }
 
 .mp-cast {
-  margin: 0 0 0.7rem;
+  margin: 0 0 0.6rem;
 }
 
 /* A quiet label rather than a heading: these are one-line facts, not
@@ -444,14 +488,14 @@ export default {
 }
 
 .mp-club {
-  margin-bottom: 0.8rem;
+  margin-bottom: 0.6rem;
 }
 
 .mp-club-label {
   color: #9a9a9a;
   font-size: 0.62rem;
   letter-spacing: 0.04em;
-  margin: 0 0 0.35rem;
+  margin: 0 0 0.3rem;
   text-transform: uppercase;
 }
 
@@ -477,7 +521,34 @@ export default {
   color: #e4e4e4;
   font-size: 0.85rem;
   line-height: 1.45;
-  margin: 0 0 0.8rem;
+  margin: 0 0 0.6rem;
+}
+
+/* Four lines on open; a tap shows the rest. */
+.mp-overview-clamped {
+  -webkit-box-orient: vertical;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
+/* #ffc107 on #161616 is ~11:1. Tap target kept tall without adding height
+   to the sheet: the negative margin pulls it up under the summary. */
+.mp-more {
+  background: none;
+  border: none;
+  color: #ffc107;
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin: -0.85rem 0 0.2rem;
+  min-height: 32px;
+  padding: 0;
+}
+
+.mp-more:active {
+  color: #e0a800;
 }
 
 .mp-status {
@@ -489,13 +560,10 @@ export default {
   margin: 0 0 0.8rem;
 }
 
-.mp-provider-group {
-  margin-bottom: 0.6rem;
-}
-
 .mp-provider-label {
-  color: #b9b9b9;
-  font-size: 0.7rem;
+  color: #9a9a9a;
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
   margin: 0 0 0.3rem;
   text-transform: uppercase;
 }
@@ -508,9 +576,9 @@ export default {
 
 .mp-logo {
   border-radius: 6px;
-  height: 34px;
+  height: 28px;
   object-fit: cover;
-  width: 34px;
+  width: 28px;
 }
 
 .mp-logo-blank {
@@ -518,18 +586,22 @@ export default {
   background: #2b2b2b;
   color: #ccc;
   display: flex;
-  font-size: 0.9rem;
+  font-size: 0.8rem;
   justify-content: center;
 }
 
+/* #8a8a8a on #161616 is ~5.3:1. */
 .mp-credit {
   color: #8a8a8a;
-  font-size: 0.65rem;
-  margin: 0 0 0.6rem;
+  font-size: 0.62rem;
+  margin: 0.25rem 0 0.5rem;
 }
 
+/* Side by side: rating first and wider, as the main action. */
 .mp-actions {
-  margin-top: 0.4rem;
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
 }
 
 .mp-rate {
@@ -539,8 +611,9 @@ export default {
   color: #1a1a1a;
   font-size: 0.85rem;
   font-weight: 600;
+  flex: 3 1 0;
   min-height: 44px;
-  width: 100%;
+  padding: 0 0.4rem;
 }
 
 .mp-rate:active {
@@ -554,10 +627,10 @@ export default {
   border-radius: 8px;
   color: #e6e6e6;
   font-size: 0.85rem;
+  flex: 2 1 0;
   font-weight: 600;
-  margin-top: 0.5rem;
   min-height: 44px;
-  width: 100%;
+  padding: 0 0.4rem;
 }
 
 .mp-talk:active {

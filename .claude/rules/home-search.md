@@ -320,3 +320,11 @@ opens `MoviePreview` on a tap: summary, streaming, friends' scores, and "Talk it
 Claude" (the no-spoilers `buildPreviewPrompt`). "I've seen it — rate it" is the sheet's
 main button and makes the old setMovieToRate + `/rate-movie` handoff. TV shows still go
 straight to rating. `MediaResultGrid.test.js` (PickMedia block).
+
+**It fits one screen on open (2026-12-28,** "I shouldn't have to scroll it"). `MoviePreview`:
+title and facts beside an 80×120 poster, three cast names (`PREVIEW_CAST`), the summary
+line-clamped to four lines until tapped ("Read more" only when it's really cut), streaming
+only (free, subscription, with ads in one row of 28px logos; rent and buy dropped, Matt's
+call), and the two buttons side by side ("Ask Claude"). Checked at 466×678 with a long
+summary and six friends' scores: ~520px tall, under the 92dvh cap. Don't add a section back
+without checking that height. `MoviePreview.test.js` ("fits one screen on open").
