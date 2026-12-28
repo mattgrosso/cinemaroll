@@ -1,12 +1,19 @@
 <template>
-  <MediaResultGrid :mediaList="displayList" :isTVShow="currentLogIsTVLog" @select="rateMedia" />
+  <MediaResultGrid :mediaList="displayList" :isTVShow="currentLogIsTVLog" @select="pick" />
+  <!-- A film found on TMDB opens its sheet first (report 2026-12-28: "I often
+       want to talk about a movie before I've watched it"): the summary, where
+       to stream it, friends' scores, and "Talk it over with Claude" with no
+       spoilers. Rating is the sheet's main button. TV shows still go straight
+       to rating; the sheet only knows TMDB movies. -->
+  <MoviePreview v-if="!currentLogIsTVLog" :movie="previewing" @close="previewing = null" @rate="rateFromPreview" />
 </template>
 
 <script>
 import MediaResultGrid from './MediaResultGrid.vue';
+import MoviePreview from './MoviePreview.vue';
 
 export default {
-  components: { MediaResultGrid },
+  components: { MediaResultGrid, MoviePreview },
   props: {
     quickPick: {
       type: Boolean,
@@ -18,6 +25,9 @@ export default {
       required: false,
       default: null
     }
+  },
+  data () {
+    return { previewing: null };
   },
   computed: {
     currentLogIsTVLog () {
@@ -40,6 +50,17 @@ export default {
     }
   },
   methods: {
+    pick (media) {
+      if (this.currentLogIsTVLog || media?.id == null) {
+        this.rateMedia(media);
+        return;
+      }
+      this.previewing = { id: media.id, title: media.title || media.name || '', poster_path: media.poster_path, release_date: media.release_date, source: media };
+    },
+    rateFromPreview (media) {
+      this.previewing = null;
+      this.rateMedia(media);
+    },
     rateMedia (media) {
       if (this.currentLogIsTVLog) {
         this.$store.commit('setTVShowToRate', media);

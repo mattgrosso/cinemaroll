@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import MediaResultGrid from '@/components/MediaResultGrid.vue'
 import PickMedia from '@/components/PickMedia.vue'
+import MoviePreview from '@/components/MoviePreview.vue'
 
 describe('MediaResultGrid', () => {
   const movies = [
@@ -75,11 +76,39 @@ describe('PickMedia - still behaves the same after delegating its markup to Medi
     expect(wrapper.text()).toContain('Some Movie')
   })
 
-  it('commits setMovieToRate and navigates to /rate-movie on click', async () => {
+  // Report 2026-12-28: a film found on TMDB opens its sheet (summary, Talk it
+  // over with Claude) instead of dropping straight into the Rate screen.
+  it('a tapped movie opens its preview sheet, not the Rate screen', async () => {
     const wrapper = factory()
     await wrapper.find('li.card').trigger('click')
 
+    expect(wrapper.vm.$router.push).not.toHaveBeenCalled()
+    const preview = wrapper.findComponent(MoviePreview)
+    expect(preview.props('movie')).toEqual(expect.objectContaining({ id: 5, title: 'Some Movie' }))
+  })
+
+  it("the sheet's rate button commits setMovieToRate and navigates to /rate-movie", async () => {
+    const wrapper = factory()
+    await wrapper.find('li.card').trigger('click')
+    wrapper.findComponent(MoviePreview).vm.$emit('rate', { id: 5, title: 'Some Movie' })
+    await wrapper.vm.$nextTick()
+
     expect(wrapper.vm.$store.commit).toHaveBeenCalledWith('setMovieToRate', expect.objectContaining({ id: 5 }))
     expect(wrapper.vm.$router.push).toHaveBeenCalledWith('/rate-movie')
+    expect(wrapper.findComponent(MoviePreview).props('movie')).toBe(null)
+  })
+
+  it('a TV show still goes straight to rating', async () => {
+    const wrapper = mount(PickMedia, {
+      global: {
+        mocks: {
+          $store: { state: { currentLog: 'tvLog', newEntrySearchResults: [{ id: 7, name: 'A Show', first_air_date: '2010-01-01' }] }, commit: vi.fn() },
+          $router: { push: vi.fn() }
+        }
+      }
+    })
+    await wrapper.find('li.card').trigger('click')
+    expect(wrapper.vm.$store.commit).toHaveBeenCalledWith('setTVShowToRate', expect.objectContaining({ id: 7 }))
+    expect(wrapper.vm.$router.push).toHaveBeenCalledWith('/rate-tv-show')
   })
 })

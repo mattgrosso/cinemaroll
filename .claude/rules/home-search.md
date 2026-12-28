@@ -311,3 +311,12 @@ whose `titleNumerals` hold that number as a whole TOKEN (so "27" never reaches 1
 is 1927, "30s" the 1930s. The year row still shows for a typed number. Any code that
 rebuilds a chip field by field must carry `titleNumber` (replaceAllFiltersWithSearch
 does). `TypedNumberSearch.test.js`.
+
+## A film found on TMDB opens its sheet first (2026-12-28)
+
+Report: "I often want to talk about a movie before I've watched it." `PickMedia` (Home's
+"Not in your library" picks, Show more results, the suggestions, the games' starter picks)
+opens `MoviePreview` on a tap: summary, streaming, friends' scores, and "Talk it over with
+Claude" (the no-spoilers `buildPreviewPrompt`). "I've seen it — rate it" is the sheet's
+main button and makes the old setMovieToRate + `/rate-movie` handoff. TV shows still go
+straight to rating. `MediaResultGrid.test.js` (PickMedia block).
