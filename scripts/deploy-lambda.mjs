@@ -44,6 +44,8 @@ export const LAMBDAS = {
       'aws-lambda/filmClubSync.js': 'filmClubSync.js',
       'aws-lambda/filmClubSyncPublisher.js': 'filmClubSyncPublisher.js',
       'aws-lambda/clubNotices.js': 'clubNotices.js',
+      'aws-lambda/filmClubSyncReader.js': 'filmClubSyncReader.js',
+      'aws-lambda/externalFeedReads.js': 'externalFeedReads.js',
       'aws-lambda/sweepClock.js': 'sweepClock.js',
       'aws-lambda/sentryLambda.js': 'sentryLambda.js',
       'aws-lambda/pushFit.js': 'pushFit.js',

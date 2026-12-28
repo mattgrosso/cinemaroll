@@ -1156,10 +1156,15 @@ const safeFeedUrl = (value) => {
 };
 // Always asks for the body's ETag (X-Firebase-ETag), and sends the stored
 // one back when the sweep is revalidating: a 304 is "unchanged", no body.
+// Friends' feeds on other apps are read once per feed per run, v2 first, and
+// counted (Film Club issue #7; aws-lambda/externalFeedReads.js).
+const { createExternalFeedReads } = require('./externalFeedReads.js');
+const externalFeeds = createExternalFeedReads({ fetchImpl: (url, options) => timedFetch(url, options), log: (line) => console.warn(line) });
+
 const readFeed = async (feedUrl, etag = null) => {
   const headers = { 'X-Firebase-ETag': 'true' };
   if (etag) headers['If-None-Match'] = etag;
-  const response = await timedFetch(feedUrl, { cache: 'no-store', headers });
+  const response = await externalFeeds.fetch(feedUrl, { cache: 'no-store', headers });
   if (etag && response.status === 304) return { notModified: true, etag };
   if (!response.ok) throw new Error(`feed responded ${response.status}`);
   const text = await response.text();
@@ -1176,7 +1181,7 @@ const readFeed = async (feedUrl, etag = null) => {
 // reached at all (network, 5xx) is `reachable: false`: skip this sweep.
 const readRevision = async (feedUrl) => {
   try {
-    const response = await timedFetch(feedUrl.replace(/\.json(\?[^#]*)?$/, '/revision.json$1'), { cache: 'no-store' });
+    const response = await externalFeeds.fetch(feedUrl.replace(/\.json(\?[^#]*)?$/, '/revision.json$1'), { cache: 'no-store' });
     if (response.status >= 500) return { revision: null, reachable: false };
     if (!response.ok) return { revision: null, reachable: true };
     const value = await response.json();
@@ -1257,13 +1262,27 @@ const notifyExternalLogs = async (topKey, push, prefs) => {
       // A friend who sends change notices is checked on a notice, or hourly.
       const negotiated = isNegotiated(friend, hints.feedId);
       const hint = [hints.byFriend[id], friend.noticePending].filter(Boolean).sort((a, b) => b.at - a.at)[0] || null;
-      if (!externalCheckDue({ negotiated, hint, storedRevision: revisions[id] || null, checkedAt: checkedTimes[id], now: Date.now() })) { unchanged += 1; continue; }
+      if (!externalCheckDue({ negotiated, hint, storedRevision: revisions[id] || null, checkedAt: checkedTimes[id], now: Date.now() })) { unchanged += 1; externalFeeds.skipped(); continue; }
       if (negotiated) await dbSet(`${topKey}/push/state/externalCheckedAt/${id}`, Date.now());
-      const { revision, reachable } = await readRevision(feedUrl);
-      const plan = externalFeedRead({ revision, reachable, storedRevision: revisions[id] || null, etag: etags[id] || null, bodyAt: bodyTimes[id], now: Date.now() });
-      if (plan.action === 'skip') { unchanged += 1; continue; }
-      const read = await readFeed(feedUrl, plan.conditional ? etags[id] : null);
-      if (read.notModified) { unchanged += 1; continue; }
+      // v2 first, one read per feed for every account that follows it; the
+      // stored revision is the legacy body's (= meta.bodyRevision), so
+      // switching paths never re-announces anything.
+      const shared = await externalFeeds.read(feedUrl);
+      if (shared.status === 'unreachable' || shared.status === 'revoked') { unchanged += 1; continue; }
+      let revision;
+      let read;
+      if (shared.status === 'v2') {
+        revision = shared.revision;
+        if (revision === revisions[id]) { unchanged += 1; continue; }
+        read = { feed: shared.feed, etag: null };
+      } else {
+        const head = await readRevision(feedUrl);
+        revision = head.revision;
+        const plan = externalFeedRead({ revision, reachable: head.reachable, storedRevision: revisions[id] || null, etag: etags[id] || null, bodyAt: bodyTimes[id], now: Date.now() });
+        if (plan.action === 'skip') { unchanged += 1; continue; }
+        read = await readFeed(feedUrl, plan.conditional ? etags[id] : null);
+        if (read.notModified) { unchanged += 1; continue; }
+      }
       const watches = externalWatches(read.feed);
       const { announce, nextSeenAt } = externalLogsDue({
         watches,
@@ -1676,7 +1695,12 @@ const { createReporter } = require('./sentryLambda.js');
 // Whatever this run learned about unchanged nodes is written back once, at the end.
 const runHandler = exports.handler;
 exports.handler = async (event, context) => {
-  try { return await runHandler(event, context); } finally { await keptReads.save(); }
+  externalFeeds.beginRun();
+  try { return await runHandler(event, context); } finally {
+    const reads = externalFeeds.summary();
+    if (reads.requests || reads.skipped) console.log(`Film Club reads (push sweep): ${JSON.stringify(reads)}`);
+    await Promise.all([keptReads.save(), externalFeeds.save()]);
+  }
 };
 
 exports.handler = createReporter({

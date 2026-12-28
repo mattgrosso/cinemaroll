@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'fs';
 export const TWINS = [
   ['src/assets/javascript/filmClubSync.js', 'aws-lambda/filmClubSync.js'],
   ['src/assets/javascript/filmClubSyncPublisher.js', 'aws-lambda/filmClubSyncPublisher.js'],
+  ['src/assets/javascript/filmClubSyncReader.js', 'aws-lambda/filmClubSyncReader.js'],
   ['src/assets/javascript/cinemaScore.js', 'aws-lambda/cinemaScore.js'],
   ['src/assets/javascript/clubNotices.js', 'aws-lambda/clubNotices.js'],
   ['src/assets/javascript/askListSearch.js', 'aws-lambda/askListSearch.js']
