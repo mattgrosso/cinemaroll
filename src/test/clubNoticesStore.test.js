@@ -246,6 +246,18 @@ describe('the backstop', () => {
   });
 });
 
+describe('the QA tester', () => {
+  it('never reads a Movie Log feed unless the test opts in (film-club #7)', async () => {
+    store.commit('setDatabaseTopKey', 'cinemaroll-tester-example-com');
+    setFriends({ ext2: { name: 'Seth', feedUrl: 'https://other-db.firebaseio.com/clubFeed/seth/t.json', addedAt: 2 } });
+    await store.dispatch('syncExternalFriends', { force: true });
+    expect(refreshExternalFeed).not.toHaveBeenCalled();
+    vi.stubGlobal('localStorage', { getItem: (k) => (k === 'qaReadExternalFeeds' ? '1' : null), setItem () {}, removeItem () {} });
+    await store.dispatch('syncExternalFriends', { force: true });
+    expect(refreshExternalFeed).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('adding a friend', () => {
   it('still works with an inbox that refuses the negotiation fields', async () => {
     setFriends({});

@@ -307,6 +307,10 @@ let friendLetterboxdInFlight = null;
 // and the phone's copy loaded once per session.
 const friendProfileReads = new Map();
 let friendProfilesRestored = { for: null, done: null };
+// A QA session reads the tester's Movie Log friends only when a test opts in.
+export function qaReadsExternalFeeds () {
+  try { return globalThis.localStorage?.getItem('qaReadExternalFeeds') === '1'; } catch { return false; }
+}
 // One external friend's feed, v2 first. True when the feed answered (changed
 // or not), false when it could not be read — a caller holding a pending
 // notice keeps it then. Updates the friend's profile and error in the store.
@@ -2954,6 +2958,12 @@ export default createStore({
     // Fetch each subscribed feed that is due and translate it. Failures are
     // per-friend and non-fatal — one unreachable feed must not blank the club.
     async syncExternalFriends (context, { force = false, maxAgeMs = EXTERNAL_FEED_MAX_AGE_MS } = {}) {
+      // The QA tester's browser never reads Movie Log feeds unless a test asks
+      // (localStorage qaReadExternalFeeds = '1'). Each fresh test session has
+      // no cache, so it took a full snapshot of all three of the tester's
+      // Movie Log friends from Brian's database: a few hundred screenshot
+      // sessions on 2026-12-10..12 made his 87.8 MiB spike (film-club #7).
+      if (isQaAccountKey(context.getters.socialUserKey) && !qaReadsExternalFeeds()) return;
       const friends = context.state.settings?.externalFriends || {};
       // Someone else's download quota (see EXTERNAL_FEED_MAX_AGE_MS). Every
       // screen that mounts may ask; most asks are no-ops. A friend who sends

@@ -151,3 +151,8 @@ backup hung. Matt: "write down notes … that we learn not to do this again."
 - **Do not run an old build signed in** to compare with a new one unless the old build is
   known not to write: it carries its old bugs to production data.
 - **Tell Matt when a test changed the tester's data** (a tiebreak pick, a rating).
+- **The tester's Movie Log friends are someone else's bill.** A fresh signed-in session used to
+  take a full snapshot of all three from Brian's database; a few hundred on 2026-12-10..12 made
+  his 87.8 MiB spike (film-club #7). The app now skips Movie Log feeds for the tester unless the
+  test sets `localStorage.qaReadExternalFeeds = '1'`: do that only in a test about Movie Log
+  friends, in one session.
