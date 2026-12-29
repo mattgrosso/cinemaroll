@@ -957,11 +957,12 @@ Offered later: a share image of a card.
 
 ## Talk it over, before seeing it (2026-12-15)
 
-`MoviePreview` (the sheet for a film not in my library) has its own "Talk it over with Claude"
-button. It opens the same claude.ai link as the film page's tile, but with
-`buildPreviewPrompt` (claudeChat.js): no spoilers past the setup, then my scores for the
-director's other films, the top three leads' films, and up to three of my best that share
-its genre and decade (`tasteFor`, matched by TMDB person id, else by name). Every list is
-capped by `TASTE_CAPS` because the whole message travels in the link; keep it under ~7,000
-characters (`claudeChatPreview.test.js` checks a worst case). The library walk happens on
-the tap, and `getRating` runs only for the films kept.
+`MoviePreview` (the sheet for a film not in my library) has its own "Ask Claude" button. It
+opens the same claude.ai link as the film page's tile, with `buildPreviewPrompt`
+(claudeChat.js): no spoilers past the setup, then CONTEXT to appreciate it (how and when it
+was made, who made it and what they were after, its place in film history, how it was
+received then and now) and a few things to watch for. **Never a verdict** (report
+2026-12-29: "I don't need to like guess at what my rating's gonna be … context for the movie
+to help me appreciate what I'm about to watch"). It first sent my scores for the director's
+and leads' other films and asked "is this for me"; that taste list (`tasteFor`) was removed.
+`claudeChatPreview.test.js` fails if the prompt asks whether it's for me or carries scores.

@@ -316,8 +316,8 @@ does). `TypedNumberSearch.test.js`.
 
 Report: "I often want to talk about a movie before I've watched it." `PickMedia` (Home's
 "Not in your library" picks, Show more results, the suggestions, the games' starter picks)
-opens `MoviePreview` on a tap: summary, streaming, friends' scores, and "Talk it over with
-Claude" (the no-spoilers `buildPreviewPrompt`). "I've seen it — rate it" is the sheet's
+opens `MoviePreview` on a tap: summary, streaming, friends' scores, and "Ask Claude" (the
+no-spoilers, context-not-verdict `buildPreviewPrompt`). "I've seen it — rate it" is the sheet's
 main button and makes the old setMovieToRate + `/rate-movie` handoff. TV shows still go
 straight to rating. `MediaResultGrid.test.js` (PickMedia block).
 
