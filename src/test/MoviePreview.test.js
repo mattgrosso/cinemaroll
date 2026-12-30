@@ -63,12 +63,12 @@ const impl = ({ details = DETAILS, providers = PROVIDERS } = {}) => (url) => {
   return Promise.resolve({ data: body });
 };
 
-const factory = (movie = { id: 90, title: 'Unseen Gem' }, { filmClubProfiles = {} } = {}) =>
+const factory = (movie = { id: 90, title: 'Unseen Gem' }, { filmClubProfiles = {}, hats = [], inHats = {}, dispatch = vi.fn(() => Promise.resolve({ added: [], skipped: [] })) } = {}) =>
   mount(MoviePreview, {
     props: { movie },
     global: {
       stubs: { teleport: true },
-      mocks: { $store: { getters: { filmClubProfiles } } }
+      mocks: { $store: { getters: { filmClubProfiles, linkedMovieHats: hats }, state: { movieHatMovieIds: inHats }, dispatch, commit: vi.fn() } }
     }
   });
 
@@ -373,6 +373,56 @@ describe('MoviePreview', () => {
       expect(wrapper.find('.mp-top .mp-title').exists()).toBe(true);
       const actions = wrapper.find('.mp-actions');
       expect(actions.findAll('button').map((b) => b.classes()[0])).toEqual(['mp-rate', 'mp-talk']);
+    });
+  });
+
+  // "I want to watch this" was the missing step: the sheet is for films you
+  // haven't seen, and its only buttons were rate it and Ask Claude.
+  describe('Add to a hat', () => {
+    const HATS = [{ title: 'Just Matt', dbKey: 'k1' }];
+
+    it('shows a hat button beside Ask Claude once a hat is linked', async () => {
+      const wrapper = factory(undefined, { hats: HATS });
+      await flushPromises();
+
+      const actions = wrapper.find('.mp-actions');
+      expect(actions.findAll('button').map((b) => b.classes()[0])).toEqual(['mp-rate', 'mp-talk', 'hat-square-button']);
+      expect(actions.find('.hat-square-button').attributes('aria-label')).toBe('Add to hat');
+    });
+
+    it('has no hat button with no hat linked', async () => {
+      const wrapper = factory();
+      await flushPromises();
+
+      expect(wrapper.find('.hat-square-button').exists()).toBe(false);
+    });
+
+    it('has no hat button for a film already waiting in a hat', async () => {
+      const wrapper = factory(undefined, { hats: HATS, inHats: { 90: true } });
+      await flushPromises();
+
+      expect(wrapper.find('.hat-square-button').exists()).toBe(false);
+    });
+
+    it('sends the film as TMDB describes it, with where it came from', async () => {
+      const dispatch = vi.fn(() => Promise.resolve({ added: [], skipped: [] }));
+      const id = freshId();
+      axios.get.mockImplementation(impl({ details: { ...DETAILS, id } }));
+      const wrapper = factory({ id, title: 'Unseen Gem', source: { t: 'x' } }, { hats: HATS, dispatch });
+      await flushPromises();
+
+      await wrapper.find('.hat-square-button').trigger('click');
+      await flushPromises();
+
+      const call = dispatch.mock.calls.find(([name]) => name === 'addToMovieHat');
+      expect(call[1]).toMatchObject({ title: 'Just Matt', dbKey: 'k1', note: 'Found in Cinema Roll' });
+      expect(call[1].entries).toEqual([{
+        id,
+        title: 'Unseen Gem',
+        poster_path: '/g.jpg',
+        release_date: '2018-06-15',
+        vote_average: 7.8
+      }]);
     });
   });
 });

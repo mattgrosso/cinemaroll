@@ -121,6 +121,16 @@
           <button type="button" class="mp-talk" @click="talkItOver">
             <i class="bi bi-chat-dots"></i> Ask Claude
           </button>
+          <!-- Want to watch it: into a Movie Hat. The hat glyph alone, so
+               the sheet still fits one screen; SendToHat hides itself when
+               no hat is linked or the film is already in one. -->
+          <SendToHat
+            v-if="hatMovie"
+            variant="square"
+            class="mp-hat"
+            :movies="hatMovie"
+            note="Found in Cinema Roll"
+          />
         </div>
       </div>
     </div>
@@ -151,6 +161,7 @@ import { friendRatingsFor } from '../assets/javascript/social.js';
 import { formatScore } from '../assets/javascript/formatScore.js';
 import { buildPreviewPrompt, claudeChatUrl } from '../assets/javascript/claudeChat.js';
 import backgroundScrollLock from '../mixins/backgroundScrollLock.js';
+import SendToHat from './SendToHat.vue';
 
 // Details and availability both change on the order of days, and a row of
 // suggestions invites tapping several posters in a row (and often the same
@@ -163,6 +174,7 @@ const STREAM_GROUPS = ['free', 'stream', 'ads'];
 
 export default {
   name: 'MoviePreview',
+  components: { SendToHat },
   mixins: [backgroundScrollLock],
   props: {
     // { id, title, poster_path?, source? } — TMDB movie id. Null closes the
@@ -182,6 +194,21 @@ export default {
     };
   },
   computed: {
+    // What a hat stores (toHatMovie): TMDB's own fields, from the details
+    // once loaded, else the row's. Never `source`, whose shape varies by row
+    // (a friend's profile uses single-letter keys).
+    hatMovie () {
+      const id = this.details?.id ?? this.movie?.id;
+      if (id == null) return null;
+      const from = this.details || this.movie;
+      return {
+        id,
+        title: from.title || this.movie?.title || '',
+        poster_path: from.poster_path || this.movie?.poster_path || null,
+        release_date: from.release_date || this.movie?.release_date || '',
+        vote_average: from.vote_average ?? this.movie?.vote_average
+      };
+    },
     poster () {
       const path = this.details?.poster_path || this.movie?.poster_path;
       return path ? `https://image.tmdb.org/t/p/w342${path}` : null;
@@ -612,5 +639,9 @@ export default {
 
 .mp-talk:active {
   background: #2b2b2b;
+}
+
+.mp-hat {
+  flex: 0 0 auto;
 }
 </style>

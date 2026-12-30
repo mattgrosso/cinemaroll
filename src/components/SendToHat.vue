@@ -4,7 +4,7 @@
          a labelled button. Same behaviour either way. -->
     <button
       type="button"
-      :class="variant === 'icon' ? 'hat-icon-button' : 'hat-button'"
+      :class="buttonClass"
       :disabled="sending"
       :title="buttonLabel"
       :aria-label="buttonLabel"
@@ -29,7 +29,7 @@
             <ellipse class="hat-brim" cx="12" cy="16.6" rx="9.8" ry="2.5"/>
           </g>
         </svg>
-        <span v-if="variant !== 'icon'">{{ buttonLabel }}</span>
+        <span v-if="variant === 'button'">{{ buttonLabel }}</span>
       </template>
     </button>
 
@@ -134,7 +134,7 @@ export default {
     hats () {
       // Guarded: a screen mounted without this getter (older tests, a
       // partial store) must not take the whole section down with it.
-      return this.$store.getters.linkedMovieHats || [];
+      return this.$store?.getters?.linkedMovieHats || [];
     },
     list () {
       return Array.isArray(this.movies) ? this.movies : [this.movies];
@@ -155,6 +155,14 @@ export default {
       const inHats = this.$store?.state?.movieHatMovieIds || {};
       if (!this.tmdbIds.length) return false;
       return this.tmdbIds.every((id) => inHats[id]);
+    },
+    // 'icon' is the corner wedge on a poster; 'square' is the glyph alone in
+    // a 44px outlined button, beside other buttons (the film preview sheet,
+    // where there is no room for a third label: it must fit one screen).
+    buttonClass () {
+      if (this.variant === 'icon') return 'hat-icon-button';
+      if (this.variant === 'square') return 'hat-square-button';
+      return 'hat-button';
     },
     buttonLabel () {
       if (this.label) return this.label;
@@ -303,6 +311,30 @@ export default {
 /* Mobile-first: press feedback is :active only. */
 .hat-button:active {
   background: #23272b;
+}
+
+/* Beside the film preview's Ask Claude, and drawn like it: outlined, light
+   glyph (#e6e6e6 on #161616 is ~15:1), the same 44px height. */
+.hat-square-button {
+  align-items: center;
+  background: transparent;
+  border: 1px solid #555;
+  border-radius: 8px;
+  color: #e6e6e6;
+  display: flex;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+  width: 44px;
+}
+
+.hat-square-button:active {
+  background: #2b2b2b;
+}
+
+.hat-square-button .hat-glyph {
+  height: 20px;
+  width: 20px;
 }
 
 /* Sitting on a poster: dark enough to read against any artwork, small

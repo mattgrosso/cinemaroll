@@ -1,6 +1,6 @@
 {
   "name": "cinema-roll",
-  "version": "1.176.15",
+  "version": "1.176.16",
   "private": true,
   "scripts": {
     "update-version": "node src/assets/javascript/version.js",
