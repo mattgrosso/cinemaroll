@@ -613,6 +613,12 @@ rule there that isn't scoped. Don't put Duo rules in component styles.
   of the band's row of years, so a swipe there hit the strip, not the row. 14 is the band's
   padding-top; anything new at the screen's top edge in the shell starts below it.
   `nativeSpine.test.js` holds the two together.
+  **Opened far down the list (report 2026-12-29):** the box sat off the top of the screen. Focusing it
+  raises the keyboard and iOS pans the VISIBLE page down (visualViewport.offsetTop), while sticky
+  `top: 0` is the layout top. While search is open Home runs `holdSearchBand` (`utils/searchBandHold.js`),
+  which puts the pan on `--search-band-shift` and duo.scss adds it to the band's and chips' `top`; and
+  scrolled down, NativeSpine puts the band in its open place with no slide (`search-band-instant`)
+  before focusing, so there is nothing above the screen for iOS to reach. `searchBandHold.test.js`.
   **Third round, same day:** the first animation clipped the box while the band grew, and on
   the phone "the input itself kind of snaps into place … then the gray around it expands and it
   looks janky". Now the band SLIDES down from above the top edge (`transform`) while its room

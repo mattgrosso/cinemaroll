@@ -61,6 +61,7 @@ import { duo } from '../utils/duo.js';
 import CountPill from './CountPill.vue';
 import { versionLabel } from '../assets/javascript/buildStamp.js';
 import { spine, SPINE_SLOTS, clearSearch } from '../utils/spine.js';
+import { opensInPlace } from '../utils/searchBandHold.js';
 
 // Screens shown before there is an account to move around in.
 const WITHOUT = ['/login', '/native-signin', '/list'];
@@ -133,6 +134,17 @@ export default {
         return;
       }
       spine.searchOpen = true;
+      // Scrolled down, the band is put in its open place now, with no slide,
+      // before the box takes the cursor: a box still above the screen is what
+      // iOS pans to reach, and the band then sat off the top (2026-12-29).
+      const home = document.querySelector('.home');
+      if (home && opensInPlace({ scrollY: window.scrollY })) {
+        home.classList.add('home-search-open', 'search-band-instant');
+        // Read the layout, so the open place is drawn before the cursor goes
+        // in (and before Vue's next render rewrites the class list).
+        void home.querySelector('.search-bar')?.offsetHeight;
+        setTimeout(() => home.classList.remove('search-band-instant'), 400);
+      }
       // In the tap itself, or iOS won't raise the keyboard.
       document.getElementById('search')?.focus({ preventScroll: true });
     }

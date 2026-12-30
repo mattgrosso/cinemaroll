@@ -2042,7 +2042,8 @@ html.duo-native .home .search-bar {
   overflow: hidden;
   padding: 0 0.75rem;
   pointer-events: none;
-  top: 0;
+  /* Held at the top of what iOS shows while search is open (searchBandHold.js). */
+  top: var(--search-band-shift, 0px);
   transform: translateY(-62px);
   transition: max-height 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), padding 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), transform 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), margin-top 0.3s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s ease;
 }
@@ -2181,14 +2182,19 @@ html.duo-native .home #quick-links-accordion {
 html.duo-native .home .active-filters-section {
   border-bottom: 1px solid #2a2d32;
   padding: 14px 0.75rem 10px;
-  top: 0;
+  top: var(--search-band-shift, 0px);
 }
 
 /* Under the box, the box's own bottom padding is the gap. */
 html.duo-native .home.home-search-open .active-filters-section,
 html.duo-native .home.home-has-text .active-filters-section {
   padding-top: 4px;
-  top: 62px;
+  top: calc(62px + var(--search-band-shift, 0px));
+}
+
+/* Opened while scrolled down: in place at once, so iOS has nothing to pan to. */
+html.duo-native .home.search-band-instant .search-bar {
+  transition: none !important;
 }
 
 html.duo-native .home .active-filters-section > .d-flex {

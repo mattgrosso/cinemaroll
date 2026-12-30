@@ -2078,6 +2078,7 @@ import { makePlaceholderId } from '../utils/placeholderId.js';
 import { watchNumbersFor, parseWatchNumberQuery, viewingNumbered, ordinalSuffix } from '../assets/javascript/watchNumbers.js';
 import { isSignInDismissal, movieHatSignInMessage } from '../assets/javascript/movieHatSignIn.js';
 import { duo } from '../utils/duo.js';
+import { holdSearchBand } from '../utils/searchBandHold.js';
 import { mosaicLayout, screenRows, PANES, paneFormStart, paneBox, wallCols } from '../assets/javascript/duoMosaic.js';
 import { wallMarks } from '../assets/javascript/wallMarks.js';
 import { MIRROR_FEED_SHAPE } from '../assets/javascript/mirrorFeed.js';
@@ -2346,8 +2347,14 @@ export default {
     duoPaneShape () { this.flipWall(); },
     // The column's search button is lit while anything is searched (NativeSpine).
     queryActive: { immediate: true, handler (on) { spine.queryActive = Boolean(on); } },
+    // In the shell, while search is open, the band follows the part of the
+    // page iOS is showing (it pans down as the keyboard rises), so a search
+    // opened far down the list is never off the top (searchBandHold.js).
     // Search slid back into the column: the quick filters go with it.
     spineSearchOpen (open) {
+      this.releaseSearchBand?.();
+      this.releaseSearchBand = null;
+      if (open && duo.native) this.releaseSearchBand = holdSearchBand(this.$refs.homeRoot);
       if (open) return;
       const sheet = document.querySelector('#quick-links-accordion.show');
       if (sheet) {
@@ -2929,6 +2936,7 @@ export default {
   beforeUnmount () {
     document.removeEventListener('pointerdown', this.closeSpineSearchFromOutside);
     this.releaseTopHold?.();
+    this.releaseSearchBand?.();
     spine.queryActive = false;
     setSearchClearer(null);
     this.duoPaneMutations?.disconnect();
