@@ -236,6 +236,15 @@ app goes to the background and empties the page on coming back: in the simulator
 by itself in a new process, which the phone didn't, so the empty page stands in for the phone's empty process.
 Background the app (`simctl launch … com.apple.Preferences`), come back, and read the journal.
 
+**Busy, answered late (2026-12-31).** "page silent 7s (frozen) at / load=0" on Home, yet the heal's own question
+was answered (`page={"rs":"complete","kids":1,…,"vis":"visible","age":90347}`): a drawn page, open a day, that
+had missed the 1.5-second last question. The busy lines before it: Home's grid tiles redrawing with the page 17
+seconds late. Now the last question waits 4 seconds (`lastQuestionWait`), and a page that answers the heal's
+question with its description is not reloaded: journal only, `busy, recovered (late answer)`. The silence is
+written down (and so reaches Sentry) only after the page has failed both questions. Why Home blocks for 17
+seconds after coming forward is still open (the sync on return plus Home rebuilding is the guess); the journal
+shows what ran just before.
+
 To watch it: serve `dist/` from a server whose `/hang` never answers, point the simulator build
 at it, and `simctl launch … --test-stuck`.
 

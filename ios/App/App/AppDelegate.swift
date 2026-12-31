@@ -312,6 +312,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         let go: (String) -> Void = { said in
             guard !done else { return }
             done = true
+            // Sentry, 2026-12-31: a page silent 7s on Home answered this very
+            // question (drawn, visible, a day old) and was reloaded anyway. A
+            // page that can describe itself is busy, not frozen: no reload, no
+            // note, journal only.
+            if frozen && said.hasPrefix("{") {
+                self.heals.removeLast()
+                self.lastPulse = Date()
+                self.journal("busy, recovered (late answer) at \(web.url?.fragment?.prefix(50) ?? ""): \(what)")
+                return
+            }
+            if frozen { self.note(what) }
             let note = "url=\(web.url?.absoluteString.prefix(60) ?? "nil") \(what) try=\(second ? "2 worker-removed" : "1") page=\(said)\(self.before())"
             self.note("healed: \(note)")
             // Wherever this build loads from (the simulator can point at a local copy).
@@ -420,6 +431,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     // again for it, although it was drawn and answered the moment it was
     // asked. Twenty seconds from the last load or change of address.
     static let frozenAfterLoad = 20.0
+    static let lastQuestionWait = 4.0
     var lastLoadAt = Date()
     var cameForwardAt = Date()
     var lastURL = ""
@@ -490,14 +502,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             self.lastPulse = Date()
             self.journal("busy \(Int(quiet + Date().timeIntervalSince(asked)))s, recovered at \(at)")
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+        // Four seconds, not one and a half (2026-12-31): Home coming forward
+        // was held 17 seconds by its own redraws and answered just too late.
+        DispatchQueue.main.asyncAfter(deadline: .now() + AppDelegate.lastQuestionWait) {
             guard !settled else { return }
             settled = true
             self.checkingSilence = false
             self.lastPulse = Date() // one heal per silence
             let silent = Int(Date().timeIntervalSince(asked) + quiet)
             let said = "page silent \(silent)s (frozen) at \(at) load=0 prog=\(Int(web.estimatedProgress * 100))"
-            self.note(said)
+            // Written down by heal, only once the page has failed its question.
             self.heal(what: said, frozen: true)
         }
     }

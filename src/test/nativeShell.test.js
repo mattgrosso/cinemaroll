@@ -213,7 +213,20 @@ describe('the shell heals a blank screen and says what it saw', () => {
   it('a silent page is asked once more, and one that answers is left alone', () => {
     expect(delegate).toContain('static let frozenAfterLoad = 20.0');
     expect(delegate).toContain('let limit = young ? AppDelegate.frozenAfterLoad : AppDelegate.frozenAfter');
-    expect(delegate).toMatch(/guard !settled, error == nil else \{ return \}[\s\S]*recovered at[\s\S]*asyncAfter\(deadline: \.now\(\) \+ 1\.5\)[\s\S]*guard !settled else \{ return \}[\s\S]*self\.heal\(what: said, frozen: true\)/);
+    expect(delegate).toMatch(/guard !settled, error == nil else \{ return \}[\s\S]*recovered at[\s\S]*asyncAfter\(deadline: \.now\(\) \+ AppDelegate\.lastQuestionWait\)[\s\S]*guard !settled else \{ return \}[\s\S]*self\.heal\(what: said, frozen: true\)/);
+  });
+
+  // Sentry, 2026-12-31: Home, silent 7s after coming forward (its own redraws
+  // held it 17s), answered the heal's own question (drawn, visible, a day old)
+  // and was reloaded and reported as frozen anyway.
+  it('a page that answers the heal\'s question is busy, not frozen: no reload, no note', () => {
+    expect(delegate).toContain('static let lastQuestionWait = 4.0');
+    const heal = delegate.slice(delegate.indexOf('func heal(what: String'), delegate.indexOf('// ----- how far down'));
+    expect(heal).toMatch(/if frozen && said\.hasPrefix\("\{"\) \{[\s\S]*?self\.heals\.removeLast\(\)[\s\S]*?busy, recovered \(late answer\)[\s\S]*?return\s*\}/);
+    // The silence is written down (and so reaches Sentry) only after the page fails it.
+    expect(heal.indexOf('if frozen { self.note(what) }')).toBeGreaterThan(heal.indexOf('busy, recovered (late answer)'));
+    const pulse = delegate.slice(delegate.indexOf('func feelPulse()'), delegate.indexOf('// ----- a page WebKit thinks'));
+    expect(pulse).not.toContain('self.note(said)');
   });
 
   it('the page reports the note and takes it out of the address', async () => {
