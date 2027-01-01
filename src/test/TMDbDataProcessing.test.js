@@ -657,6 +657,36 @@ describe('TMDb Data Processing & Movie Rating Addition', () => {
       expect(updatePendingWriteMock).not.toHaveBeenCalledWith('queued-1', { written: true })
     })
 
+    it('a placeholder rating whose direct write TIMES OUT warns instead of erroring (captureConsole files every console.error in Sentry; the write is already queued)', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      store.dispatch.mockImplementation((action) => {
+        if (action === 'writeDatabaseEntryNow') return Promise.reject(new Error('Database write timed out after 8000ms: movieLog/x'))
+        return Promise.resolve()
+      })
+
+      await addRating([{ id: 'offline-timeout-test', title: 'Some Movie', love: 5 }])
+
+      const placeholderCalls = (spy) => spy.mock.calls.filter(([msg]) => String(msg).includes('placeholder rating'))
+      expect(placeholderCalls(errorSpy)).toHaveLength(0)
+      expect(placeholderCalls(warnSpy)).toHaveLength(1)
+      errorSpy.mockRestore()
+      warnSpy.mockRestore()
+    })
+
+    it('a placeholder rating whose direct write is REFUSED still errors', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      store.dispatch.mockImplementation((action) => {
+        if (action === 'writeDatabaseEntryNow') return Promise.reject(new Error('PERMISSION_DENIED: Permission denied'))
+        return Promise.resolve()
+      })
+
+      await addRating([{ id: 'offline-refused-test', title: 'Some Movie', love: 5 }])
+
+      expect(errorSpy.mock.calls.filter(([msg]) => String(msg).includes('placeholder rating'))).toHaveLength(1)
+      errorSpy.mockRestore()
+    })
+
     it('a placeholder rating marks its queue entry "written" (kept for reconciliation, not removed) once the direct write succeeds', async () => {
       const result = await addRating([{ id: 'offline-written-test', title: 'Some Movie', love: 5 }])
 

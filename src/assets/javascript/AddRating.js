@@ -499,8 +499,12 @@ const addRating = async (ratings) => {
       // is never at risk either way, this is purely about surfacing status.
       // A placeholder with NO queue entry (the enqueue itself failed) has no
       // safety net left, so that one combination must surface too.
+      // A timeout is a warning, not an error (Sentry, 2027-01-01): the store
+      // already warns for it, the queue retries it, and the flush reports one
+      // that keeps failing (QUEUED_WRITE_REPORT_AFTER). A refusal stays an error.
       if (isPlaceholder && queuedRecord) {
-        console.error('Direct write failed for a placeholder rating, will retry via the background queue:', error);
+        const log = isStallError(error) ? console.warn : console.error;
+        log('Direct write failed for a placeholder rating, will retry via the background queue:', error);
       } else {
         throw error;
       }
