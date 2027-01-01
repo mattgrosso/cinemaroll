@@ -1850,9 +1850,20 @@
           </select>
         </div>
 
+        <!-- Watched-in Filter: the year you watched it, not the release year -->
+        <div v-if="watchedYears.length" class="filter-section mb-3">
+          <label class="form-label" for="watchedYearFilter">Watched in</label>
+          <select id="watchedYearFilter" class="form-select" @change="addWatchedYearFilter($event)">
+            <option value="">Select a year you watched in...</option>
+            <option v-for="row in watchedYears" :key="row.year" :value="row.year">
+              {{ row.year }} ({{ row.count }})
+            </option>
+          </select>
+        </div>
+
         <!-- Year Filter -->
         <div class="filter-section mb-3">
-          <label class="form-label">Year</label>
+          <label class="form-label">Release year</label>
           <select class="form-select" @change="addYearFilter($event)">
             <option value="">Select a year...</option>
             <option v-for="year in availableYears" :key="year" :value="year">
@@ -2104,6 +2115,7 @@ import { mosaicLayout, screenRows, PANES, paneFormStart, paneBox, wallCols } fro
 import { wallMarks } from '../assets/javascript/wallMarks.js';
 import { MIRROR_FEED_SHAPE } from '../assets/javascript/mirrorFeed.js';
 import { detectYearTypes } from '../assets/javascript/typedYear.js';
+import { parseWatchedYearQuery, watchedYearCounts, watchedYearChip } from '../assets/javascript/watchedYear.js';
 
 // One wall per list of films, so a group's tiles aren't re-packed per tile.
 const duoWallCache = new WeakMap();
@@ -3381,10 +3393,12 @@ export default {
       // (avoid double filtering when any chips exist, temp or permanent)
       if (this.searchValue && this.searchValue.trim() && this.activeFilters.length === 0) {
         const watchNumber = parseWatchNumberQuery(this.searchValue);
+        // "watched 2026" filters as it is typed, like a watch number.
+        const watchedYear = watchNumber ? null : parseWatchedYearQuery(this.searchValue);
         filters.push({
           id: '__input__',
-          type: watchNumber ? 'watchNumber' : 'general',
-          value: watchNumber || this.searchValue.trim(),
+          type: watchNumber ? 'watchNumber' : (watchedYear ? 'watchedYear' : 'general'),
+          value: watchNumber || (watchedYear ? String(watchedYear) : this.searchValue.trim()),
           display: this.searchValue.trim(),
           source: 'input'
         });
@@ -3539,6 +3553,10 @@ export default {
           count: this.countedYears[keyword]
         }
       });
+    },
+    // Years you watched something in, newest first, with how many films.
+    watchedYears () {
+      return watchedYearCounts(this.allEntriesWithFlatKeywordsAdded);
     },
     availableYears () {
       const years = this.allEntriesWithFlatKeywordsAdded
@@ -6976,6 +6994,17 @@ export default {
         this.showAddFilterModal = false;
       }
     },
+    addWatchedYearFilter (event) {
+      const year = event.target.value;
+      if (year) {
+        // One watched-in year at a time: two would AND down to rewatches only.
+        this.activeFilters = this.activeFilters.filter((chip) => chip.type !== 'watchedYear');
+        this.activeFilters.push({ id: `watchedYear-${Date.now()}`, ...watchedYearChip(year) });
+        this.hasAutoRandomChip = false;
+        event.target.value = '';
+        this.showAddFilterModal = false;
+      }
+    },
     addYearFilter (event) {
       const year = event.target.value;
       if (year) {
@@ -7388,6 +7417,10 @@ export default {
       if (watchNumber) {
         return { type: 'watchNumber', value: watchNumber, display: `${ordinalSuffix(watchNumber)} watch` };
       }
+
+      // "watched 2026", "seen in 2026": the year you watched it.
+      const watchedYear = parseWatchedYearQuery(trimmed);
+      if (watchedYear) return watchedYearChip(watchedYear);
 
       const asYear = this.detectYearTypes(trimmed);
       if (asYear) return asYear;

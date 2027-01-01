@@ -19,6 +19,7 @@
 // QuickLinksFiltering) hold the behaviour still while the shape changes.
 
 import { normalizeSearchText } from './searchText.js';
+import { watchedInYear } from './watchedYear.js';
 import { titleMatchesValue, numeralTokens, numeralTokensMatch } from './numberWords.js';
 
 /** Inclusive list of year strings between a {startYear, endYear} range. */
@@ -173,6 +174,15 @@ export const FILTER_KINDS = {
       return Boolean(result.ratings) && result.ratings.some(rating =>
         Boolean(rating?.medium) && normalizeSearchText(rating.medium) === mediumValue
       );
+    }
+  },
+
+  // The year you WATCHED it, not the year it came out (watchedYear.js). Any
+  // viewing in that year counts. Local: TMDB has no idea when you watched.
+  watchedYear: {
+    discoverGroup: 'local',
+    matchLocal (result, filter) {
+      return watchedInYear(result.ratings, filter.value);
     }
   },
 

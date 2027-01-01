@@ -300,6 +300,20 @@ film found by number is exempt from the shorts filter, the way a title-named sho
 Grouped sections and "Did you mean?" stand aside for it. Guarded in
 `watchNumbers.test.js` and the roster (`UnfindableMovieReports.test.js`).
 
+## "Watched in 2026": the year of the viewing (2027-01-01)
+
+Matt: "how can I filter to just movies I watched in a specific year?" A `year` chip is the
+RELEASE year; nothing asked about the viewing's. `watchedYear.js` (pure: `viewingYear`,
+`watchedInYear`, `parseWatchedYearQuery`, `watchedYearCounts`, `watchedYearChip`) and the
+`watchedYear` kind in `filterKinds.js` (local, like `medium`): a film matches if ANY viewing
+fell in that LOCAL calendar year, so a 2019 film rewatched in 2026 is in both, and an undated
+viewing is in none. Three ways in: Add Filter's "Watched in" select (years newest first with
+film counts; picking one REPLACES an earlier watched-in chip, since two would AND down to
+rewatches), typing "watched 2026" / "seen in 2026" / "viewed 2026" (filters while typed, via
+`allActiveFilters`, and commits as a chip via `detectFilterType`), and nothing else yet.
+"watch 2026" stays your 2,026th watch. Add Filter's old "Year" label now reads "Release
+year" so the two can't be confused. Guarded in `watchedYear.test.js`.
+
 ## A typed number is a year AND a title word (2026-12-22)
 
 Report: "27" found nothing while "dresses" found 27 Dresses. `typedYear.js`
