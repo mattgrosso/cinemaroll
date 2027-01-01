@@ -27,6 +27,9 @@ export const NOTICE_ORDER = [
   'update',
   'bugFix',
   'showtimes',
+  // A year's Wrapped has opened (wrappedNotice.js, 2027-01-01): news, once a
+  // year, for a month or until it is opened.
+  'wrapped',
   'newsletter',
   // Getting set up (2026-11-14): a new account's setup list, after the news
   // and before the chores.

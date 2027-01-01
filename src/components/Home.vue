@@ -696,6 +696,22 @@
         <button type="button" class="notice-dismiss" aria-label="Hide this for today" title="Hide for today" @click="dismissCurrentNotice"><i class="bi bi-x-lg"></i></button>
       </div>
 
+      <!-- A year's Wrapped has opened (Matt, 2027-01-01: "this needs to
+           announce itself to everyone"). Until this card, Wrapped sat under
+           Settings and said nothing. Opening it, or the X, puts the card
+           away for good on this device (wrappedNotice.js). -->
+      <div v-if="currentNotice === 'wrapped'" class="notice-slot">
+        <div class="prompt-card wrapped-prompt" @click="openWrappedFromNotice">
+          <span class="prompt-badge prompt-badge-app"><i class="bi bi-gift-fill"></i></span>
+          <span class="prompt-body">
+            <span class="prompt-label">Wrapped {{ wrappedNoticeYear }}</span>
+            <p class="prompt-text">{{ wrappedPromptText }}</p>
+            <a class="prompt-action prompt-action-app wrapped-action" @click.stop="openWrappedFromNotice">Play it</a>
+          </span>
+        </div>
+        <button type="button" class="notice-dismiss" aria-label="Put this away" title="Put this away" @click="dismissCurrentNotice"><i class="bi bi-x-lg"></i></button>
+      </div>
+
       <div v-show="currentNotice === 'newsletter'" class="notice-slot">
         <NewsletterNotice @notice="reportNotice('newsletter', $event)" @settled="newsletterChecked = true"/>
         <button type="button" class="notice-dismiss" aria-label="Hide this for today" title="Hide for today" @click="dismissCurrentNotice"><i class="bi bi-x-lg"></i></button>
@@ -1958,6 +1974,7 @@ import PersonalAwardsModal from "./PersonalAwardsModal.vue";
 import BugResolutionNotice from "./BugResolutionNotice.vue";
 import { readDraft as readRateDraft, restoreDraft as restoreRateDraft, clearDraft as clearRateDraft, draftNoticeSignature, draftNoticeText } from "../assets/javascript/rateDraft.js";
 import { importedViewings, importRemindersOn, importedNoticeSignature, importedNoticeText, IMPORTED_REMINDERS_PATH } from "../assets/javascript/importedQueue.js";
+import { wrappedYearToAnnounce, viewingsIn, wrappedNoticeSignature, wrappedNoticeText, readWrappedSeen, markWrappedSeen } from "../assets/javascript/wrappedNotice.js";
 import { queueImportedRating } from "../utils/rateImported.js";
 import {
   pickNotice, holdNotice, noticeSourcesSettled, NOTICE_SETTLE_MS, noticesSettledThisLaunch, markNoticesSettled,
@@ -1979,6 +1996,10 @@ import { captureHomePaint, saveHomePaint, loadHomePaint } from "../utils/homePai
 // `films` and `reviews` are the store's Letterboxd maps (or null before they
 // load): the crowd's rating rides on each entry as `_crowd` for the sort and
 // chips, and my review text joins the searchable fields.
+// Viewings in the year Wrapped is announcing: one pass over the library, kept
+// until the library changes (Home remounts on every return to it).
+const wrappedViewingsMemo = memoByIdentity((entries, year, includeShorts) => viewingsIn(entries, year, { includeShorts }));
+
 const homeEntriesMemo = memoByIdentity((entries, _anchors, _tweak, films, reviews) => entries.map((result) => {
   // Use the shared keyword util so Home matches the detail page exactly,
   // including manually-added (customKeywords) and removed (removedKeywords)
@@ -2278,6 +2299,8 @@ export default {
       bugFixChecked: false,
       newsletterChecked: false,
       heldNotice: heldNoticeThisLaunch(),
+      // The newest year whose Wrapped this device has opened (wrappedNotice.js).
+      wrappedSeenYear: readWrappedSeen(),
       letterboxdOverrides: {},
       letterboxdUserData: null,
       loadMoreObserver: null, // IntersectionObserver for infinite-scroll result loading
@@ -4551,6 +4574,19 @@ export default {
     showResultsList () {
       return Boolean(this.paginatedSortedResults.length) || Boolean(this.activeListChip) || this.activeQuickLinkList !== "title";
     },
+    // Wrapped announcing itself (wrappedNotice.js): the year that has just
+    // opened, and how many viewings this library has in it. Zero outside the
+    // month it is announced, so the library is only walked then.
+    wrappedNoticeYear () {
+      return wrappedYearToAnnounce(this.promptNow);
+    },
+    wrappedViewingCount () {
+      if (!this.wrappedNoticeYear || this.wrappedSeenYear >= this.wrappedNoticeYear) return 0;
+      return wrappedViewingsMemo(this.$store.getters.allMediaAsArray, this.wrappedNoticeYear, this.$store.state.settings?.includeShorts === true);
+    },
+    wrappedPromptText () {
+      return wrappedNoticeText(this.wrappedNoticeYear, this.wrappedViewingCount);
+    },
     // What each notice is about right now, or null when it isn't due —
     // ranked by homeNotices.js, which picks the one card Home shows.
     noticeSignatures () {
@@ -4564,6 +4600,7 @@ export default {
         rateDraft: draftNoticeSignature(this.rateDraftOnDevice),
         importedRatings: importedNoticeSignature(this.importedViewingCount, this.$store.state.settings),
         showtimes: this.showtimesBadgeCount || null,
+        wrapped: wrappedNoticeSignature({ now: this.promptNow, viewings: this.wrappedViewingCount, seenYear: this.wrappedSeenYear }),
         ...this.noticeReports
       };
       if (this.activeModalType) signatures[this.activeModalType] = this.activeModalType;
@@ -5128,6 +5165,11 @@ export default {
       // Off the icon badge too while the snooze lasts (appBadge.js).
       this.$store.dispatch('refreshAppBadge');
     },
+    // The Wrapped card's tap: straight to that year's cards. The screen
+    // itself marks the year seen (YearInReview.vue).
+    openWrappedFromNotice () {
+      this.$router.push({ path: '/year-in-review', query: { year: String(this.wrappedNoticeYear) } });
+    },
     reportNotice (id, signature) {
       if (this.noticeReports[id] === signature) return;
       this.noticeReports = { ...this.noticeReports, [id]: signature ?? null };
@@ -5137,6 +5179,13 @@ export default {
     dismissCurrentNotice () {
       const id = this.currentNotice;
       if (!id) return;
+      // Wrapped is an announcement, not a chore: its X puts it away for the
+      // year, not until tomorrow, and the sweep hears so through the digest.
+      if (id === 'wrapped') {
+        this.wrappedSeenYear = markWrappedSeen(this.wrappedNoticeYear);
+        this.$store.dispatch('publishPushDigest');
+        return;
+      }
       this.noticeDismissals = dismissNotice(this.noticeDismissals, id, this.noticeSignatures[id], this.promptNow);
       writeNoticeDismissals(this.noticeDismissals);
       // A chore also goes off the icon badge and out of the pushes until

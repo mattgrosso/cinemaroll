@@ -395,6 +395,66 @@ function composeGamesMessage (unplayed, total = unplayed.length) {
   };
 }
 
+// --- Wrapped announces itself -----------------------------------------------
+//
+// Matt, 2027-01-01: "I was expecting my cinema roll wrapped to appear in my app
+// this morning, but it did not arrive", then "this needs to announce itself to
+// everyone". A year's Wrapped opens at the start of Dec 31, the account's own
+// time (src/assets/javascript/wrapped.js); the app shows a card on Home
+// (wrappedNotice.js) and the sweep sends ONE push, here. No digest needed: the
+// point is to reach people who have not opened the app.
+const WRAPPED_ANNOUNCE_DAYS = 31;
+
+/** The year whose Wrapped is being announced on this local day, or null. */
+function wrappedYearDue (tz, now) {
+  const [year, month, day] = localDateKey(tz, now).split('-').map(Number);
+  if (month === 12 && day === 31) return year;
+  // Dec 31 plus 30 more days is Jan 1 to Jan 30 of the next year.
+  if (month === 1 && day <= WRAPPED_ANNOUNCE_DAYS - 1) return year - 1;
+  return null;
+}
+
+/**
+ * Should the "Wrapped is ready" push go out right now? Once per year per
+ * account (`announcedYear`, push/state/wrappedAnnounced), inside the waking
+ * window, under the master switch only (it is the app's own news, like a
+ * friend request), and never for a year the app says was already opened
+ * (`seenYear`, the digest's wrappedSeenYear).
+ */
+function shouldSendWrapped ({ prefs = {}, now, tz, localHour, announcedYear = 0, seenYear = 0 }) {
+  if (prefs.enabled === false) return { send: false, reason: 'disabled' };
+  if (prefs.wrapped === false) return { send: false, reason: 'wrapped-off' };
+  const year = wrappedYearDue(tz, now);
+  if (!year) return { send: false, reason: 'not-the-season' };
+  if (Number(announcedYear) >= year) return { send: false, reason: 'announced', year };
+  if (Number(seenYear) >= year) return { send: false, reason: 'seen', year };
+  const { start, end } = windowFor(prefs);
+  if (localHour < start || localHour >= end) return { send: false, reason: 'outside-window', year };
+  return { send: true, reason: 'wrapped', year };
+}
+
+/**
+ * How many log entries were first made in a year, from a shallow read of
+ * movieLog: every key starts with the entry's creation time in ms. An account
+ * with none that year is told nothing. (A rewatch added to an older entry is
+ * not counted here; the app's own card counts real viewings.)
+ */
+function wrappedLogCount (keys, year, tz) {
+  return (keys || []).filter((key) => {
+    const at = Number(String(key).split('-')[0]);
+    return Number.isFinite(at) && at > 0 && Number(localDateKey(tz, at).slice(0, 4)) === year;
+  }).length;
+}
+
+/** Title 12, body 44: fits the watch (pushFit.js). Opens that year's cards. */
+function composeWrappedMessage (year) {
+  return {
+    title: `Wrapped ${year}`,
+    body: 'Your year in films is ready. Tap to play it.',
+    navigate: `/year-in-review?year=${year}`
+  };
+}
+
 // The body of a friend-log push. `scoreLine` is null when the rater doesn't
 // share ratings (their tier, decided client-side); `prefs.friendLogScores`
 // is the RECIPIENT's choice to hear about the film without the number
@@ -1959,6 +2019,11 @@ function listReadyNotice ({ id, ok, title } = {}) {
 
 module.exports = {
   listReadyNotice,
+  WRAPPED_ANNOUNCE_DAYS,
+  wrappedYearDue,
+  shouldSendWrapped,
+  wrappedLogCount,
+  composeWrappedMessage,
   FOLLOW_CHECK_GAP_MS,
   FOLLOW_RECENT_DAYS,
   followList,

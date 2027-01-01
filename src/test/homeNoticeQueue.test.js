@@ -1,5 +1,5 @@
 import {
-  describe, it, expect, vi, beforeEach
+  describe, it, expect, vi, beforeEach, afterEach
 } from 'vitest';
 import { mount } from '@vue/test-utils';
 import Home from '@/components/Home.vue';
@@ -17,7 +17,7 @@ const TOMORROW = new Date(2026, 9, 26, 9).getTime();
 
 describe('picking the one notice', () => {
   it('follows the agreed order', () => {
-    expect(NOTICE_ORDER).toEqual(['friendRequest', 'reconcile', 'rateDraft', 'letterboxdImport', 'update', 'bugFix', 'showtimes', 'newsletter', 'setup', 'importedRatings', 'stickiness', 'tieBreak', 'awards']);
+    expect(NOTICE_ORDER).toEqual(['friendRequest', 'reconcile', 'rateDraft', 'letterboxdImport', 'update', 'bugFix', 'showtimes', 'wrapped', 'newsletter', 'setup', 'importedRatings', 'stickiness', 'tieBreak', 'awards']);
     expect(pickNotice({ showtimes: 2, bugFix: 'a', stickiness: 'stickiness' }, {}, NOON)).toBe('bugFix');
     expect(pickNotice({ update: null, newsletter: '2026-W43' }, {}, NOON)).toBe('newsletter');
     expect(pickNotice({}, {}, NOON)).toBeNull();
@@ -96,7 +96,7 @@ const library = [{
   ratings: [{ calculatedTotal: 8, date: '2023-01-01' }]
 }];
 
-function mountHome ({ pendingReconciliations = [{ dbEntry: { path: `${ME}/movieLog/offline-1` } }], showtimes = 2, chores = 'normal' } = {}) {
+function mountHome ({ pendingReconciliations = [{ dbEntry: { path: `${ME}/movieLog/offline-1` } }], showtimes = 2, chores = 'normal', entries = library } = {}) {
   const store = {
     state: {
       dbLoaded: true,
@@ -132,9 +132,9 @@ function mountHome ({ pendingReconciliations = [{ dbEntry: { path: `${ME}/movieL
       homePagePromoteGroup: null
     },
     getters: {
-      allMediaAsArray: library,
-      allMoviesAsArray: library,
-      allMediaSortedByRating: library,
+      allMediaAsArray: entries,
+      allMoviesAsArray: entries,
+      allMediaSortedByRating: entries,
       socialUserKey: ME,
       databaseTopKey: ME,
       showtimesBadgeCount: showtimes
@@ -268,5 +268,53 @@ describe('Home at launch, before every source has answered', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// Report 2027-01-01 (Matt): "I was expecting my cinema roll wrapped to appear
+// in my app this morning, but it did not arrive." Then: "this needs to announce
+// itself to everyone." A year's Wrapped opened on Dec 31 and said nothing.
+describe('Wrapped announces itself on Home', () => {
+  const watched2026 = [{
+    ...library[0],
+    ratings: [{ calculatedTotal: 8, date: new Date(2026, 5, 1, 12).getTime() }, { calculatedTotal: 8, date: new Date(2026, 9, 1, 12).getTime() }]
+  }];
+
+  beforeEach(() => {
+    localStorage.clear();
+    resetNoticeLaunch();
+    markNoticesSettled();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 0, 1, 8, 0));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('shows the card on New Year\'s morning, and a tap opens that year\'s cards', async () => {
+    const wrapper = mountHome({ pendingReconciliations: [], showtimes: 0, chores: 'off', entries: watched2026 });
+    await wrapper.vm.$nextTick();
+    expect(wrapper.vm.currentNotice).toBe('wrapped');
+    expect(wrapper.find('.wrapped-prompt .prompt-label').text()).toBe('Wrapped 2026');
+    expect(wrapper.find('.wrapped-prompt .prompt-text').text()).toBe('You logged 2 viewings in 2026. Your year in films is ready to play.');
+    await wrapper.find('.wrapped-prompt').trigger('click');
+    expect(wrapper.vm.$router.push).toHaveBeenCalledWith({ path: '/year-in-review', query: { year: '2026' } });
+  });
+
+  it('its X puts it away for the year, not just for today, and tells the sweep', async () => {
+    const wrapper = mountHome({ pendingReconciliations: [], showtimes: 0, chores: 'off', entries: watched2026 });
+    await wrapper.vm.$nextTick();
+    await wrapper.find('.wrapped-prompt').element.parentElement.querySelector('.notice-dismiss').click();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('.wrapped-prompt').exists()).toBe(false);
+    expect(localStorage.getItem('cinemaroll.wrappedSeen')).toBe('2026');
+    expect(wrapper.vm.$store.dispatch).toHaveBeenCalledWith('publishPushDigest');
+    // Tomorrow it is still away.
+    vi.setSystemTime(new Date(2027, 0, 2, 8, 0));
+    expect(mountHome({ pendingReconciliations: [], showtimes: 0, chores: 'off', entries: watched2026 }).vm.currentNotice).not.toBe('wrapped');
+  });
+
+  it('says nothing to someone with no viewings that year, or once the month is over', async () => {
+    expect(mountHome({ pendingReconciliations: [], showtimes: 0, chores: 'off' }).vm.noticeSignatures.wrapped).toBeNull();
+    vi.setSystemTime(new Date(2027, 1, 15, 8, 0));
+    expect(mountHome({ pendingReconciliations: [], showtimes: 0, chores: 'off', entries: watched2026 }).vm.noticeSignatures.wrapped).toBeNull();
   });
 });

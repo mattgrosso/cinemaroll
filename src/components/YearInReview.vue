@@ -383,6 +383,7 @@ import {
   wrappedOpensLabel
 } from '../assets/javascript/wrapped.js';
 import { getAllRatings } from '../assets/javascript/GetRating.js';
+import { markWrappedSeen } from '../assets/javascript/wrappedNotice.js';
 import {
   allViewings,
   bookends,
@@ -424,6 +425,16 @@ export default {
         if (!count || this.autoplayed) return;
         this.autoplayed = true;
         this.showDeck = true;
+      }
+    },
+    // The cards on screen for an open year is "seen": Home's Wrapped card
+    // goes away and the sweep doesn't announce it (wrappedNotice.js).
+    showDeck: {
+      immediate: true,
+      handler (showing) {
+        if (!showing || !wrappedIsOpen(this.selectedYear)) return;
+        markWrappedSeen(this.selectedYear);
+        this.$store.dispatch?.('publishPushDigest');
       }
     },
     // Driven by the names themselves, not by mounted() or by selectedYear.

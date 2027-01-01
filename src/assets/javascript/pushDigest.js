@@ -267,7 +267,7 @@ export function gamesDigest (settings) {
  * object (empty sections stay present) so the Lambda never has to guess
  * whether an absent key means "nothing due" or "old app version".
  */
-export function buildPushDigest ({ entries, settings, getRating, dismissals = {}, showtimesSeenAt, now = Date.now() }) {
+export function buildPushDigest ({ entries, settings, getRating, dismissals = {}, showtimesSeenAt, wrappedSeenYear, now = Date.now() }) {
   return {
     updatedAt: now,
     stickiness: stickinessDigest(entries, settings, now),
@@ -287,6 +287,9 @@ export function buildPushDigest ({ entries, settings, getRating, dismissals = {}
     // When this device last opened Showtimes: a push's badge counts only
     // films found since (showtimesUnread.js showtimesWaiting, report
     // 2026-11-04). Left out when unknown, so the Lambda counts as before.
-    ...(Number.isFinite(showtimesSeenAt) ? { showtimesSeenAt } : {})
+    ...(Number.isFinite(showtimesSeenAt) ? { showtimesSeenAt } : {}),
+    // The newest year whose Wrapped this device has opened, so the sweep
+    // doesn't announce it afterwards (wrappedNotice.js). Left out when none.
+    ...(Number(wrappedSeenYear) > 0 ? { wrappedSeenYear: Number(wrappedSeenYear) } : {})
   };
 }

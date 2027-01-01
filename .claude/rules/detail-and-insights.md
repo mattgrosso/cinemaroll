@@ -955,6 +955,18 @@ Dec 31" line instead, and the pill says so); the screen opens on the newest OPEN
 Its full page of numbers stays reachable from the pill. Tests pin the clock to Dec 5.
 Offered later: a share image of a card.
 
+**It announces itself** (Matt, 2027-01-01: "I was expecting my cinema roll wrapped to appear in my
+app this morning, but it did not arrive", then "this needs to announce itself to everyone"). Until
+then an open year sat under Settings and said nothing. `wrappedNotice.js` (pure, tested in
+`wrappedNotice.test.js`) is the rule for both halves: from the day a year opens, for 31 days. On Home
+it is notice `wrapped` in the one slot (`homeNotices.js`, after Showtimes, before the newsletter),
+for anyone with a viewing that year (`viewingsIn`, a light pass, no rating maths) who hasn't opened
+it on this device; a tap goes to `/year-in-review?year=<Y>`. "Seen" is the cards playing for an open
+year (YearInReview's `showDeck` watcher) or the card's X, which for this notice means put away for
+the year, not for today; it is kept in localStorage `cinemaroll.wrappedSeen` and sent in the push
+digest as `wrappedSeenYear`. The other half is one push from the sweep: see "Wrapped announces
+itself" in `.claude/rules/auth-and-db-rules.md`.
+
 ## Talk it over, before seeing it (2026-12-15)
 
 `MoviePreview` (the sheet for a film not in my library) has its own "Ask Claude" button. It

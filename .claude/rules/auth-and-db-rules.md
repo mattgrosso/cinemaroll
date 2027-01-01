@@ -465,6 +465,18 @@ with everything played sends nothing. Once a day at the chosen hour, `state/game
 tag `games` (never replaces a chores notification), no badge. All decisions in
 `pushCadence.js`, tested alongside the chores.
 
+**Wrapped announces itself** (2027-01-01, Matt: "this needs to announce itself to everyone"). One push a
+year per account, "Wrapped 2026 / Your year in films is ready. Tap to play it.", opening
+`/year-in-review?year=<Y>`. `notifyWrapped` runs in `sweepAccount` BEFORE the digest check, because it is
+for people who have not opened the app; it needs only subscriptions. `shouldSendWrapped` (pushCadence.js,
+tested in `wrappedNotice.test.js`): the account's own Dec 31 through Jan 30 (`wrappedYearDue`, by
+`prefs.tz`), inside the waking window, the master switch only (`prefs.wrapped === false` would mute it;
+there is no toggle on screen yet), not when `push/state/wrappedAnnounced` already holds the year, and not
+when the digest's `wrappedSeenYear` says it was opened. Then one shallow read of `movieLog`:
+`wrappedLogCount` counts keys made that year (a key starts with its creation time), and an account with
+none is recorded and told nothing. The year is recorded only once a push lands, so a failed send repeats.
+The first run was the day it shipped, Jan 1, so everyone heard a day late that year.
+
 **The digest is flushed when the app goes away** (2026-10-05: "I just received a
 notification that two films were tied. I tapped the notification, it brought me to the
 home screen. There's no tie being presented to me"). App.vue republishes the digest on a

@@ -39,6 +39,7 @@ const {
   dueFromDigest, nextBaseline, shouldSend, composeMessage, friendLogBody, friendRequestMessage, EMPTY_BASELINE,
   DAY_FRIEND, localDayStart, dayProfileFrom, dayFeedFrom, dayFeedMarker, dayFriendsByOwner, dayCopyDue, dayNews, composeDayMessage,
   gamesDue, shouldSendGames, composeGamesMessage,
+  shouldSendWrapped, wrappedLogCount, composeWrappedMessage,
   externalWatches, externalLogsDue, externalFeedRead, externalCheckDue,
   signupsDue, composeSignupMessages, recentAuthSignups,
   alamoListings, veeziListings, veeziSaysEmpty, emptyBoardError, afiListings, boxofficeListings, afiFirstShowtime,
@@ -675,6 +676,14 @@ const sweepAccount = async (topKey, now, results) => {
     logFailure(`Follows check for ${topKey} failed:`, error);
   }
 
+  // A year's Wrapped has opened: one push a year, digest or no digest.
+  try {
+    const wrappedDelivered = await notifyWrapped(topKey, push, prefs, tz, hourNow, now);
+    if (wrappedDelivered) results.push({ topKey, delivered: wrappedDelivered, reason: 'wrapped' });
+  } catch (error) {
+    logFailure(`Wrapped announcement for ${topKey} failed:`, error);
+  }
+
   if (!push.digest) return;
   const digestUpdatedAt = Number(push.digest.updatedAt) || 0;
   const baseline = push.state?.baseline || EMPTY_BASELINE;
@@ -736,6 +745,41 @@ const sweepAccount = async (topKey, now, results) => {
     const extDelivered = await notifyExternalLogs(topKey, push, prefs);
     if (extDelivered > 0) results.push({ topKey, delivered: extDelivered, reason: "external-friend-log" });
   }
+};
+
+// --- Wrapped announces itself -----------------------------------------------
+//
+// Matt, 2027-01-01: "this needs to announce itself to everyone". Every
+// decision is pushCadence.js's (shouldSendWrapped, wrappedLogCount,
+// composeWrappedMessage, tested). The year is recorded at
+// push/state/wrappedAnnounced once the push lands, or at once for an account
+// with nothing logged that year, so the log's keys are read once, not every
+// sweep for a month. A send that fails is tried again next sweep.
+const notifyWrapped = async (topKey, push, prefs, tz, hourNow, now) => {
+  const decision = shouldSendWrapped({
+    prefs,
+    now,
+    tz,
+    localHour: hourNow,
+    announcedYear: Number(push.state?.wrappedAnnounced) || 0,
+    seenYear: Number(push.digest?.wrappedSeenYear) || 0
+  });
+  if (!decision.send) {
+    // Opened in the app already: nothing to say this year, and no need to ask again.
+    if (decision.reason === 'seen') await dbSet(`${topKey}/push/state/wrappedAnnounced`, decision.year);
+    return 0;
+  }
+  const keys = Object.keys((await dbGet(`${topKey}/movieLog`, 'shallow=true')) || {});
+  const logged = wrappedLogCount(keys, decision.year, tz);
+  if (!logged) {
+    await dbSet(`${topKey}/push/state/wrappedAnnounced`, decision.year);
+    console.log(`Wrapped ${decision.year} for ${topKey}: nothing logged that year, not announced`);
+    return 0;
+  }
+  const delivered = await sendToAccount(topKey, push.subscriptions, buildPayload({ ...composeWrappedMessage(decision.year), tag: `wrapped-${decision.year}` }));
+  if (delivered > 0) await dbSet(`${topKey}/push/state/wrappedAnnounced`, decision.year);
+  console.log(`Wrapped ${decision.year} for ${topKey}: ${logged} logged that year, ${delivered} push(es) delivered`);
+  return delivered;
 };
 
 // --- People you follow ------------------------------------------------------

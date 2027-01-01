@@ -443,3 +443,32 @@ describe('YearInReview holds a year until Dec 31', () => {
     expect(wrapper.find('.yir-held').exists()).toBe(true)
   })
 })
+
+// Report 2027-01-01: Wrapped opened on Dec 31 and said nothing. Home now has a
+// card for it (wrappedNotice.js); playing the cards is what puts the card away.
+describe('YearInReview marks a year\'s Wrapped as seen', () => {
+  beforeEach(() => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ results: [] }) })
+    localStorage.removeItem('cinemaroll.wrappedSeen')
+    vi.useFakeTimers({ toFake: ['Date'] })
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  const year2026 = () => [7, 8, 9, 10, 11, 12].map((id) => entry(id, { year: 2026, month: id - 6, calculatedTotal: 5 + id / 4 }))
+
+  it('on New Year\'s morning the 2026 cards play and 2026 is remembered', async () => {
+    vi.setSystemTime(new Date(2027, 0, 1, 8, 0))
+    const wrapper = factory(year2026())
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.wrapped-big').text()).toBe('2026')
+    expect(localStorage.getItem('cinemaroll.wrappedSeen')).toBe('2026')
+  })
+
+  it('a year still held is not remembered as seen', async () => {
+    vi.setSystemTime(new Date(2026, 11, 5, 22, 45))
+    const wrapper = factory(year2026())
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.wrapped').exists()).toBe(false)
+    expect(localStorage.getItem('cinemaroll.wrappedSeen')).toBe(null)
+  })
+})

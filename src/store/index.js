@@ -46,6 +46,7 @@ import { isSignInDismissal, signInFailureSummary } from "../assets/javascript/mo
 import { buildSocialProfile, socialSettingsWithDefaults, countNewFriendUpdates, clubFetchesNeeded, feedBodyNeeded, EXTERNAL_FEED_MAX_AGE_MS } from "../assets/javascript/social.js";
 import { buildMirrorFeed, MIRROR_FEED_SHAPE } from "../assets/javascript/mirrorFeed.js";
 import { buildPushDigest } from "../assets/javascript/pushDigest.js";
+import { readWrappedSeen } from "../assets/javascript/wrappedNotice.js";
 import { appBadgeCount, badgeExtrasShown, withoutPendingAwards } from "../assets/javascript/appBadge.js";
 import { pendingFriendRequests, readFriendRequestSnoozes } from "../assets/javascript/friendRequests.js";
 import { readNoticeDismissals } from "../assets/javascript/homeNotices.js";
@@ -3840,7 +3841,8 @@ export default createStore({
         settings: context.state.settings || {},
         getRating,
         dismissals: readNoticeDismissals(),
-        showtimesSeenAt: context.state.showtimesSeenAt || 0
+        showtimesSeenAt: context.state.showtimesSeenAt || 0,
+        wrappedSeenYear: readWrappedSeen()
       });
       digest.publishedBy = deviceLabel(); // which device's view the Lambda is working from (2026-11-06)
       try {
