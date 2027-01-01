@@ -102,6 +102,9 @@
     "**/editorconfig/minimatch": "^9.0.9",
     "@grpc/grpc-js": "^1.14.7",
     "uuid": "^11.1.1",
-    "**/parse5": "8.1.1"
+    "**/parse5": "8.1.1",
+    "**/ws": "^8.23.4",
+    "**/js-beautify/glob": "^15.0.14",
+    "**/workbox-build/glob": "^15.0.14"
   }
 }
