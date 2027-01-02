@@ -223,6 +223,12 @@ in the simulator a normal launch stayed quiet for 40 seconds, and the test nudge
 WHY the frames stop at launch is still unknown; the launch was journaled twice in the same second. Playwright
 WebKit could not reproduce it (it hangs on the minted-token sign-in on every build, so it tells nothing).
 
+**The simulator tells Sentry nothing (2027-01-02).** That test launch reached Sentry as "drawing stopped" and
+read like a phone freezing; the simulator's journal had the same second and the same `proc=`, right after
+`test: the page gets no more frames`. `AppDelegate.tellsSentry` is false in a simulator build: no `?healed=`
+on the reload, and the blank trail is dropped once a page draws (`simulator: N blank notes kept here`). Read
+the journal for what a test did. A shell note in Sentry from this build on is a real phone.
+
 **Not frozen: a link that left the site (2026-12-15, the third, on Showtimes).** "page silent 7s (frozen) at
 /showtimes", the same "not in an app-bound domain" answer as Insights, but `proc=` unchanged: the process was
 alive. Reproduced in the simulator against the live site at once: a page that goes to any other site (a

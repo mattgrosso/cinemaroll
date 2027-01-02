@@ -283,6 +283,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     // What was seen, kept where a force quit can't lose it.
     static let trailKey = "blankTrail"
 
+    // Only a real phone's notes go to Sentry. The simulator is where the
+    // `--test-…` launches blank, freeze and stall the page on purpose, and one
+    // of those reached Sentry looking like a real freeze (2027-01-02). Its
+    // notes stay in the journal, which has every one of them already.
+    #if targetEnvironment(simulator)
+    static let tellsSentry = false
+    #else
+    static let tellsSentry = true
+    #endif
+
     func note(_ line: String) {
         var trail = UserDefaults.standard.stringArray(forKey: AppDelegate.trailKey) ?? []
         if !roundNoted {
@@ -300,6 +310,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
     /// (console.error reaches Sentry), and only then are they forgotten.
     func tellTrail() {
         guard let trail = UserDefaults.standard.stringArray(forKey: AppDelegate.trailKey), !trail.isEmpty, let web = webView else { return }
+        guard AppDelegate.tellsSentry else {
+            UserDefaults.standard.removeObject(forKey: AppDelegate.trailKey)
+            journal("simulator: \(trail.count) blank notes kept here, not sent to Sentry")
+            return
+        }
         let message = "The iOS shell saw a blank screen: " + String(trail.joined(separator: " | ").prefix(1500))
         let js = "(function(){var a=document.getElementById('app');if(!a||!a.childElementCount)return 'wait';console.error(\(jsString(message)));return 'sent'})()"
         web.evaluateJavaScript(js) { result, error in
@@ -338,7 +353,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             let home = (self.keyWindow?.rootViewController as? CAPBridgeViewController)?.bridge?.config.serverURL ?? URL(string: AppDelegate.site)!
             var parts = URLComponents(url: home.appendingPathComponent(""), resolvingAgainstBaseURL: false)!
             parts.path = "/"
-            parts.queryItems = [URLQueryItem(name: "healed", value: String(note.prefix(1200)))]
+            if AppDelegate.tellsSentry { parts.queryItems = [URLQueryItem(name: "healed", value: String(note.prefix(1200)))] }
             self.lastStatus = ""
             let load = {
                 web.stopLoading()

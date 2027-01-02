@@ -222,11 +222,21 @@ describe('the shell heals a blank screen and says what it saw', () => {
   it('a page that answers the heal\'s question is busy, not frozen: no reload, no note', () => {
     expect(delegate).toContain('static let lastQuestionWait = 4.0');
     const heal = delegate.slice(delegate.indexOf('func heal(what: String'), delegate.indexOf('// ----- how far down'));
-    expect(heal).toMatch(/if frozen && said\.hasPrefix\("\{"\) \{[\s\S]*?self\.heals\.removeLast\(\)[\s\S]*?busy, recovered \(late answer\)[\s\S]*?return\s*\}/);
+    expect(heal).toMatch(/if frozen && !drawing && said\.hasPrefix\("\{"\) \{[\s\S]*?self\.heals\.removeLast\(\)[\s\S]*?busy, recovered \(late answer\)[\s\S]*?return\s*\}/);
     // The silence is written down (and so reaches Sentry) only after the page fails it.
     expect(heal.indexOf('if frozen { self.note(what) }')).toBeGreaterThan(heal.indexOf('busy, recovered (late answer)'));
     const pulse = delegate.slice(delegate.indexOf('func feelPulse()'), delegate.indexOf('// ----- a page WebKit thinks'));
     expect(pulse).not.toContain('self.note(said)');
+  });
+
+  // Sentry, 2027-01-02: the simulator's own `--test-no-frames` launch arrived
+  // as if a phone had frozen. Both ways a note leaves the shell are closed there.
+  it('the simulator keeps its notes to itself; a phone still tells Sentry', () => {
+    expect(delegate).toMatch(/#if targetEnvironment\(simulator\)\s*static let tellsSentry = false\s*#else\s*static let tellsSentry = true\s*#endif/);
+    expect(delegate.match(/URLQueryItem\(name: "healed"/g)).toHaveLength(1);
+    expect(delegate).toMatch(/if AppDelegate\.tellsSentry \{ parts\.queryItems = \[URLQueryItem\(name: "healed"/);
+    const tell = delegate.slice(delegate.indexOf('func tellTrail()'), delegate.indexOf('web.evaluateJavaScript(js)', delegate.indexOf('func tellTrail()')));
+    expect(tell).toMatch(/guard AppDelegate\.tellsSentry else \{[\s\S]*?removeObject[\s\S]*?return\s*\}/);
   });
 
   it('the page reports the note and takes it out of the address', async () => {
