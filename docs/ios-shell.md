@@ -205,6 +205,24 @@ with an error no longer counts as an answer (`pulse error:` in the journal, `pul
 line names unnamed components by what they draw under their nearest named parent (`componentLabel`,
 `Cinema-Roll>div.home`) instead of "anonymous" (launch on Home redrew one ~700 times a second).
 
+**A page that answers but has stopped drawing (2027-01-01).** Matt sent a screenshot of Home half drawn at
+launch (posters, but no search bar, no rainbow, no notice card), "it froze it looking like this", and had to
+close the app. The journal for those 19 seconds (22:36:29 to 22:36:48) held only the launch and the size: the
+page answered every pulse, promptly. He could scroll the posters (iOS scrolls without the page) but no more
+loaded. So the script was alive and the page was getting no frames: nothing new painted, and nothing waiting
+on a frame or on an element coming into view ran. The pulse only ever proved the script was alive, and the
+1.176.17 rule (a page that answers is busy, not frozen) meant nothing would reload it. Now the pulse is
+`framePulse`: it asks the page for one frame and says how long the last one asked for has been owed, with
+`visibilityState`. `watchFrames`: a frame owed on 4 prompt answers in a row (page visible, app active, nothing
+presented over it, not loading) journals `no frame for Ns though the page answers … nudged` and hides and shows
+the web view; at 8 it heals with `drawing: true` (`page answers but drew nothing for Ns (drawing stopped)`),
+which skips the busy-not-frozen escape, so Sentry hears of it. `frames back … (after the nudge)` means the
+nudge was enough, which would say WebKit had the view's visibility wrong. A slow answer neither counts nor
+clears (a busy page owes frames honestly). `--test-no-frames` stubs `requestAnimationFrame` after 12 seconds:
+in the simulator a normal launch stayed quiet for 40 seconds, and the test nudged at 4s and reloaded at 8s.
+WHY the frames stop at launch is still unknown; the launch was journaled twice in the same second. Playwright
+WebKit could not reproduce it (it hangs on the minted-token sign-in on every build, so it tells nothing).
+
 **Not frozen: a link that left the site (2026-12-15, the third, on Showtimes).** "page silent 7s (frozen) at
 /showtimes", the same "not in an app-bound domain" answer as Insights, but `proc=` unchanged: the process was
 alive. Reproduced in the simulator against the live site at once: a page that goes to any other site (a

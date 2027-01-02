@@ -81,6 +81,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
                 self.webView?.evaluateJavaScript("location.href = 'https://example.com/'", completionHandler: nil)
             }
         }
+        // `--test-no-frames`: after 12 seconds the page stops getting frames
+        // while its script goes on answering, as on 2027-01-01. The journal
+        // should say "no frame", then a nudge, then a reload.
+        if args.contains("--test-no-frames") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+                self.journal("test: the page gets no more frames")
+                self.webView?.evaluateJavaScript("window.requestAnimationFrame = function () { return 0 }", completionHandler: nil)
+            }
+        }
         // `--test-process-ended`: the next time the app goes to the background,
         // the page's process is ended, as iOS does to an app left for an hour
         // (Sentry, 2026-12-27). Coming back, the page should be loaded again
@@ -299,7 +308,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
         }
     }
 
-    func heal(what: String, frozen: Bool = false) {
+    func heal(what: String, frozen: Bool = false, drawing: Bool = false) {
         blankRound += 1 // no more looks this time forward
         let now = Date()
         heals = heals.filter { now.timeIntervalSince($0) < 600 }
@@ -316,7 +325,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             // question (drawn, visible, a day old) and was reloaded anyway. A
             // page that can describe itself is busy, not frozen: no reload, no
             // note, journal only.
-            if frozen && said.hasPrefix("{") {
+            if frozen && !drawing && said.hasPrefix("{") {
                 self.heals.removeLast()
                 self.lastPulse = Date()
                 self.journal("busy, recovered (late answer) at \(web.url?.fragment?.prefix(50) ?? ""): \(what)")
@@ -471,7 +480,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             lastPid = pid
         }
         let asked = Date()
-        web.evaluateJavaScript("1") { _, error in
+        web.evaluateJavaScript(AppDelegate.framePulse) { result, error in
             // A failed answer is not an answer: a page with no process says
             // "error" at once, every second, and used to count as alive.
             if let error = error {
@@ -484,6 +493,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             self.lastPulse = Date()
             let took = self.lastPulse.timeIntervalSince(asked)
             if took > 0.7 { self.journal("slow answer \(Int(took * 1000))ms at \(web.url?.fragment?.prefix(50) ?? "")") }
+            let parts = ((result as? String) ?? "").split(separator: "|")
+            self.watchFrames(web, owedMs: Int(parts.first ?? "0") ?? 0, visible: parts.count > 1 && parts[1] == "visible", prompt: took <= 0.7)
         }
         let quiet = Date().timeIntervalSince(lastPulse)
         let young = Date().timeIntervalSince(lastLoadAt) < AppDelegate.frozenAfterLoad
@@ -513,6 +524,57 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, A
             let said = "page silent \(silent)s (frozen) at \(at) load=0 prog=\(Int(web.estimatedProgress * 100))"
             // Written down by heal, only once the page has failed its question.
             self.heal(what: said, frozen: true)
+        }
+    }
+
+    // ----- a page that answers but has stopped drawing
+    // Matt, 2027-01-01, a screenshot of Home half drawn (posters, but no
+    // search bar, no rainbow, no notice card): "it froze it looking like
+    // this", and he had to close the app. The journal for those 19 seconds
+    // had nothing in it: the page answered every second. He could scroll the
+    // posters (iOS does that without the page) but no more loaded. So the
+    // script was alive and WebKit had stopped giving the page frames: nothing
+    // new is painted, and nothing that waits for a frame or for an element to
+    // come into view ever runs. The pulse only proved the script was alive.
+    //
+    // So each pulse also asks the page for one frame and says how long the
+    // last one asked for has been owed. A frame still owed on four answers
+    // in a row, each prompt, with the page visible and nothing over it, is
+    // written down and the web view is nudged (hidden and shown, which makes
+    // WebKit look at its visibility again); four more and the page is loaded
+    // again. A busy page never counts: it doesn't answer promptly.
+    static let framePulse = "(function(){var f=window.__crFrames||(window.__crFrames={n:0,owed:0,at:0});if(!f.owed){f.owed=1;f.at=Date.now();requestAnimationFrame(function(){f.owed=0;f.n++;});}return (f.owed?Date.now()-f.at:0)+'|'+document.visibilityState+'|'+f.n;})()"
+    static let stallNudgeAfter = 4
+    static let stallReloadAfter = 8
+    var frameStall = 0
+
+    func watchFrames(_ web: WKWebView, owedMs: Int, visible: Bool, prompt: Bool) {
+        let at = web.url?.fragment?.prefix(50) ?? ""
+        let covered = keyWindow?.rootViewController?.presentedViewController != nil
+        let stalled = owedMs >= 900 && visible && !web.isLoading && !covered && web.window != nil && !web.isHidden
+            && UIApplication.shared.applicationState == .active
+        guard stalled else {
+            if frameStall >= AppDelegate.stallNudgeAfter {
+                journal("frames back at \(at) after \(frameStall)s without one\(owedMs < 900 && visible ? " (after the nudge)" : "")")
+            }
+            frameStall = 0
+            return
+        }
+        // A slow answer is a busy page, which owes frames for a good reason;
+        // it neither counts nor clears the count.
+        guard prompt else { return }
+        frameStall += 1
+        if frameStall == AppDelegate.stallNudgeAfter {
+            journal("no frame for \(owedMs / 1000)s though the page answers, at \(at): nudged\(before())")
+            web.isHidden = true
+            DispatchQueue.main.async {
+                web.isHidden = false
+                web.setNeedsLayout()
+                web.layoutIfNeeded()
+            }
+        } else if frameStall == AppDelegate.stallReloadAfter {
+            frameStall = 0
+            heal(what: "page answers but drew nothing for \(owedMs / 1000)s (drawing stopped) at \(at) load=0 prog=\(Int(web.estimatedProgress * 100))", frozen: true, drawing: true)
         }
     }
 
